@@ -495,7 +495,9 @@ private fun trailerView(
                     primed=true;priming=true;clearTimeout(startTimer);
                     setTimeout(function(){if(done)return;priming=false;call(function(){player.seekTo(0,true);});revealAfterSeek();},primeMs);
                   }
-                  else if(allowed){if(!priming)reveal();}
+                  // Pas tout de suite : YouTube fait passer son gros symbole lecture / pause au démarrage (vu sur la box
+                  // le 28/11/2026) ; la vidéo apparaît une fois lancée depuis un instant.
+                  else if(allowed){if(!priming){var at=0;call(function(){at=player.getCurrentTime();});revealAfterSeek(at);}}
                   else{primed=true;clearTimeout(startTimer);}
                 }
                 if(e.data==0){hidden=true;show(false);finish();}
@@ -543,7 +545,7 @@ internal const val TRAILER_FILL_ZOOM = 1.32f
 internal const val TRAILER_HERO_RENDER_SCALE = 1.5f
 
 /** Vidéo préparée qui repart de 0 : elle apparaît après ce temps (l'image du début est alors affichée). */
-private const val REVEAL_AFTER_SEEK_MILLIS = 300
+private const val REVEAL_AFTER_SEEK_MILLIS = 900
 
 /** Vidéo repartie de 0 qui ne rejoue toujours pas : elle apparaît quand même après ce temps. */
 private const val REVEAL_AFTER_SEEK_MAX_MILLIS = 5_000

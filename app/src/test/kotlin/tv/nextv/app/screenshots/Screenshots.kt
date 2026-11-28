@@ -598,6 +598,12 @@ abstract class ScreenshotSuite(private val device: String) {
         }
     }
 
+    /** Nouveautés de la 3.0, au premier lancement après la mise à jour. */
+    @Test
+    fun whatsNew() = capture("00_nouveautes") {
+        tv.nextv.app.ui.update.WhatsNewDialog(onDismiss = {})
+    }
+
     /** Rappel d'un programme qui commence, par-dessus l'écran. */
     @Test
     fun reminderDialog() = capture("10e_rappel") {

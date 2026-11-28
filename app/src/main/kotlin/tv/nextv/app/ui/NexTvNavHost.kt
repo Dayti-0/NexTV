@@ -219,6 +219,8 @@ private fun AppNavHost(navController: NavHostController) {
             )
         }
         composable(Routes.HOME) {
+            // Première ouverture d'une version 3 : ses nouveautés, une seule fois.
+            tv.nextv.app.ui.update.WhatsNewOnce()
             HomeScreen(
                 onPlay = { navController.navigate(Routes.player(it)) },
                 onPlayFavorite = { navController.navigate(Routes.favoritePlayer(it)) },
