@@ -106,6 +106,10 @@ Commandes :
 - Pas de `java.time` dans `app` (minSdk 24, il n'existe qu'à partir d'Android 8) : `java.util.Calendar` ; le lint de la CI
   le refuse (0.2.241 → corrigé en 0.2.242).
 - libVLC : jamais `stop()` ni `release()` sur le fil principal (application figée, « ne répond plus »).
+- libVLC et fichiers ouverts : au-delà de 1024 (connexions, fichiers…), VLC arrête toute l'appli (`FORTIFY: FD_SET: file
+  descriptor 1308 >= FD_SETSIZE 1024`, box Pi 5, 3.0.0, après 2 min de lecture : une fuite). Depuis 3.0.1 : relevé dans
+  « Dernier incident » (`CrashLog.openFiles`, ligne « Fichiers ouverts : … ») et VLC arrêté à 900 (`PlayerViewModel.watchVlcFiles`).
+  Cause de la fuite pas encore trouvée : demander la photo de la carte si ça recommence.
 - Clé USB : jamais d'accès aux fichiers d'une clé (création de dossier, fichier d'essai, place libre, liste) sur le fil
   principal : sur la box, `mkdirs` sur la clé a bloqué l'ouverture des Réglages plus de 5 s (ANR, 0.2.161). Les
   emplacements sont relus en arrière-plan (`AdRecordings.locations`, `AppContainer.refreshAdPlacesInBackground`) ; le fil
