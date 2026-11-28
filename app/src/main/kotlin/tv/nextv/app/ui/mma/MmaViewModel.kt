@@ -1,5 +1,6 @@
 package tv.nextv.app.ui.mma
 
+import java.io.File
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -24,6 +25,7 @@ import tv.nextv.app.ui.guide.GuideProgramme
 import tv.nextv.core.football.BroadcastLanguage
 import tv.nextv.core.model.ContentKind
 import tv.nextv.core.mma.MmaEvent
+import tv.nextv.core.mma.MmaEventsCodec
 import tv.nextv.core.mma.MmaGuide
 import tv.nextv.core.mma.MmaPromotion
 
@@ -110,14 +112,22 @@ class MmaViewModel(private val container: AppContainer, private val sourceId: Lo
 
     /** Calendrier d'ESPN : toutes les minutes pendant un gala, toutes les 30 min sinon (le client garde les réponses). */
     private val schedule: Flow<List<MmaEvent>?> = flow {
+        // Dernier calendrier gardé sur l'appareil, affiché tout de suite : le relire prend 15 à 20 s à froid (ESPN,
+        // Sherdog, ARES), pendant lesquels la section restait vide avec « 0 » partout (vu sur la box le 28/11/2026).
+        val saved = File(container.appContext.filesDir, SAVED_SCHEDULE_FILE)
+        var shown = runCatching { saved.takeIf { it.isFile }?.readText() }.getOrNull()?.let(MmaEventsCodec::decode)
+        shown?.let { emit(it) }
         while (true) {
             val now = System.currentTimeMillis()
             val events = container.mmaSchedule.events(now - HISTORY_MILLIS, now + WINDOW_MILLIS)
-            emit(events)
+            // Calendrier injoignable : celui déjà affiché reste (gardé sur l'appareil ou relu plus tôt).
+            if (events != null || shown == null) emit(events)
+            if (events != null) shown = events
+            if (!events.isNullOrEmpty()) runCatching { saved.writeText(MmaEventsCodec.encode(events)) }
             val live = events.orEmpty().any { it.isLive(System.currentTimeMillis()) }
             delay(if (live) LIVE_REFRESH_MILLIS else SCHEDULE_REFRESH_MILLIS)
         }
-    }.distinctUntilChanged()
+    }.flowOn(Dispatchers.IO).distinctUntilChanged()
 
     private val clock = flow {
         while (true) {
@@ -175,6 +185,9 @@ class MmaViewModel(private val container: AppContainer, private val sourceId: Lo
 private const val EARLY_MILLIS = 60 * 60_000L
 
 /** Gala dont seul le jour est connu : programmes du guide cherchés de 6 h (UTC) ce jour-là à 8 h le lendemain. */
+/** Dernier calendrier des galas, dans le dossier de l'appli. */
+private const val SAVED_SCHEDULE_FILE = "mma_schedule.json"
+
 private const val UNKNOWN_TIME_BEFORE_MILLIS = 14 * 60 * 60_000L
 private const val UNKNOWN_TIME_AFTER_MILLIS = 12 * 60 * 60_000L
 
