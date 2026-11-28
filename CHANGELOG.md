@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 0.2.242
+- Section MMA : correction d'un plantage possible sur les appareils sous Android 7 (introduit en 0.2.241)
+
 ## 0.2.241
 - MMA : les vainqueurs d'un gala diffusé en différé restent cachés tant que la diffusion n'est pas finie (plus de surprise gâchée)
 - MMA : un gala dont seul le jour est connu prend l'heure de sa diffusion du soir (un programme du matin lui donnait parfois 11:21)

@@ -247,7 +247,8 @@ internal fun mmaCards(
 
 /** Début entre 17 h et 6 h (heure de l'appareil) : moment habituel de la diffusion d'un gala. */
 private fun eveningOrNight(millis: Long): Boolean {
-    val hour = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()).hour
+    // Calendar et non java.time : ce dernier n'existe qu'à partir d'Android 8 (l'appli va jusqu'à Android 7).
+    val hour = java.util.Calendar.getInstance().apply { timeInMillis = millis }.get(java.util.Calendar.HOUR_OF_DAY)
     return hour >= EVENING_HOUR || hour < NIGHT_END_HOUR
 }
 
