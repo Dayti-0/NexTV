@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -56,7 +57,19 @@ import java.util.Calendar
  * en direct du menu des chaînes) ; les relectures tournent tant que [state] est suivi.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class FootballMatchesFeed(private val container: AppContainer, private val sourceId: Long, private val scope: CoroutineScope) {
+class FootballMatchesFeed(
+    private val container: AppContainer,
+    private val sourceId: Long,
+    private val scope: CoroutineScope,
+    /**
+     * Matchs cherchés jusqu'à [horizonMillis] après maintenant : une semaine pour la section Foot ; quelques heures pour
+     * le menu des chaînes du lecteur, qui ne montre que les matchs en direct. Sur la Fire TV, la semaine entière de
+     * programmes relue pendant une lecture saturait la mémoire (menu figé, image arrêtée, vu le 28/11/2026).
+     */
+    private val horizonMillis: Long = WINDOW_MILLIS,
+) {
+    /** Horizon court : le guide est relu régulièrement pour suivre l'heure (sinon il ne l'est qu'au rechargement). */
+    private val shortHorizon = horizonMillis < WINDOW_MILLIS
 
     /** Calendrier des matchs, de l'une ou l'autre source. */
     private data class Schedule(val matches: List<ScheduledMatch>, val notice: FootballNotice?)
@@ -75,7 +88,17 @@ class FootballMatchesFeed(private val container: AppContainer, private val sourc
             .map { source -> source?.status?.let { it.lastSuccessAtMillis to it.epg.lastSuccessAtMillis } }
             .distinctUntilChanged(),
         container.hiddenGroupDao.observeTitles(sourceId, ContentKind.LIVE.name),
-    ) { version, hidden -> version to hidden }
+        if (shortHorizon) {
+            flow {
+                while (true) {
+                    emit(System.currentTimeMillis() / (horizonMillis / 4))
+                    delay(horizonMillis / 4)
+                }
+            }.distinctUntilChanged()
+        } else {
+            flowOf(0L)
+        },
+    ) { version, hidden, tick -> Triple(version, hidden, tick) }
 
     // Jamais annulé par le changement suivant (conflate + map) : un appareil lent finit toujours son calcul.
     private val guide: Flow<GuideData> = guideVersion
@@ -109,9 +132,9 @@ class FootballMatchesFeed(private val container: AppContainer, private val sourc
         // et depuis le match retenu la veille, dont le tour continue.
         val remembered = container.eventTurns.read().values.map { it.kickoffMillis }.filter { it >= now - TURN_MEMORY_MILLIS }
         val from = (remembered + (now - LIVE_WINDOW_MILLIS) + localDayStart(now)).min()
-        container.liveScores.schedule(from, now + WINDOW_MILLIS)?.let { return Schedule(it, null) }
+        container.liveScores.schedule(from, now + horizonMillis)?.let { return Schedule(it, null) }
         // ESPN injoignable : liste de football-data.org (compétitions de son offre gratuite), si une clé est là.
-        return when (val api = container.footballData.matches(now, now + WINDOW_MILLIS)) {
+        return when (val api = container.footballData.matches(now, now + horizonMillis)) {
             is FootballDataResult.Success -> Schedule(api.matches, FootballNotice.SCHEDULE_PARTIAL)
             is FootballDataResult.Failed -> Schedule(emptyList(), FootballNotice.SCHEDULE_UNAVAILABLE)
         }
@@ -164,13 +187,13 @@ class FootballMatchesFeed(private val container: AppContainer, private val sourc
         }
         // Chaînes de sport du guide absentes de la playlist : le match est affiché avec leur nom.
         val guideOnly = container.guideOnlyChannelDao.list(sourceId).associate { it.epgChannelId to it.name }
-        val rows = container.programmeDao.footballCandidates(sourceId, now - LIVE_WINDOW_MILLIS, now + WINDOW_MILLIS).mapNotNull { programme ->
+        val rows = container.programmeDao.footballCandidates(sourceId, now - LIVE_WINDOW_MILLIS, now + horizonMillis).mapNotNull { programme ->
             channels[programme.epgChannelId]?.let { BroadcastRow(it, null, programme) }
                 ?: guideOnly[programme.epgChannelId]?.let { BroadcastRow(null, it, programme) }
         }
         // Chaînes « événement » (« FR| DAZN LALIGA 2 (LIVE MATCH) ») : seulement celles que le guide ne décrit
         // pas, françaises d'abord (leur famille donne la numérotation).
-        val events = container.channelDao.eventChannelCandidates(sourceId, now - LIVE_WINDOW_MILLIS, now + WINDOW_MILLIS)
+        val events = container.channelDao.eventChannelCandidates(sourceId, now - LIVE_WINDOW_MILLIS, now + horizonMillis)
             .filterNot { it.hasGuide }
             .mapNotNull { channel -> EventChannels.parse(channel.name)?.let { channel to it } }
             .sortedBy { (channel, _) -> BroadcastLanguage.rank(channel.name) }
@@ -213,22 +236,25 @@ class FootballMatchesFeed(private val container: AppContainer, private val sourc
         )
     }
 
-    private companion object {
-        const val SCHEDULE_REFRESH_MILLIS = 30 * 60_000L
+    companion object {
+        /** Menu des chaînes du lecteur : matchs en direct ou qui commencent bientôt. */
+        const val LIVE_HORIZON_MILLIS = 4 * 60 * 60_000L
+
+        private const val SCHEDULE_REFRESH_MILLIS = 30 * 60_000L
         /** Pendant les matchs : score et minute de jeu redemandés toutes les 20 s. */
-        const val LIVE_REFRESH_MILLIS = 20_000L
-        const val TICK_MILLIS = 30_000L
+        private const val LIVE_REFRESH_MILLIS = 20_000L
+        private const val TICK_MILLIS = 30_000L
 
         /** Matchs commencés depuis moins de 3 h : peut-être encore en cours (prolongations). */
-        const val LIVE_WINDOW_MILLIS = 3 * 60 * 60_000L
+        private const val LIVE_WINDOW_MILLIS = 3 * 60 * 60_000L
 
         /** Le guide couvre en général une semaine. */
-        const val WINDOW_MILLIS = 8 * 24 * 60 * 60_000L
+        private const val WINDOW_MILLIS = 8 * 24 * 60 * 60_000L
 
         /** Tour des chaînes « événement » retenu : utilisé pendant 4 jours. */
-        const val TURN_MEMORY_MILLIS = 4 * 24 * 60 * 60_000L
+        private const val TURN_MEMORY_MILLIS = 4 * 24 * 60 * 60_000L
 
         /** Guide du fournisseur pour ses chaînes « événement » : relu toutes les 10 min. */
-        const val PROVIDER_REFRESH_MILLIS = 10 * 60_000L
+        private const val PROVIDER_REFRESH_MILLIS = 10 * 60_000L
     }
 }

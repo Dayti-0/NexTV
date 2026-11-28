@@ -135,7 +135,7 @@ internal class ChannelMenuController(
             if (id == null) {
                 emptyFlow()
             } else {
-                feeds.getOrPut(id) { FootballMatchesFeed(container, id, scope) }.state
+                feeds.getOrPut(id) { FootballMatchesFeed(container, id, scope, horizonMillis = FootballMatchesFeed.LIVE_HORIZON_MILLIS) }.state
                     .filter { !it.loading }
                     .map { state -> menuMatchesOf(state.matches, System.currentTimeMillis()) }
             }

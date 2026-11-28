@@ -58,7 +58,7 @@ object ChannelLineup {
      * Version des règles de [arrange] : l'augmenter fait recalculer au lancement le rang, la catégorie, le nom et la
      * nationalité des chaînes déjà enregistrées, sans attendre une relecture de la playlist.
      */
-    const val VERSION = 7
+    const val VERSION = 8
 
     /** Place d'une chaîne : sa rubrique, puis son rang dans la rubrique ([UNRANKED] : ordre de la playlist). */
     data class Placement(val section: Section, val rank: Int = UNRANKED) : Comparable<Placement> {
@@ -156,15 +156,20 @@ object ChannelLineup {
         val title = channel.title
         val prefix = COUNTRY_PREFIX.find(title)?.takeIf { it.groupValues[1].uppercase() in FRENCH_CODES }
         val withoutCountry = prefix?.let { title.substring(it.range.last + 1).trim() }?.ifEmpty { null } ?: title
-        // Radio inconnue écrite tout en majuscules (« HOTMIXRADIO HITS ») : écriture normale, sigles gardés (« FG »).
-        if (radio && withoutCountry.none { it.isLowerCase() }) return radioCase(withoutCountry)
+        // Radio inconnue avec des mots en majuscules (« HOTMIXRADIO HITS », « HOTMIXRADIO Dance ») : écriture normale,
+        // sigles gardés (« FG »).
+        if (radio) return radioCase(withoutCountry)
         // « LIGUE 1+| MATCH 1 » : la barre qui suit le nom du championnat.
         return LEAGUE_BAR.replaceFirst(withoutCountry, "$1 ")
     }
 
-    /** « HOTMIXRADIO HITS » → « Hotmixradio Hits » ; mots de trois lettres ou moins et mots avec chiffres inchangés. */
+    /**
+     * « HOTMIXRADIO HITS » → « Hotmixradio Hits » : seuls les mots tout en majuscules changent ; mots de trois lettres ou
+     * moins et mots avec chiffres inchangés.
+     */
     private fun radioCase(name: String): String = name.split(' ').joinToString(" ") { word ->
-        if (word.length <= 3 || word.any { it.isDigit() }) word else word.lowercase().replaceFirstChar { it.titlecase() }
+        val shouting = word.any { it.isLetter() } && word.none { it.isLowerCase() }
+        if (!shouting || word.length <= 3 || word.any { it.isDigit() }) word else word.lowercase().replaceFirstChar { it.titlecase() }
     }
 
     /** Rubrique et rang d'une chaîne d'après son seul nom et sa catégorie (sans les rubriques de la playlist). */

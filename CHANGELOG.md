@@ -4,6 +4,11 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 0.2.244
+- Fire TV : le menu des chaînes du lecteur ne se fige plus sur les matchs en direct (il relisait une semaine de programmes et saturait la mémoire ; il se limite maintenant aux matchs du moment)
+- Section MMA : le nom de la chaîne n'est plus remplacé par « .. » quand la ligne est chargée ; les indications passent à la ligne
+- Radios HOTMIXRADIO : noms écrits normalement (« Hotmixradio Dance »)
+
 ## 0.2.243
 - Nouveau : rappel d'un programme. Dans le guide, la fiche d'un programme à venir a « Me rappeler » ; une minute avant son début, une fenêtre « C'est l'heure ! » propose de passer sur sa chaîne (l'appli doit être ouverte)
 - Section MMA : le dernier calendrier des galas s'affiche tout de suite à l'ouverture (il fallait 15 à 20 s), puis il se met à jour ; il reste affiché si le calendrier est momentanément injoignable

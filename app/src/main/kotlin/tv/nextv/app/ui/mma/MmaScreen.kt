@@ -280,6 +280,7 @@ private fun EventList(
  * Un gala : heure de la carte principale à gauche (préliminaires dessous) ; à droite le logo de l'organisation et le nom
  * du gala, puis le combat principal, un combattant par ligne (drapeau, nom en entier, palmarès), et la chaîne.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EventRow(card: MmaCard, now: Long, compact: Boolean) {
     val live = card.isLive(now)
@@ -336,7 +337,14 @@ private fun EventRow(card: MmaCard, now: Long, compact: Boolean) {
                 )
             }
             if (live) LiveProgress(card.startMillis, card.endMillis, now, Modifier.widthIn(max = 480.dp))
-            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Les indications passent à la ligne plutôt que de réduire le nom de la chaîne (« .. 20:30 – 22:00 en différé
+            // +2 autres chaînes » sur la box le 28/11/2026).
+            FlowRow(
+                Modifier.padding(top = 2.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 ChannelLine(card)
             }
         }
@@ -403,7 +411,7 @@ private fun androidx.compose.foundation.layout.RowScope.ChannelLine(card: MmaCar
         return
     }
     ChannelLogo(channel.logoUrl, channel.name, Modifier.size(width = 48.dp, height = 32.dp), monogramSize = 12.dp)
-    Text(channelLabel(channel.name), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+    Text(channelLabel(channel.name), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 320.dp))
     if (card.usualChannel) {
         Text(stringResource(R.string.mma_usual_channel), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     } else {
