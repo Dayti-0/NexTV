@@ -4,6 +4,17 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.0
+- NixTV 3.0 : la plus grosse mise à jour, revue écran par écran sur de vraies télés (box Raspberry Pi et Fire TV) ; un écran « Nouveautés » la présente au premier lancement
+- Nouveau : rappel d'un programme (« Me rappeler » dans la fiche d'un programme du guide, puis « C'est l'heure ! » une minute avant)
+- Nouveau : arrêt programmé dans les options du lecteur (30 min à 2 h)
+- Petites Fire TV : affichage allégé et animation des radios plus légère pour plus de fluidité ; le menu des chaînes ne se fige plus pendant les matchs
+- Guide TV ouvert sur l'heure actuelle ; épisodes sans doublons ; affiches sans titres coupés ; bandeau du direct plus lisible
+- Interface Classique : la sélection arrive tout de suite sur le contenu (chaînes, films, séries)
+- Section MMA : affichée tout de suite, sans résultats dévoilés pendant un différé, bonne heure des galas
+- Radios : vrais noms (« Europe 1 », « Skyrock »…)
+- Bandes-annonces de fond : elles apparaissent une fois lancées (le gros symbole de YouTube ne passe plus à l'écran)
+
 ## 0.2.246
 - Nouveau : arrêt programmé. Dans les options du lecteur, « Arrêt programmé » passe à 30 min, 1 h, 1 h 30, 2 h ; une minute avant, un message prévient (OK pour continuer), puis le lecteur se ferme et la télé peut se mettre en veille
 - Interface Classique : la section TV s'ouvre avec la sélection sur une chaîne (l'aperçu s'affiche tout de suite) au lieu de « Menu »

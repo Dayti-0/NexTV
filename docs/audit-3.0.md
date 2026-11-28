@@ -21,7 +21,7 @@ Sources :
 - ☑ (0.2.240, marge entre les deux ; à revoir sur la télé) Menu des chaînes du lecteur : l'horloge chevauche la rangée des catégories (« Séries et divertisse… »), box et Fire TV.
 - ☑ (0.2.240, dégradé plus sombre dès le haut du texte) Bandeau du direct sans fond sombre sur la Fire TV (Classique) : texte blanc illisible sur une image claire.
 - ☑ (0.2.241, une ligne de résumé de moins sous un titre sur deux lignes) Séries (Streaming) : haut de page tassé, le texte touche « Top 10 », titre de la série n° 1 coupé.
-- ☐ Bande-annonce de fond : gros bouton « pause » de YouTube visible 1 à 2 s.
+- ☑ (3.0.0, à revoir sur la box : la vidéo n'apparaît qu'après 0,9 s de lecture) Bande-annonce de fond : gros bouton « pause » de YouTube visible 1 à 2 s.
 - ☑ (0.2.240, ligne réservée) Accueil Classique : les nombres (chaînes, films…) et la date d'abonnement arrivent ~3 s après, les titres sautent.
 - ☑ (0.2.246 : une chaîne est sélectionnée dès l'ouverture) Aperçu noir et vide tant qu'aucune chaîne n'est sélectionnée (Classique, TV).
 - ☑ (0.2.241 pour les noms ; logos HOTMIXRADIO pas encore) Radios de la playlist : noms en majuscules (« EUROPE 1 RADIO »), logo drapeau pour les HOTMIXRADIO.

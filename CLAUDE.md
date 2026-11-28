@@ -136,9 +136,10 @@ Commandes :
   devient les notes de la version, seules affichées par l'application avant la mise à jour.
 - Pousser une branche `release/vX.Y.Z` sur le commit à publier : le workflow « Release » construit l'APK signé et
   crée la version GitHub, que l'application propose en mise à jour.
-- Numéro : la dernière version + 1 (`git ls-remote --heads origin 'release/*'`). Le numéro interne (versionCode)
-  est calculé à partir de ce nom par le workflow (0.2.94 → 20094) : ne jamais publier un numéro plus petit que le
-  précédent.
+- Numéro : la dernière version + 1 (`git ls-remote --heads origin 'release/*'`, trier avec `sort -V`). Le numéro interne
+  (versionCode) est calculé à partir de ce nom par le workflow (0.2.94 → 20094, 3.0.0 → 3000000) : ne jamais publier un
+  numéro plus petit que le précédent. Depuis la 3.0.0 (28/11/2026), les suivantes sont 3.0.1, 3.0.2… (jamais une 0.2.x).
+  « Nouveautés » au premier lancement d'une version majeure : `ui/update/WhatsNew.kt` (`R.array.whats_new_items`).
 - Le workflow « Release » lance les tests du module `core` en même temps que la fabrication de l'APK (une seule commande).
 - Fichiers publiés : l'APK universel (`NexTV-vX.Y.Z.apk`, et `NexTV.apk` pour le lien permanent) et un APK par
   processeur (`NexTV-vX.Y.Z.arm64-v8a.apk`, `NexTV-vX.Y.Z.armeabi-v7a.apk`), chacun avec son `.sha256`. Garder ces
