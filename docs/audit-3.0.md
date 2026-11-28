@@ -34,7 +34,7 @@ Sources :
 - ☑ (0.2.240, une copie par épisode, version française d'abord ; pas encore de choix de version) Fiche d'une série : épisodes en double (deux copies du fournisseur), sans titre ni image → une carte par épisode,
   choix de la version comme pour les films.
 - ☐ Grille des chaînes (Streaming) : ← depuis la 4e colonne fait glisser toute la grille, la sélection reste en 4e colonne.
-- ☐ Classique : sélection sur « ← Menu » à l'ouverture de TV et de Films (un appui de plus pour atteindre le contenu).
+- ☑ (0.2.243 pour Films et Séries ; TV : pas encore) Classique : sélection sur « ← Menu » à l'ouverture de TV et de Films (un appui de plus pour atteindre le contenu).
 - ☐ Recherche de chaîne dans le volet des catégories : résultats seulement en quittant le volet, filtre invisible ensuite.
 - ☑ (0.2.241 pour les résultats cachés ; chargement pas encore) MMA : 15-20 s de chargement avec « 0 » partout (garder le dernier calendrier) ; vainqueur affiché pour un gala
   annoncé « en différé ».

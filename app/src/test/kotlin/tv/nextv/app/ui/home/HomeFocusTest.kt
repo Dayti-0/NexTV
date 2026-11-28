@@ -190,6 +190,17 @@ class HomeFocusTest {
         compose.onNodeWithText("Groupe ${row + 2}").assertExists()
     }
 
+    /** Classique : Films s'ouvre avec la sélection sur la première affiche de la première rangée (pas sur « Menu »). */
+    @Test
+    fun classicFilmsOpenOnTheFirstPoster() {
+        val focused = mutableListOf<String>()
+        compose.setContent { Home(HomeLayout.PREMIUM, HomeActions(onPosterFocus = { focused += it.title }), HomeSection.MOVIES) }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertTrue("Sélection : $focused", focused.lastOrNull()?.startsWith("Groupe 1 · ") == true)
+    }
+
     /** Classique : ☰ ouvre le volet des catégories (sélection dedans) ; ☰ le referme, la sélection revient aux rangées. */
     @Test
     fun menuKeyOpensTheClassicCategories() {

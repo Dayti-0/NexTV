@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 0.2.243
+- Interface Classique : Films et Séries s'ouvrent avec la sélection sur la première affiche (elle était sur « Menu » : un appui de plus)
+
 ## 0.2.242
 - Section MMA : correction d'un plantage possible sur les appareils sous Android 7 (introduit en 0.2.241)
 

@@ -25,6 +25,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -111,6 +118,19 @@ internal fun PremiumHome(
             val sizes = ShelfSizes.premium(window)
             PreloadRows(content, posterWidth = POSTER_COLUMN_WIDTH.takeIf { section != HomeSection.TV })
             val shelves = shelfList(content)
+            // Films, Séries : à la première ouverture sur la télé, la sélection va sur la première affiche (elle restait
+            // sur « Menu » : un appui de plus pour atteindre un film, vu sur la Fire TV le 28/11/2026).
+            val firstRow = remember { FocusRequester() }
+            var entryDone by rememberSaveable(section) { mutableStateOf(false) }
+            if (window.isTv && section != HomeSection.TV && !entryDone && lastOpened.value == null && query.isEmpty() && shelves.isNotEmpty()) {
+                LaunchedEffect(Unit) {
+                    for (attempt in 1..30) {
+                        withFrameNanos { }
+                        if (runCatching { firstRow.requestFocus() }.getOrDefault(false)) break
+                    }
+                    entryDone = true
+                }
+            }
             val listState = rememberSaveable(section, saver = LazyListState.Saver) { LazyListState() }
             RestoreRow(listState, lastOpened, shelves.map { it.key })
             RowJumpEffect(LocalRowJump.current, listState, content, shelves, offset = 0, onOpen = actions.onCategory)
@@ -125,7 +145,7 @@ internal fun PremiumHome(
                     if (query.isNotEmpty()) {
                         item(key = "results") { SearchResults(section, channels, movies, series, sizes, padding, content, lastOpened, actions, ShelfStyle.PREMIUM) }
                     } else {
-                        shelfItems(shelves, content, sizes, padding, lastOpened, actions, ShelfStyle.PREMIUM)
+                        shelfItems(shelves, content, sizes, padding, lastOpened, actions, ShelfStyle.PREMIUM, firstRowFocus = firstRow)
                     }
                     item(key = "search") {
                         SearchField(query, searchHint(section), actions.onQuery, Modifier.padding(horizontal = padding, vertical = 12.dp).width(360.dp))

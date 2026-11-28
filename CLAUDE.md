@@ -101,6 +101,8 @@ Commandes :
 - Tout changement d'un écran ou d'un modèle doit passer par un test qui l'ouvre vraiment : `PlayerViewModelTest`
   (film, chaîne, veille, touches), `ApplicationStartTest` (lancement réel de l'application et de l'activité),
   `GuideNavigationTest` (navigation à la télécommande). Les tests unitaires seuls ne voient pas ces erreurs.
+- Pas de `java.time` dans `app` (minSdk 24, il n'existe qu'à partir d'Android 8) : `java.util.Calendar` ; le lint de la CI
+  le refuse (0.2.241 → corrigé en 0.2.242).
 - libVLC : jamais `stop()` ni `release()` sur le fil principal (application figée, « ne répond plus »).
 - Clé USB : jamais d'accès aux fichiers d'une clé (création de dossier, fichier d'essai, place libre, liste) sur le fil
   principal : sur la box, `mkdirs` sur la clé a bloqué l'ouverture des Réglages plus de 5 s (ANR, 0.2.161). Les
