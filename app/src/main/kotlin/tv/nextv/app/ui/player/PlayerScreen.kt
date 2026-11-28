@@ -1535,7 +1535,7 @@ fun ChannelMenu(
                     state = listState,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                 ) {
                     if (fixedMode) {
                         if (fixedRows.isEmpty() && (favoritesMode || matchRows?.category == menu.category)) {
@@ -1554,6 +1554,16 @@ fun ChannelMenu(
                             channels[index]?.let { rowFor(index, it.row) }
                         }
                     }
+                }
+                // Retour ouvre et referme ce menu : comment quitter le lecteur (rien ne le disait, vu sur la box le 28/11/2026).
+                if (window.isTv) {
+                    Text(
+                        stringResource(R.string.player_menu_exit_hint),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 14.dp),
+                    )
                 }
             }
             Box(

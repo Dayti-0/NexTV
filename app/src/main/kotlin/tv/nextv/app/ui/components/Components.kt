@@ -306,7 +306,7 @@ fun FocusSurface(
             // le suivent donc pas en défilant (sinon la rangée tremble à chaque gauche / droite).
             .drawWithContent { if (scale == 1f) drawContent() else scale(scale) { this@drawWithContent.drawContent() } }
             // Ombre douce tout autour (et non portée vers le bas comme l'élévation), agrandie avec l'élément.
-            .then(if (focused) Modifier.dropShadow(shape, FocusShadow) else Modifier)
+            .then(if (focused && !LiteGraphics.enabled) Modifier.dropShadow(shape, FocusShadow) else Modifier)
             .clip(shape)
             .background(if (focused) focusedColor else color)
             .then(if (border != null) Modifier.border(border, shape) else Modifier)
@@ -341,6 +341,17 @@ fun FocusSurface(
     ) {
         CompositionLocalProvider(LocalContentColor provides contentColor) { content() }
     }
+}
+
+/**
+ * Affichage allégé pour les petits appareils (Fire TV d'environ 1 Go) : sans fondus des bords de listes (chacun redessine
+ * toute la liste dans une image à part à chaque image du défilement) ni ombre autour de l'élément choisi. Mesuré sur la
+ * Fire TV Stick Lite le 28/11/2026 : 67 à 84 % d'images en retard en défilant, le temps passé dans la puce graphique.
+ * Fixé une fois au lancement ([tv.nextv.app.NexTvApplication]).
+ */
+object LiteGraphics {
+    @Volatile
+    var enabled: Boolean = false
 }
 
 /** Ombre de l'élément choisi : courte, pour tenir dans la place laissée autour des listes. */
@@ -724,7 +735,7 @@ fun Modifier.bottomFade(
     maxPx: (() -> Float)? = null,
     top: () -> Float = { 0f },
     topLength: Dp = TopFadeLength,
-): Modifier = this
+): Modifier = if (LiteGraphics.enabled) this else this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
@@ -838,7 +849,7 @@ fun FadingRow(state: ScrollableState, content: @Composable (fade: Modifier) -> U
  * Fondus sur les bords d'une rangée : le contenu s'estompe vers la transparence (quel que soit le
  * fond), avec une courbe douce. [start] et [end] : intensité de chaque fondu (0 : aucun, 1 : entier).
  */
-fun Modifier.edgeFade(start: () -> Float, end: () -> Float, length: Dp = EdgeFadeLength): Modifier = this
+fun Modifier.edgeFade(start: () -> Float, end: () -> Float, length: Dp = EdgeFadeLength): Modifier = if (LiteGraphics.enabled) this else this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()

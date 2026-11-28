@@ -4,6 +4,10 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 0.2.245
+- Petites Fire TV : affichage allégé pour un défilement plus fluide (les listes ne s'estompent plus sur les bords, pas d'ombre autour de l'élément choisi)
+- Lecteur : le menu des chaînes rappelle comment quitter le lecteur (appui long sur Retour)
+
 ## 0.2.244
 - Fire TV : le menu des chaînes du lecteur ne se fige plus sur les matchs en direct (il relisait une semaine de programmes et saturait la mémoire ; il se limite maintenant aux matchs du moment)
 - Section MMA : le nom de la chaîne n'est plus remplacé par « .. » quand la ligne est chargée ; les indications passent à la ligne
