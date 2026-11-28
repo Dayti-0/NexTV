@@ -385,7 +385,7 @@
     <string-array name="whats_new_items">
         <item>Rappel d’un programme : « Me rappeler » dans la fiche d’un programme du guide, puis « C’est l’heure ! » au moment voulu</item>
         <item>Arrêt programmé dans les options du lecteur (30 min à 2 h), pour s’endormir devant la télé</item>
-        <item>Plus fluide sur les petites Fire TV : affichage allégé, animation des radios plus légère, mémoire mieux tenue</item>
+        <item>Petites Fire TV : animation des radios plus légère, menu des chaînes qui ne se fige plus pendant les matchs</item>
         <item>Guide TV ouvert sur l’heure actuelle, épisodes sans doublons, affiches sans titres coupés</item>
         <item>MMA instantané, vrais noms des radios, bandeau du direct plus lisible</item>
     </string-array>

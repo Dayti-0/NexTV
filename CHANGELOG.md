@@ -8,7 +8,7 @@ d'installer la mise à jour (Réglages › Mise à jour), avec celles des versio
 - NixTV 3.0 : la plus grosse mise à jour, revue écran par écran sur de vraies télés (box Raspberry Pi et Fire TV) ; un écran « Nouveautés » la présente au premier lancement
 - Nouveau : rappel d'un programme (« Me rappeler » dans la fiche d'un programme du guide, puis « C'est l'heure ! » une minute avant)
 - Nouveau : arrêt programmé dans les options du lecteur (30 min à 2 h)
-- Petites Fire TV : affichage allégé et animation des radios plus légère pour plus de fluidité ; le menu des chaînes ne se fige plus pendant les matchs
+- Petites Fire TV : animation des radios plus légère ; le menu des chaînes ne se fige plus pendant les matchs ; l'affichage allégé de la 0.2.245 est retiré (aucun gain mesuré, les fondus et l'ombre reviennent)
 - Guide TV ouvert sur l'heure actuelle ; épisodes sans doublons ; affiches sans titres coupés ; bandeau du direct plus lisible
 - Interface Classique : la sélection arrive tout de suite sur le contenu (chaînes, films, séries)
 - Section MMA : affichée tout de suite, sans résultats dévoilés pendant un différé, bonne heure des galas

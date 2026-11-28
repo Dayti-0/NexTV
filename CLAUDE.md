@@ -153,9 +153,9 @@ Commandes :
 
 ## Repères dans le code
 
-- Affichage allégé (0.2.245, `LiteGraphics` dans `Components.kt`, fixé au lancement par `smallMemoryDevice`) : sans les
-  fondus `bottomFade` / `edgeFade` (calque hors écran) ni l'ombre de `FocusSurface`. Fire TV Stick Lite le 28/11 : 67-84 %
-  d'images en retard en défilant, ~14 ms de puce graphique par image, fil principal léger.
+- Saccades de la Fire TV Stick Lite (28/11/2026, 0.2.241 → 0.2.246) : 67-85 % d'images en retard en défilant (liste des
+  chaînes, Films), ~14 ms de puce graphique par image, fil principal léger. Retirer les fondus hors écran et l'ombre du
+  focus (0.2.245) n'a rien changé (69,7 / 85,4 %) : retiré en 3.0.0.
 - Mémoire : `smallMemoryDevice` (`PlayerFactory.kt`, moins de 1,5 Go en tout) réduit tampons et cache d'images ;
   signal « basse » / « critique » pendant une lecture (`NexTvApplication.freeMemoryForPlayback`) : cache d'images
   vidé et 16 Mo de flux d'avance au plus pendant 3 min (`MemoryPressure`, `LiveLoadControl`). Fermeture par le

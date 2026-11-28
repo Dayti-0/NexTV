@@ -44,8 +44,6 @@ class NexTvApplication : Application(), SingletonImageLoader.Factory {
         crashLog.install()
         // Fermeture précédente par le système (mémoire, blocage…) : notée dans « Dernier incident ».
         SystemExits.check(this, crashLog)
-        // Petit appareil : affichage allégé (fondus des listes et ombres retirés), avant le premier écran.
-        tv.nextv.app.ui.components.LiteGraphics.enabled = tv.nextv.app.player.smallMemoryDevice(this)
         container = AppContainer(this)
         container.start()
         // Cache disque des images ouvert tout de suite, en arrière-plan : sa première ouverture (lecture du journal
