@@ -284,10 +284,13 @@ class AdRecorderTest {
         val recordings = AdRecordings(folder.newFolder("recordings"), "0.0.0-test", minMillis = 60_000)
         play(90.0)
         recordings.start("TF1", control)
+        // Enregistreur rattaché en arrière-plan : attendu avant de jouer (sur une machine chargée, il ne l'était pas encore).
+        waitFor { control.recordingMillis != null }
         play(30.0)
         assertTrue("durée ${control.recordingMillis}", control.recordingMillis!! in 29_000..31_000)
         // Suite coupée : le fichier suivant repart de zéro.
         recordings.start("TF1", control)
+        waitFor { control.recordingMillis.let { it != null && it < 5_000 } }
         play(10.0)
         assertTrue("durée ${control.recordingMillis}", control.recordingMillis!! in 9_000..11_000)
         recordings.stop()
