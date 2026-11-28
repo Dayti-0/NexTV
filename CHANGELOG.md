@@ -5,6 +5,7 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
 ## 0.2.243
+- Recherche dans le volet des catégories : la touche « Rechercher » du clavier referme le volet sur les résultats ; le titre de la liste indique la recherche en cours (« Recherche : « tf1 » »)
 - Interface Classique : Films et Séries s'ouvrent avec la sélection sur la première affiche (elle était sur « Menu » : un appui de plus)
 
 ## 0.2.242

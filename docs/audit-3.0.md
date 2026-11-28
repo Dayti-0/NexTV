@@ -35,7 +35,7 @@ Sources :
   choix de la version comme pour les films.
 - ☐ Grille des chaînes (Streaming) : ← depuis la 4e colonne fait glisser toute la grille, la sélection reste en 4e colonne.
 - ☑ (0.2.243 pour Films et Séries ; TV : pas encore) Classique : sélection sur « ← Menu » à l'ouverture de TV et de Films (un appui de plus pour atteindre le contenu).
-- ☐ Recherche de chaîne dans le volet des catégories : résultats seulement en quittant le volet, filtre invisible ensuite.
+- ☑ (0.2.243 : « Rechercher » referme le volet, titre « Recherche : « … » » ; à revoir sur la liste des chaînes de Streaming) Recherche de chaîne dans le volet des catégories : résultats seulement en quittant le volet, filtre invisible ensuite.
 - ☑ (0.2.241 pour les résultats cachés ; chargement pas encore) MMA : 15-20 s de chargement avec « 0 » partout (garder le dernier calendrier) ; vainqueur affiché pour un gala
   annoncé « en différé ».
 - ☐ Fausse page de pub sur M6 au début de « 66 minutes » (~30 s), cause inconnue (pas d'enregistrement).

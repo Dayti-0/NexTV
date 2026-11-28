@@ -70,6 +70,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
@@ -617,6 +619,8 @@ fun HomeContent(
             dense = true,
             containerColor = Color.Transparent,
             selectedFocus = selectedFocus,
+            // Recherche validée : le volet se referme sur la liste filtrée (elle n'apparaissait qu'en le quittant).
+            onSearchSubmit = { drawerOpen.value = false },
             // Une catégorie choisie referme le volet (sinon il se rouvrait au retour, le focus resté derrière).
             // Accueil à rangées (Streaming, Classique) : saut à la rangée de la catégorie, toutes les
             // autres restent ; ailleurs, la catégorie s'ouvre.
@@ -1248,12 +1252,12 @@ private fun CatalogSection(
     if (window.isWide && drawerRail != null && drawerOpen != null) {
         // Toute la largeur pour la grille ; les catégories s'ouvrent par-dessus (← au bord gauche).
         CategoryDrawer(drawerRail, modifier, drawerOpen, initialFocus = window.isTv, onExitLeft = onDrawerExitLeft, leftOpensDrawer = onDrawerExitLeft != null) {
-            SectionBody(section, category, groups, allCount, favoritesCount, resumeCount ?: 0, recentCount ?: 0, hero, reorder, window, actions, Modifier.fillMaxSize(), gridColumns, focusedItem, body)
+            SectionBody(section, category, query, groups, allCount, favoritesCount, resumeCount ?: 0, recentCount ?: 0, hero, reorder, window, actions, Modifier.fillMaxSize(), gridColumns, focusedItem, body)
         }
     } else if (window.isWide) {
         Row(modifier.fillMaxSize()) {
             CategoryRail(section, window, groups, recentCount, allCount, category, query, favoritesCount, resumeCount, actions, Modifier.width(290.dp))
-            SectionBody(section, category, groups, allCount, favoritesCount, resumeCount ?: 0, recentCount ?: 0, hero, reorder, window, actions, Modifier.weight(1f), gridColumns, focusedItem, body)
+            SectionBody(section, category, query, groups, allCount, favoritesCount, resumeCount ?: 0, recentCount ?: 0, hero, reorder, window, actions, Modifier.weight(1f), gridColumns, focusedItem, body)
         }
     } else {
         Column(modifier.fillMaxSize()) {
@@ -1281,7 +1285,7 @@ private fun CatalogSection(
                     }
                 }
             }
-            SectionBody(section, category, groups, allCount, favoritesCount, resumeCount ?: 0, recentCount ?: 0, hero, reorder, window, actions, Modifier.weight(1f), gridColumns, focusedItem, body)
+            SectionBody(section, category, query, groups, allCount, favoritesCount, resumeCount ?: 0, recentCount ?: 0, hero, reorder, window, actions, Modifier.weight(1f), gridColumns, focusedItem, body)
         }
     }
 }
@@ -1310,6 +1314,8 @@ internal fun CategoryRail(
     startPadding: Dp? = null,
     /** Catégorie choisie, pour y poser la sélection de l'extérieur (← depuis la liste). */
     selectedFocus: FocusRequester = remember { FocusRequester() },
+    /** Recherche validée au clavier (volet : il se referme sur les résultats). */
+    onSearchSubmit: (() -> Unit)? = null,
 ) {
     fun Modifier.selectedHere(selected: Boolean) = if (selected) focusRequester(selectedFocus) else this
     // Appui long sur une catégorie pour la masquer.
@@ -1323,7 +1329,7 @@ internal fun CategoryRail(
             .padding(start = startPadding ?: (window.horizontalPadding - 16.dp - RAIL_FOCUS_ROOM).coerceAtLeast(0.dp), end = 12.dp - RAIL_FOCUS_ROOM, top = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp - RAIL_FOCUS_ROOM),
     ) {
-        SearchField(query, searchHint(section), actions.onQuery, Modifier.padding(horizontal = RAIL_FOCUS_ROOM))
+        SearchField(query, searchHint(section), actions.onQuery, Modifier.padding(horizontal = RAIL_FOCUS_ROOM), onSubmit = onSearchSubmit)
         // La liste s'ouvre déjà sur la catégorie choisie : une catégorie plus bas (« Autres chaînes ») n'existait pas
         // encore à l'ouverture du volet, et la sélection allait à la recherche, en haut, au lieu d'elle.
         val railState = rememberLazyListState(
@@ -1395,6 +1401,7 @@ private const val RAIL_ITEMS_ABOVE = 3
 private fun SectionBody(
     section: HomeSection,
     category: Category,
+    query: String,
     groups: List<GroupRow>,
     allCount: Int,
     favoritesCount: Int,
@@ -1410,7 +1417,9 @@ private fun SectionBody(
     body: @Composable (grid: GridLayout) -> Unit,
 ) {
     Column(modifier.fillMaxSize()) {
-        val title = categoryTitle(section, category)
+        // Recherche en cours : elle est dite en titre (lancée depuis le volet des catégories, rien n'indiquait que la
+        // liste était filtrée, vu sur la box le 28/11/2026).
+        val title = if (query.isNotBlank()) stringResource(R.string.search_results_title, query.trim()) else categoryTitle(section, category)
         val count = itemCount(
             section,
             when (category) {
@@ -2089,7 +2098,14 @@ internal fun CategoryChip(name: String, selected: Boolean, star: Boolean = false
 }
 
 @Composable
-internal fun SearchField(query: String, hint: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun SearchField(
+    query: String,
+    hint: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    /** Touche « Rechercher » du clavier : montrer les résultats (le volet des catégories se referme). */
+    onSubmit: (() -> Unit)? = null,
+) {
     RemoteTextField(modifier.fillMaxWidth()) { fieldModifier, interactionSource ->
         OutlinedTextField(
             value = query,
@@ -2104,7 +2120,8 @@ internal fun SearchField(query: String, hint: String, onQueryChange: (String) ->
                 unfocusedBorderColor = Color.Transparent,
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
             ),
-            keyboardOptions = fieldKeyboardOptions(),
+            keyboardOptions = if (onSubmit != null) fieldKeyboardOptions().copy(imeAction = ImeAction.Search) else fieldKeyboardOptions(),
+            keyboardActions = KeyboardActions(onSearch = { onSubmit?.invoke() }, onDone = { onSubmit?.invoke() }),
             interactionSource = interactionSource,
             modifier = fieldModifier.fillMaxWidth().openKeyboardOnOk(),
         )
