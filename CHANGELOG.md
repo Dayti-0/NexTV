@@ -4,6 +4,11 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.1
+- Interface Streaming : en revenant du menu de gauche (→), la sélection retrouve la rangée où elle était (elle passait à la catégorie du dessus)
+- Menu des chaînes du lecteur : l'indication « ◀ ▶ : catégories · Appui long sur Retour : quitter le lecteur » est retirée
+- Lecture par le moteur VLC : arrêtée proprement avec un message avant qu'elle ne fasse fermer l'appli (trop de connexions ouvertes, vu sur la box) ; « Dernier incident » indique les fichiers et connexions ouverts
+
 ## 3.0.0
 - NixTV 3.0 : la plus grosse mise à jour, revue écran par écran sur de vraies télés (box Raspberry Pi et Fire TV) ; un écran « Nouveautés » la présente au premier lancement
 - Nouveau : rappel d'un programme (« Me rappeler » dans la fiche d'un programme du guide, puis « C'est l'heure ! » une minute avant)

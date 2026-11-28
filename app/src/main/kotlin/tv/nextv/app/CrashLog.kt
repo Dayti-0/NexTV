@@ -59,6 +59,8 @@ class CrashLog(
         val process: String? = null,
         /** Vidéo en cours de lecture (taille, format, décodeur), s'il y en avait une. */
         val playback: String? = null,
+        /** Fichiers et connexions ouverts par l'appli, par type (« 1308 : connexions 1200, … »). */
+        val files: String? = null,
     )
 
     private val sessionFile = File(file.parentFile, SESSION_FILE)
@@ -182,15 +184,18 @@ class CrashLog(
      */
     fun tick(withProcess: Boolean) {
         if (!visible) return
-        if (!withProcess) {
-            saveSession()
-            return
-        }
         io.execute {
-            process = runCatching { processMemory() }.getOrNull() ?: process
+            // Fichiers et connexions ouverts : au-delà de 1024, le moteur VLC arrête l'appli (box Pi 5, 28/11/2026 :
+            // « FD_SET: file descriptor 1308 >= FD_SETSIZE 1024 » après 2 min de lecture). Relevé à chaque fois.
+            files = runCatching { openFiles() }.getOrNull() ?: files
+            if (withProcess) process = runCatching { processMemory() }.getOrNull() ?: process
             saveSession()
         }
     }
+
+    /** Fichiers et connexions ouverts, relevés par [tick]. */
+    @Volatile
+    private var files: String? = null
 
     /** Vidéo lue (« 1920 × 1080 H.264, décodeur matériel ») ; `null` : plus de lecture. */
     fun playback(description: String?) {
@@ -212,6 +217,7 @@ class CrashLog(
             pressure?.let { (level, at) -> append("pressure=").append(level).append(", ").append((now - at) / 1_000).append(" s avant").append('\n') }
             process?.let { append("process=").append(it).append('\n') }
             playback?.let { append("playback=").append(it).append('\n') }
+            files?.let { append("files=").append(it).append('\n') }
         }
         io.execute {
             // Écran quitté entre-temps : le fichier ne doit pas réapparaître.
@@ -239,10 +245,35 @@ class CrashLog(
             pressure = values["pressure"],
             process = values["process"],
             playback = values["playback"],
+            files = values["files"],
         )
     }.getOrNull()
 
     companion object {
+        /**
+         * Fichiers et connexions ouverts par l'appli (/proc/self/fd), par type, en une ligne : « 1308 : connexions 1200,
+         * tubes 40, fichiers 50, autres 18 ». Lecture de quelques millisecondes, hors du fil principal.
+         */
+        fun openFiles(): String? {
+            val entries = java.io.File("/proc/self/fd").listFiles() ?: return null
+            var sockets = 0
+            var pipes = 0
+            var buffers = 0
+            var regular = 0
+            var other = 0
+            for (entry in entries) {
+                val target = runCatching { android.system.Os.readlink(entry.path) }.getOrNull() ?: continue
+                when {
+                    target.startsWith("socket:") -> sockets++
+                    target.startsWith("pipe:") -> pipes++
+                    target.startsWith("anon_inode:") || target.startsWith("/dmabuf") -> buffers++
+                    target.startsWith("/") -> regular++
+                    else -> other++
+                }
+            }
+            return "${entries.size} : connexions $sockets, tubes $pipes, tampons $buffers, fichiers $regular, autres $other"
+        }
+
         const val MAX_LINES = 40
 
         /** Intervalle des relevés réguliers ([tick]). */

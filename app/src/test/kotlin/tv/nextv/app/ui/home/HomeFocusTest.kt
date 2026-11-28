@@ -321,6 +321,29 @@ class HomeFocusTest {
         assertTrue("Sélection hors du menu : $focusedLeft", focusedLeft < 100.dp)
     }
 
+    /**
+     * Streaming, Films : depuis une rangée, ← ouvre le volet des catégories, ← encore le menu de gauche ; → ramène la
+     * sélection sur la même rangée (elle passait à la rangée du dessus, « Comédie » au lieu de « Téléfilms », vidéo du
+     * 28/11/2026).
+     */
+    @Test
+    fun backFromTheMenuReturnsToTheSameRow() {
+        val focused = mutableListOf<String>()
+        compose.setContent { Home(HomeLayout.STREAMING, HomeActions(onPosterFocus = { focused += it.title }), HomeSection.MOVIES) }
+        compose.waitForIdle()
+        enterStreamingContent()
+        repeat(3) { press(Key.DirectionDown) }
+        val row = checkNotNull(focused.lastOrNull()?.substringBefore(" · ")) { "Rangée : ${focused.lastOrNull()}" }
+        openDrawerWithLeft()
+        compose.onNodeWithTag(CATEGORY_DRAWER_TAG).assertExists()
+        press(Key.DirectionLeft)
+        press(Key.DirectionRight)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        println("Rangée de départ $row, retour sur ${focused.lastOrNull()}")
+        assertTrue("Retour sur ${focused.lastOrNull()} au lieu de $row", focused.lastOrNull()?.startsWith("$row · ") == true)
+    }
+
     /** Streaming : ☰ dans le contenu ouvre le menu de gauche ; ☰ dans le menu le referme. */
     @Test
     fun menuKeyOpensTheStreamingMenu() = assertMenuKey(HomeSection.MOVIES)

@@ -69,6 +69,8 @@ internal fun CategoryDrawer(
     initialFocus: Boolean = false,
     /** ← dans le volet : il se ferme et la sélection va au menu de gauche (`null` : retour aux rangées). */
     onExitLeft: (() -> Unit)? = null,
+    /** Contenu (rangées, grille) : de quoi lui rendre la sélection, sur l'élément qui l'avait (→ depuis le menu de gauche). */
+    contentFocus: FocusRequester = LocalDrawerContentFocus.current ?: remember { FocusRequester() },
     /**
      * ← au bord gauche du contenu : le volet s'ouvre, même si un menu est à gauche (Streaming : ← ouvre
      * d'abord les catégories, un second ← le menu).
@@ -84,7 +86,6 @@ internal fun CategoryDrawer(
     var open by openState
     val focusManager = LocalFocusManager.current
     val rowJump = LocalRowJump.current
-    val contentFocus = remember { FocusRequester() }
     val railFocus = remember { FocusRequester() }
     val selectedFocus = remember { FocusRequester() }
     var railFocused by remember { mutableStateOf(false) }
@@ -226,3 +227,9 @@ internal const val CATEGORY_DRAWER_TAG = "category-drawer"
 
 /** Images laissées à la liste choisie pour prendre la sélection, bien avant la fin de la fermeture du volet (180 ms). */
 private const val PICK_GRACE_FRAMES = 4
+
+/**
+ * Contenu du volet des catégories affiché (rangées, grille) : le menu de gauche de Streaming lui rend la sélection (→),
+ * sur l'élément qui l'avait (`focusRestorer`). Un seul volet est affiché à la fois.
+ */
+internal val LocalDrawerContentFocus = androidx.compose.runtime.staticCompositionLocalOf<FocusRequester?> { null }

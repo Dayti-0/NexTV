@@ -167,6 +167,7 @@ object SystemExits {
         session?.process?.let { "Mémoire réelle de l’appli : $it" },
         session?.process?.let(::smallAppNote),
         session?.playback?.let { "Vidéo : $it" },
+        session?.files?.let { "Fichiers ouverts : $it" },
     )
 
     /**

@@ -553,10 +553,36 @@ class PlayerViewModel(
             it.copy(engineVlc = true, audioProblem = null, unsupportedAudio = null, error = null, buffering = true, paused = false, tracks = PlayerTracks(emptyList(), emptyList()))
         }
         playback.play(urlWithCredentials(request), request.userAgent, position, film = !state.value.isLive)
+        watchVlcFiles()
         return true
     }
 
+    /**
+     * Pendant la lecture par VLC : fichiers et connexions ouverts surveillés. Au-delà de 1024, VLC arrête toute l'appli
+     * (box Pi 5, 28/11/2026 : « FD_SET: file descriptor 1308 >= FD_SETSIZE 1024 » après 2 min) ; avant ce seuil, VLC est
+     * arrêté proprement avec un message, et le détail est noté pour trouver ce qui ne se referme pas.
+     */
+    private var vlcFilesWatch: Job? = null
+
+    private fun watchVlcFiles() {
+        vlcFilesWatch?.cancel()
+        vlcFilesWatch = viewModelScope.launch {
+            while (vlc != null) {
+                delay(VLC_FILES_CHECK_MILLIS)
+                val open = withContext(Dispatchers.IO) { java.io.File("/proc/self/fd").list()?.size } ?: continue
+                if (open < VLC_FILES_LIMIT) continue
+                val detail = withContext(Dispatchers.IO) { runCatching { tv.nextv.app.CrashLog.openFiles() }.getOrNull() }
+                container.logger.warn(TAG, "Moteur VLC arrêté : $detail fichiers ouverts (limite de VLC : 1024)")
+                releaseVlc()
+                mutableState.update { it.copy(buffering = false, error = resources.getString(R.string.player_error_vlc_files)) }
+                break
+            }
+        }
+    }
+
     private fun releaseVlc() {
+        vlcFilesWatch?.cancel()
+        vlcFilesWatch = null
         val playback = vlc ?: return
         vlc = null
         mutableVlc.value = null
@@ -1806,6 +1832,10 @@ class PlayerViewModel(
 
         /** Attente avant de rouvrir un flux refusé juste après la fermeture de l'aperçu. */
         private const val PREVIEW_RETRY_MILLIS = 1_500L
+        /** Fichiers ouverts vérifiés toutes les 5 s pendant la lecture par VLC ; arrêt avant sa limite de 1024. */
+        private const val VLC_FILES_CHECK_MILLIS = 5_000L
+        private const val VLC_FILES_LIMIT = 900
+
         private const val TAG = "Player"
         private const val PROGRAMME_REFRESH_MILLIS = 30_000L
         private const val MATCH_REFRESH_MILLIS = 15_000L

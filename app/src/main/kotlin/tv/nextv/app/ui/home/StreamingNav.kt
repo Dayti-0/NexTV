@@ -39,6 +39,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -80,6 +85,11 @@ internal fun StreamingNav(
     modifier: Modifier = Modifier,
     /** Section affichée, dans le menu : de quoi y poser la sélection de l'extérieur (← depuis le volet des catégories). */
     current: FocusRequester = remember { FocusRequester() },
+    /**
+     * → dans le menu : rend la sélection à l'élément du contenu qui l'avait (rend `false` s'il n'y en a pas, la sélection va
+     * alors à l'élément le plus proche à droite). Sans cela elle tombait sur la rangée du dessus (vidéo du 28/11/2026).
+     */
+    onExitRight: () -> Boolean = { false },
 ) {
     var open by remember { mutableStateOf(false) }
     // Déploiement doux (accélère puis ralentit), sans décaler le contenu : le menu ouvert passe par-dessus.
@@ -103,6 +113,9 @@ internal fun StreamingNav(
             }
             // En entrant dans le menu : sur la section affichée, pas sur l'élément le plus proche.
             .focusProperties { onEnter = { runCatching { current.requestFocus() } } }
+            .onPreviewKeyEvent { event ->
+                event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight && onExitRight()
+            }
             .focusGroup()
             .padding(vertical = window.topPadding, horizontal = 12.dp),
     ) {

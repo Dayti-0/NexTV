@@ -569,6 +569,8 @@ fun HomeContent(
     val categoryPicked = remember { ListFocusHandoff { drawerOpen.value = false } }
     // Section affichée dans le menu de gauche de Streaming (← depuis le volet des catégories).
     val navFocus = remember { FocusRequester() }
+    // Contenu du volet des catégories : → depuis le menu de gauche y revient sur l'élément qui avait la sélection.
+    val drawerContentFocus = remember { FocusRequester() }
     // Section choisie dans le menu de gauche : la sélection quitte le menu (→) dès que le contenu est là.
     var navPicked by remember { mutableIntStateOf(0) }
     var navTarget by remember { mutableStateOf<HomeSection?>(null) }
@@ -656,7 +658,12 @@ fun HomeContent(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
-        CompositionLocalProvider(LocalTabsFocused provides { tabsFocused.value }, LocalRowJump provides rowJump, LocalTakeListFocus provides categoryPicked) {
+        CompositionLocalProvider(
+            LocalTabsFocused provides { tabsFocused.value },
+            LocalRowJump provides rowJump,
+            LocalTakeListFocus provides categoryPicked,
+            LocalDrawerContentFocus provides drawerContentFocus,
+        ) {
             // Classique : la sélection occupe tout l'écran, onglets compris.
             // Streaming et Classique sur grand écran : les chaînes en liste avec l'aperçu (comme Live Center),
             // pas en rangées : « Toutes les chaînes » en tête des catégories, ↑ ↓ pour changer de chaîne.
@@ -812,6 +819,7 @@ fun HomeContent(
                     onFocusChange = { tabsFocused.value = it },
                     modifier = Modifier.align(Alignment.CenterStart),
                     current = navFocus,
+                    onExitRight = { runCatching { drawerContentFocus.requestFocus() }.getOrDefault(false) },
                 )
             }
             }
