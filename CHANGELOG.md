@@ -4,6 +4,10 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 0.2.246
+- Nouveau : arrêt programmé. Dans les options du lecteur, « Arrêt programmé » passe à 30 min, 1 h, 1 h 30, 2 h ; une minute avant, un message prévient (OK pour continuer), puis le lecteur se ferme et la télé peut se mettre en veille
+- Interface Classique : la section TV s'ouvre avec la sélection sur une chaîne (l'aperçu s'affiche tout de suite) au lieu de « Menu »
+
 ## 0.2.245
 - Petites Fire TV : affichage allégé pour un défilement plus fluide (les listes ne s'estompent plus sur les bords, pas d'ombre autour de l'élément choisi)
 - Lecteur : le menu des chaînes rappelle comment quitter le lecteur (appui long sur Retour)

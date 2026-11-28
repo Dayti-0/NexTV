@@ -201,6 +201,17 @@ class HomeFocusTest {
         assertTrue("Sélection : $focused", focused.lastOrNull()?.startsWith("Groupe 1 · ") == true)
     }
 
+    /** Classique : TV s'ouvre avec la sélection sur une chaîne de la liste (pas sur « Menu »). */
+    @Test
+    fun classicTvOpensOnAChannel() {
+        val focused = mutableListOf<String>()
+        compose.setContent { Home(HomeLayout.PREMIUM, HomeActions(onChannelFocus = { focused += it.title }), HomeSection.TV) }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertTrue("Sélection : $focused", focused.isNotEmpty())
+    }
+
     /** Classique : ☰ ouvre le volet des catégories (sélection dedans) ; ☰ le referme, la sélection revient aux rangées. */
     @Test
     fun menuKeyOpensTheClassicCategories() {

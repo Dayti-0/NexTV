@@ -781,7 +781,9 @@ fun HomeContent(
                         categoryPicked = categoryPicked,
                         drawerOpen = drawerOpen,
                         liveList = liveList,
-                        initialFocus = liveList && streamingNav && window.isTv,
+                        // Classique aussi : la sélection va sur la liste des chaînes (elle restait sur « Menu », l'aperçu
+                        // noir tant qu'aucune chaîne n'était choisie, vu sur la Fire TV le 28/11/2026).
+                        initialFocus = liveList && (streamingNav || layout == HomeLayout.PREMIUM) && window.isTv,
                     )
                 }
             }
@@ -1084,7 +1086,8 @@ private fun HomeTopBar(
 private fun MenuTopBar(section: HomeSection, window: WindowInfo, onMenu: () -> Unit, onSettings: () -> Unit) {
     val menuFocus = remember { FocusRequester() }
     var focusDone by rememberSaveable(section) { mutableStateOf(false) }
-    if (window.isTv && !focusDone) {
+    // Chaînes sur grand écran : la liste prend la sélection elle-même (sur sa première chaîne).
+    if (window.isTv && !focusDone && !(section == HomeSection.TV && window.isWide)) {
         LaunchedEffect(section) {
             runCatching { menuFocus.requestFocus() }
             focusDone = true

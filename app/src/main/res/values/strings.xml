@@ -379,6 +379,9 @@
     <string name="player_paused">En pause</string>
     <string name="player_delay">Différé −%1$s</string>
     <string name="player_back_to_live">Revenir au direct</string>
+    <string name="player_sleep_off">Arrêt programmé : désactivé</string>
+    <string name="player_sleep_in">Arrêt programmé : dans %1$s</string>
+    <string name="player_sleep_warning">Mise en veille dans %1$d s · appuyez sur OK pour continuer</string>
     <string name="player_menu_exit_hint">◀ ▶ : catégories · Appui long sur Retour : quitter le lecteur</string>
     <string name="player_hold_ok_for_live">OK long pour revenir au direct</string>
     <string name="player_fast_speed">x2</string>

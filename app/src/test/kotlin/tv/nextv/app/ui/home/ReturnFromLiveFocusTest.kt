@@ -145,8 +145,11 @@ class ReturnFromLiveFocusTest {
      */
     private fun openWithRemoteZapAndReturn(layout: HomeLayout) {
         home(layout)
+        // Streaming et Classique : la sélection arrive déjà sur une chaîne ; sinon elle descend des onglets aux
+        // catégories, puis → vers les chaînes.
+        val startedOnAChannel = focusedChannels.isNotEmpty()
         repeat(6) { if (focusedChannels.isEmpty()) press(Key.DirectionDown) }
-        press(Key.DirectionRight)
+        if (!startedOnAChannel) press(Key.DirectionRight)
         val opened = focusedChannels.last()
         press(Key.DirectionCenter)
         assertEquals(opened.id, played.last())

@@ -399,6 +399,9 @@ class AppContainer(context: Context) {
         if (adBreakDurations.add(channel, millis)) adBreakPrefs.edit().putString(AD_BREAKS_KEY, adBreakDurations.encode()).apply()
     }
 
+    /** Arrêt programmé (options du lecteur) : heure de l'arrêt, `null` sans arrêt. Gardé d'une chaîne à l'autre. */
+    val sleepAt = kotlinx.coroutines.flow.MutableStateFlow<Long?>(null)
+
     /** Rappels des programmes du guide (« Me rappeler »), et celui qui arrive (fenêtre « C'est l'heure ! »). */
     val reminders = tv.nextv.app.data.reminders.ProgrammeReminders(appContext.getSharedPreferences("reminders", Context.MODE_PRIVATE))
     val dueReminder = kotlinx.coroutines.flow.MutableStateFlow<tv.nextv.app.data.reminders.ProgrammeReminder?>(null)
