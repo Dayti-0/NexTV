@@ -1,5 +1,8 @@
 package tv.nextv.app.ui.guide
 
+import androidx.compose.runtime.collectAsState
+import tv.nextv.app.data.reminders.ProgrammeReminder
+import androidx.compose.material.icons.filled.Notifications
 import tv.nextv.app.ui.common.isRadio
 import tv.nextv.app.ui.common.noProgrammeText
 import tv.nextv.app.ui.common.frenchText
@@ -277,6 +280,9 @@ fun GuideContent(
         }
     }
 
+    // Rappels : seulement dans l'appli (les tests du guide n'ont pas son conteneur).
+    val reminderStore = (androidx.compose.ui.platform.LocalContext.current.applicationContext as? tv.nextv.app.NexTvApplication)?.container?.reminders
+    val reminders by (reminderStore?.reminders ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }).collectAsState()
     described(details, describe)?.let { (channel, programme) ->
         ProgrammeSheet(
             channel = channel,
@@ -287,6 +293,10 @@ fun GuideContent(
                 onPlay(channel.id)
             },
             onDismiss = { details = null },
+            reminded = reminderStore?.let { reminders.any { it.channelId == channel.id && it.startMillis == programme.startMillis } },
+            onToggleReminder = {
+                reminderStore?.toggle(ProgrammeReminder(channel.id, channel.name, programme.title, programme.startMillis, programme.stopMillis))
+            },
             onReplay = if (Catchup.isAvailable(channel.catchupDays, programme.startMillis, state.now)) {
                 {
                     details = null
@@ -805,11 +815,14 @@ fun ProgrammeSheet(
     onReplay: (() -> Unit)? = null,
     inSelection: Boolean? = null,
     onToggleSelection: () -> Unit = {},
+    /** Rappel du programme à venir posé ; `null` : pas de bouton « Me rappeler ». */
+    reminded: Boolean? = null,
+    onToggleReminder: () -> Unit = {},
 ) {
     // Largeur propre à la fiche (plus large que celle d'une boîte de dialogue) : la description tient entière.
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.ignoreHeldOk().padding(24.dp)) {
-            ProgrammeSheetContent(channel, programme, now, onWatch, onDismiss, onReplay, inSelection, onToggleSelection)
+            ProgrammeSheetContent(channel, programme, now, onWatch, onDismiss, onReplay, inSelection, onToggleSelection, reminded, onToggleReminder)
         }
     }
 }
@@ -825,6 +838,8 @@ fun ProgrammeSheetContent(
     /** Chaîne dans « L'essentiel » ; `null` : pas de bouton (lecteur). */
     inSelection: Boolean? = null,
     onToggleSelection: () -> Unit = {},
+    reminded: Boolean? = null,
+    onToggleReminder: () -> Unit = {},
 ) {
     val watchFocus = remember { FocusRequester() }
     // Programme terminé : « Revoir » passe en premier.
@@ -931,6 +946,14 @@ fun ProgrammeSheetContent(
                 )
                 if (!replayFirst && onReplay != null) {
                     PillButton(stringResource(R.string.guide_restart), onReplay, icon = NexTvIcons.Replay)
+                }
+                // Programme à venir : un rappel à son début (une minute avant), avec de quoi ouvrir la chaîne.
+                if (reminded != null && programme != null && programme.startMillis > now) {
+                    PillButton(
+                        stringResource(if (reminded) R.string.guide_reminder_set else R.string.guide_reminder),
+                        onToggleReminder,
+                        icon = if (reminded) Icons.Filled.Check else Icons.Filled.Notifications,
+                    )
                 }
                 if (inSelection != null) {
                     PillButton(

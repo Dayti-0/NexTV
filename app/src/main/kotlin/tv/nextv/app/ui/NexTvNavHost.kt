@@ -145,6 +145,19 @@ fun NexTvNavHost() {
         navController.navigate(Routes.editor())
     }
     AppNavHost(navController)
+    // Rappel d'un programme qui commence (fiche du guide › « Me rappeler ») : par-dessus l'écran affiché. « Regarder »
+    // remplace le lecteur ouvert (un seul flux à la fois : l'abonnement n'a qu'une connexion).
+    val dueReminder by container.dueReminder.collectAsState()
+    dueReminder?.let { reminder ->
+        tv.nextv.app.ui.guide.ReminderDialog(
+            reminder,
+            onWatch = {
+                container.dueReminder.value = null
+                navController.navigate(Routes.player(reminder.channelId)) { popUpTo(Routes.PLAYER) { inclusive = true } }
+            },
+            onDismiss = { container.dueReminder.value = null },
+        )
+    }
 }
 
 

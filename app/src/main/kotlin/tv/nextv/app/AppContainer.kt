@@ -399,6 +399,10 @@ class AppContainer(context: Context) {
         if (adBreakDurations.add(channel, millis)) adBreakPrefs.edit().putString(AD_BREAKS_KEY, adBreakDurations.encode()).apply()
     }
 
+    /** Rappels des programmes du guide (« Me rappeler »), et celui qui arrive (fenêtre « C'est l'heure ! »). */
+    val reminders = tv.nextv.app.data.reminders.ProgrammeReminders(appContext.getSharedPreferences("reminders", Context.MODE_PRIVATE))
+    val dueReminder = kotlinx.coroutines.flow.MutableStateFlow<tv.nextv.app.data.reminders.ProgrammeReminder?>(null)
+
     /** Galas de la section MMA (calendrier public d'ESPN : UFC, PFL, Cage Warriors). */
     val mmaSchedule = tv.nextv.core.mma.MmaScheduleClient(httpClients, logger = logger)
 
@@ -549,6 +553,13 @@ class AppContainer(context: Context) {
     /** Applique les réglages enregistrés, prépare le masquage des secrets et les actualisations périodiques. */
     fun start() {
         tvSync.start()
+        // Rappels des programmes : vérifiés toutes les 15 s tant que l'appli tourne.
+        applicationScope.launch {
+            while (true) {
+                reminders.takeDue(System.currentTimeMillis()).lastOrNull()?.let { dueReminder.value = it }
+                kotlinx.coroutines.delay(REMINDER_CHECK_MILLIS)
+            }
+        }
         applicationScope.launch {
             combine(settings.proxySettings, settings.dnsProvider, ::Pair).collect { (proxy, dns) ->
                 proxy.credentials?.let {
@@ -722,3 +733,6 @@ class RefreshController(
     private suspend fun quietly(wait: Boolean, block: suspend () -> RefreshResult): RefreshResult =
         if (wait && background != null) background.run(block) else block()
 }
+
+/** Rappels des programmes vérifiés toutes les 15 s. */
+private const val REMINDER_CHECK_MILLIS = 15_000L

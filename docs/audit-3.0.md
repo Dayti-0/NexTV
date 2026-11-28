@@ -61,5 +61,5 @@ Sources :
 
 ## Améliorations proposées
 
-- ☐ Fiche d'un programme du guide : « Rappel » (prévenir au début) et « Regarder depuis le début ».
+- ☑ (0.2.243 : « Me rappeler » ; « Depuis le début » existait déjà pour les chaînes avec replay) Fiche d'un programme du guide : « Rappel » (prévenir au début) et « Regarder depuis le début ».
 - ☐ MMA dans le menu Classique (absent sur la Fire TV ; peut-être masqué dans ses réglages).

@@ -5,6 +5,7 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
 ## 0.2.243
+- Nouveau : rappel d'un programme. Dans le guide, la fiche d'un programme à venir a « Me rappeler » ; une minute avant son début, une fenêtre « C'est l'heure ! » propose de passer sur sa chaîne (l'appli doit être ouverte)
 - Section MMA : le dernier calendrier des galas s'affiche tout de suite à l'ouverture (il fallait 15 à 20 s), puis il se met à jour ; il reste affiché si le calendrier est momentanément injoignable
 - Recherche dans le volet des catégories : la touche « Rechercher » du clavier referme le volet sur les résultats ; le titre de la liste indique la recherche en cours (« Recherche : « tf1 » »)
 - Interface Classique : Films et Séries s'ouvrent avec la sélection sur la première affiche (elle était sur « Menu » : un appui de plus)

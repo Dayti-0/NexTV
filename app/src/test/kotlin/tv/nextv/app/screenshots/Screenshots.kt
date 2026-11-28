@@ -586,6 +586,28 @@ abstract class ScreenshotSuite(private val device: String) {
         }
     }
 
+    /** Programme à venir : « Me rappeler » à côté de « Regarder ». */
+    @Test
+    fun programmeReminder() = capture("10d_programme_rappel") {
+        val channel = SampleData.guide.channels[7]
+        val programme = channel.programmes.first { it.startMillis > SampleData.NOW }
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.9f)), contentAlignment = Alignment.Center) {
+            Box(Modifier.widthIn(max = 560.dp).padding(24.dp)) {
+                ProgrammeSheetContent(channel, programme, SampleData.NOW, onWatch = {}, onDismiss = {}, reminded = false)
+            }
+        }
+    }
+
+    /** Rappel d'un programme qui commence, par-dessus l'écran. */
+    @Test
+    fun reminderDialog() = capture("10e_rappel") {
+        tv.nextv.app.ui.guide.ReminderDialog(
+            tv.nextv.app.data.reminders.ProgrammeReminder(7, "Ciné Club", "Le Grand Voyage", SampleData.NOW, SampleData.NOW + 7_200_000L),
+            onWatch = {},
+            onDismiss = {},
+        )
+    }
+
     /** Programme avec image et longue description : description entière, boutons compris. */
     @Test
     fun programmeLong() = capture("10c_programme_image") {

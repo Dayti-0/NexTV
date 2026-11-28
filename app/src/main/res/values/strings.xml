@@ -315,6 +315,11 @@
     <string name="guide_tomorrow">Demain</string>
     <string name="guide_tonight">Ce soir</string>
     <string name="guide_mode_grid">Guide TV</string>
+    <string name="guide_reminder">Me rappeler</string>
+    <string name="guide_reminder_set">Rappel programmé</string>
+    <string name="reminder_title">C’est l’heure !</string>
+    <string name="reminder_text">« %1$s » commence sur %2$s.</string>
+    <string name="reminder_watch">Regarder</string>
     <string name="guide_selection_add">Ajouter à L’essentiel</string>
     <string name="guide_selection_remove">Retirer de L’essentiel</string>
     <string name="tonight_today">Ce soir</string>
