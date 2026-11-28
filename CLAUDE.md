@@ -45,6 +45,8 @@ Application IPTV Android en Kotlin / Jetpack Compose (Media3). Elle s'appelait N
 - Relais Pi (suite) : la session du Pi ne peut pas écrire ici (« appareil de confiance ») ; inutile qu'elle essaie, lire ses
   réponses finales avec `list_events` (`result`). Mesures faites par elle sur la box : `dumpsys gfxinfo` (fluidité) et
   `simpleperf` (l'appli est `profileable` depuis 0.2.229 ; noms décodés avec `NexTV-vX.Y.Z-mapping.txt` de la version).
+- Coût : une session du Pi qui parcourt les deux télés consomme beaucoup de la limite d'utilisation du compte (audit
+  complet du 28/11 ≈ autant que toute la session cloud) : lui donner des vérifications courtes et ciblées.
 - Point en attente : plantage du guide sur la Fire TV après la 25e chaîne, non reproduit. Il faut la photo de la
   carte « Dernier incident » (Réglages) pour en connaître la cause.
 
@@ -150,6 +152,9 @@ Commandes :
 
 ## Repères dans le code
 
+- Affichage allégé (0.2.245, `LiteGraphics` dans `Components.kt`, fixé au lancement par `smallMemoryDevice`) : sans les
+  fondus `bottomFade` / `edgeFade` (calque hors écran) ni l'ombre de `FocusSurface`. Fire TV Stick Lite le 28/11 : 67-84 %
+  d'images en retard en défilant, ~14 ms de puce graphique par image, fil principal léger.
 - Mémoire : `smallMemoryDevice` (`PlayerFactory.kt`, moins de 1,5 Go en tout) réduit tampons et cache d'images ;
   signal « basse » / « critique » pendant une lecture (`NexTvApplication.freeMemoryForPlayback`) : cache d'images
   vidé et 16 Mo de flux d'avance au plus pendant 3 min (`MemoryPressure`, `LiveLoadControl`). Fermeture par le

@@ -33,7 +33,7 @@ Sources :
 - ☑ (0.2.240, frise figée à la première sélection) Guide TV ouvert sur 05:00-07:00 à 11:02 (programme de TF1 commencé à 05:50) : se placer sur l'heure actuelle.
 - ☑ (0.2.240, une copie par épisode, version française d'abord ; pas encore de choix de version) Fiche d'une série : épisodes en double (deux copies du fournisseur), sans titre ni image → une carte par épisode,
   choix de la version comme pour les films.
-- ☐ Grille des chaînes (Streaming) : ← depuis la 4e colonne fait glisser toute la grille, la sélection reste en 4e colonne.
+- ✗ (non reproduit sur la box en 0.2.241 : ← ouvre le volet, la grille ne bouge pas) Grille des chaînes (Streaming) : ← depuis la 4e colonne fait glisser toute la grille, la sélection reste en 4e colonne.
 - ☑ (0.2.243 pour Films et Séries ; TV : pas encore) Classique : sélection sur « ← Menu » à l'ouverture de TV et de Films (un appui de plus pour atteindre le contenu).
 - ☑ (0.2.243 : « Rechercher » referme le volet, titre « Recherche : « … » » ; à revoir sur la liste des chaînes de Streaming) Recherche de chaîne dans le volet des catégories : résultats seulement en quittant le volet, filtre invisible ensuite.
 - ☑ (0.2.241 résultats cachés ; 0.2.243 calendrier gardé sur l'appareil) MMA : 15-20 s de chargement avec « 0 » partout (garder le dernier calendrier) ; vainqueur affiché pour un gala
@@ -54,7 +54,7 @@ Sources :
 | Mémoire : accueil / direct / radio | 140 / 250 / 225 Mo | 93 / 165 / 218 Mo |
 
 - ☑ (0.2.240, 20 images/s, vinyle simplifié ; à remesurer) Fire TV : animation des radios trop lourde (viser 15-20 images/s).
-- ☐ Fire TV : listes de chaînes, films, guide saccadés.
+- ☑ (0.2.245, à remesurer : affichage allégé sur les petits appareils, sans fondus hors écran ni ombre ; mesure 0.2.241 : temps surtout dans la puce graphique, ~14 ms par image, fil principal léger) Fire TV : listes de chaînes, films, guide saccadés.
 - ☐ Fire TV : la mémoire de l'appli monte à chaque écran (93 → 218 Mo en 7 min).
 - ☑ (0.2.240, ouvert en arrière-plan au lancement ; à remesurer) Box : cache disque de Coil (`DiskLruCache`) bloqué ~2,2 s au démarrage (« Long monitor contention », 6 en attente).
 - ☐ Aperçu changé à chaque appui pendant le défilement : attendre que la sélection s'arrête.
@@ -63,3 +63,14 @@ Sources :
 
 - ☑ (0.2.243 : « Me rappeler » ; « Depuis le début » existait déjà pour les chaînes avec replay) Fiche d'un programme du guide : « Rappel » (prévenir au début) et « Regarder depuis le début ».
 - ☐ MMA dans le menu Classique (absent sur la Fire TV ; peut-être masqué dans ses réglages).
+
+## Vérification de la 0.2.241 sur les télés (28/11)
+
+- Box : guide à l'heure actuelle, épisodes uniques, bandeau en pause, heure du menu des chaînes, « Europe 1 », haut de la page
+  Séries : corrigés. Plus de « Long monitor contention » au démarrage (469 ms à froid).
+- Fire TV : tuiles du menu Classique stables, bandeau lisible sur image claire : corrigés.
+- Restaient : « .. » à la place du nom de la chaîne dans une carte MMA (0.2.244), noms HOTMIXRADIO (0.2.244), bouton pause
+  de YouTube dans la bande-annonce de fond (pas encore), sélection sur « Menu » en Classique (0.2.243 pour Films / Séries).
+- Nouveau : menu des chaînes figé sur la Fire TV avec un match en direct (mémoire Java pleine, nettoyée toutes les 0,4 s) →
+  0.2.244 : le menu ne cherche plus que les matchs des prochaines heures (il relisait une semaine de programmes).
+- Nouveau : Retour sur un direct ouvre et ferme le menu des chaînes, rien ne disait comment quitter → 0.2.245 (indication).
