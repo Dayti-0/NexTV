@@ -188,6 +188,7 @@ class CrashLog(
             // Fichiers et connexions ouverts : au-delà de 1024, le moteur VLC arrête l'appli (box Pi 5, 28/11/2026 :
             // « FD_SET: file descriptor 1308 >= FD_SETSIZE 1024 » après 2 min de lecture). Relevé à chaque fois.
             files = runCatching { openFiles() }.getOrNull() ?: files
+            logRisingFiles()
             if (withProcess) process = runCatching { processMemory() }.getOrNull() ?: process
             saveSession()
         }
@@ -196,6 +197,21 @@ class CrashLog(
     /** Fichiers et connexions ouverts, relevés par [tick]. */
     @Volatile
     private var files: String? = null
+
+    /** Plus haut nombre de fichiers ouverts déjà écrit dans le journal du système. */
+    private var loggedFiles = 0
+
+    /**
+     * Nombre de fichiers ouverts qui grimpe (fuite qui a fait fermer l'appli par VLC sur la box) : écrit dans le
+     * journal du système (logcat, lu par ADB) à chaque centaine de plus au-delà de [FILES_LOG_FROM], avec leurs sortes.
+     */
+    private fun logRisingFiles() {
+        val total = files?.substringBefore(" :")?.toIntOrNull() ?: return
+        if (total < FILES_LOG_FROM || total < loggedFiles + FILES_LOG_STEP) return
+        loggedFiles = total
+        val kinds = runCatching { openFileKinds() }.getOrNull()
+        runCatching { android.util.Log.w("NixTV/Fichiers", "Fichiers ouverts : $files · $kinds") }
+    }
 
     /** Vidéo lue (« 1920 × 1080 H.264, décodeur matériel ») ; `null` : plus de lecture. */
     fun playback(description: String?) {
@@ -273,6 +289,33 @@ class CrashLog(
             }
             return "${entries.size} : connexions $sockets, tubes $pipes, tampons $buffers, fichiers $regular, autres $other"
         }
+
+        /**
+         * Sortes de fichiers ouverts les plus nombreuses (« dmabuf 400, sync_file 12, /data/…/ad_marks/# 3 ») : chiffres
+         * des noms remplacés par « # », pour regrouper les fichiers d'une même sorte.
+         */
+        fun openFileKinds(limit: Int = 8): String? {
+            val entries = java.io.File("/proc/self/fd").listFiles() ?: return null
+            val kinds = HashMap<String, Int>()
+            for (entry in entries) {
+                val target = runCatching { android.system.Os.readlink(entry.path) }.getOrNull() ?: continue
+                val kind = when {
+                    target.startsWith("socket:") -> "connexion"
+                    target.startsWith("pipe:") -> "tube"
+                    target.startsWith("anon_inode:") -> target.removePrefix("anon_inode:").trim('[', ']')
+                    target.startsWith("/") -> target.split('/').takeLast(2).joinToString("/", prefix = "…/").replace(Regex("\\d+"), "#")
+                    else -> target.replace(Regex("\\d+"), "#")
+                }
+                kinds[kind] = (kinds[kind] ?: 0) + 1
+            }
+            return kinds.entries.sortedByDescending { it.value }.take(limit).joinToString(", ") { "${it.key} ${it.value}" }
+        }
+
+        /** Fichiers ouverts à partir desquels leur hausse est écrite dans le journal du système. */
+        const val FILES_LOG_FROM = 300
+
+        /** Hausse écrite dans le journal du système à chaque palier. */
+        const val FILES_LOG_STEP = 100
 
         const val MAX_LINES = 40
 

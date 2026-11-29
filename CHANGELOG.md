@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.3
+- Diagnostic : quand le nombre de fichiers et connexions ouverts par l'appli grimpe, il est noté dans le journal du système (recherche du plantage de la box en lecture)
+
 ## 3.0.2
 - Enregistrements pour l'analyse des pubs : quand filebin ferme la page de l'appareil (une semaine sans envoi), l'appli passe à la page suivante au lieu de garder les enregistrements sur la télé
 

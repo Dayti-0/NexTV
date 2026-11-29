@@ -109,7 +109,9 @@ Commandes :
 - libVLC et fichiers ouverts : au-delà de 1024 (connexions, fichiers…), VLC arrête toute l'appli (`FORTIFY: FD_SET: file
   descriptor 1308 >= FD_SETSIZE 1024`, box Pi 5, 3.0.0, après 2 min de lecture : une fuite). Depuis 3.0.1 : relevé dans
   « Dernier incident » (`CrashLog.openFiles`, ligne « Fichiers ouverts : … ») et VLC arrêté à 900 (`PlayerViewModel.watchVlcFiles`).
-  Cause de la fuite pas encore trouvée : demander la photo de la carte si ça recommence.
+  Cause de la fuite pas encore trouvée : demander la photo de la carte si ça recommence. Depuis 3.0.3, chaque centaine
+  de plus au-delà de 300 est écrite dans logcat (`NixTV/Fichiers`, `CrashLog.logRisingFiles`, sortes par `openFileKinds`) :
+  la lire par ADB (`logcat -d -s NixTV/Fichiers`).
 - Clé USB : jamais d'accès aux fichiers d'une clé (création de dossier, fichier d'essai, place libre, liste) sur le fil
   principal : sur la box, `mkdirs` sur la clé a bloqué l'ouverture des Réglages plus de 5 s (ANR, 0.2.161). Les
   emplacements sont relus en arrière-plan (`AdRecordings.locations`, `AppContainer.refreshAdPlacesInBackground`) ; le fil
