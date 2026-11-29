@@ -1,0 +1,13 @@
+# Lignes à ajouter à la crontab de l'utilisateur nix sur le Pi relais (crontab -e), à côté de celles d'adb-box et de
+# claude-relais. Système automatique de NixTV (tools/pi/nixtv_auto.sh) :
+# - enregistrement continu de RMC Story / RMC Life, relancé s'il s'arrête (et au démarrage du Pi) ;
+# - enregistrement des pubs sur la Fire TV de 23 h 30 à 7 h 30, seulement si personne ne s'en sert ;
+# - dernière version de NixTV installée sur les télés à 7 h 45 et 14 h 15 (pas sur une télé qui lit NixTV) ;
+# - dépôt mis à jour chaque nuit (git pull : scripts toujours à jour).
+*/10 * * * * $HOME/nixtv/tools/pi/nixtv_auto.sh rmc
+@reboot sleep 90 && $HOME/nixtv/tools/pi/nixtv_auto.sh rmc
+30 23 * * * $HOME/nixtv/tools/pi/nixtv_auto.sh start
+30 7 * * * $HOME/nixtv/tools/pi/nixtv_auto.sh stop
+45 7 * * * $HOME/nixtv/tools/pi/nixtv_auto.sh update
+15 14 * * * $HOME/nixtv/tools/pi/nixtv_auto.sh update
+5 3 * * * cd $HOME/nixtv && git pull -q

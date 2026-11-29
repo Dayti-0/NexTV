@@ -490,7 +490,15 @@ Commandes :
   deux par la sonie seconde par seconde (heure murale du début + recherche du décalage à ±4 min, ressemblance ≥ 0,5) et écrit
   le `.truth.tsv` de l'enregistrement de la télé (ou `.rmc.tsv` si le fichier a aussi d'autres chaînes, à compléter à l'œil),
   puis `AdDeviceReplayTool` note comme d'habitude. Pi : `ffmpeg` à installer par l'utilisateur (`sudo apt install -y ffmpeg`),
-  ligne `@reboot` de la crontab à confirmer par lui (29/11/2026 : pas encore fait). Le 15/11/2026 sur RMC Story / Découverte / Life :
+  ligne `@reboot` de la crontab à confirmer par lui (29/11/2026 : pas encore fait).
+- Système automatique (29/11/2026, « je veux vraiment un système automatique ») : sur le Pi, `tools/pi/nixtv_auto.sh`
+  lancé par la crontab de `nix` (`tools/pi/crontab.txt`) : `rmc` relance l'enregistreur RMC toutes les 10 min s'il s'est
+  arrêté (page filebin lue dans `~/.config/nixtv/rmc_page`, hors dépôt), `start` à 23 h 30 réveille la Fire TV si personne
+  ne s'en sert et envoie `am start -n tv.nextv.app/.MainActivity --es nixtv_analyse start` (3.0.10 : `AppContainer.analysisCommand`,
+  `NexTvNavHost` ouvre la première chaîne, `PlayerViewModel` lance l'enregistrement automatique), `stop` à 7 h 30 l'arrête
+  et met la Fire TV en veille, `update` (7 h 45, 14 h 15) installe la dernière version GitHub sur chaque télé qui ne lit pas
+  NixTV ; journal `~/.local/state/nixtv/auto.log`. Dans le cloud : tâche programmée « passage de nuit » à 3 h 47 (analyse,
+  corrections, publication, compte rendu sur le téléphone). Le 15/11/2026 sur RMC Story / Découverte / Life :
   sans renfort 81 % des secondes de pub baissées (délai moyen 21 s), avec les repères 100 %. Les baisses « à tort »
   restantes, vues sur les images, étaient des bandes-annonces de la chaîne entre deux programmes (hors repères).
 - Enregistrement d'analyse fait sur l'appareil (0.2.154) : options du lecteur › « Enregistrer pour l'analyse des pubs »
