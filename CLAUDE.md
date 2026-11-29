@@ -481,7 +481,10 @@ Commandes :
   entendues » des infos de lecture : les demander en photo (on ne sait pas encore si le fournisseur laisse les repères).
   Notation : `AdReplayTool` lit aussi `audio.s16` (11 025 Hz mono) et `tags.tsv` (balises HLS datées : vérité de
   référence), options `AD_PRINTS`, `AD_TEACH`, `AD_CUES`, `AD_WINDOW` ; enregistreur des directs publics :
-  `tools/ad_record.py` (ffmpeg ; lancer 2 h sur plusieurs chaînes en parallèle). Le 15/11/2026 sur RMC Story / Découverte / Life :
+  `tools/ad_record.py` (ffmpeg ; lancer 2 h sur plusieurs chaînes en parallèle). Depuis le 29/11/2026, le Pi relais enregistre
+  RMC Story et RMC Life sans arrêt (`tools/ad_record_loop.py`, `AD_COMPACT=1` : images en H.264 gris, son en Opus, ~80 Mo/h
+  par chaîne ; un `.tar` par heure et par chaîne envoyé sur une page filebin à part, jamais écrite dans le dépôt) ; les
+  remettre en format brut avec `tools/ad_unpack.py` avant `AdReplayTool` (`tags.tsv` = pages annoncées, vérité exacte). Le 15/11/2026 sur RMC Story / Découverte / Life :
   sans renfort 81 % des secondes de pub baissées (délai moyen 21 s), avec les repères 100 %. Les baisses « à tort »
   restantes, vues sur les images, étaient des bandes-annonces de la chaîne entre deux programmes (hors repères).
 - Enregistrement d'analyse fait sur l'appareil (0.2.154) : options du lecteur › « Enregistrer pour l'analyse des pubs »

@@ -26,9 +26,28 @@ else:
     media = master
 
 RATE = 11025
-audio = open(os.path.join(out, "audio.s16"), "ab")
-frames = open(os.path.join(out, "frames.gray"), "ab")
-small = open(os.path.join(out, "small.gray"), "ab")
+FW, FH, SW, SH = 480, 270, 96, 54
+# AD_COMPACT=1 (enregistrement de longue durée sur le Pi relais) : images et son compressés à la volée (frames.mkv,
+# small.mkv en H.264 gris, audio.opus), ~25 fois plus petits ; tools/ad_unpack.py les remet en .gray / .s16.
+COMPACT = os.environ.get("AD_COMPACT") == "1"
+encoders = []
+
+
+def encoder(args, name):
+    proc = subprocess.Popen(["ffmpeg", "-v", "error", "-y"] + args + [name], stdin=subprocess.PIPE, cwd=out)
+    encoders.append(proc)
+    return proc.stdin
+
+
+if COMPACT:
+    video = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "gray"]
+    audio = encoder(["-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "pipe:0", "-c:a", "libopus", "-b:a", "48k"], "audio.opus")
+    frames = encoder(["-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{FW}x{FH}", "-r", "1", "-i", "pipe:0"] + video, "frames.mkv")
+    small = encoder(["-f", "rawvideo", "-pix_fmt", "gray", "-s", f"{SW}x{SH}", "-r", "12.5", "-i", "pipe:0"] + video, "small.mkv")
+else:
+    audio = open(os.path.join(out, "audio.s16"), "ab")
+    frames = open(os.path.join(out, "frames.gray"), "ab")
+    small = open(os.path.join(out, "small.gray"), "ab")
 tags = open(os.path.join(out, "tags.tsv"), "a")
 log = open(os.path.join(out, "log.txt"), "a")
 seen = set()
@@ -36,7 +55,6 @@ recorded = 0.0  # secondes enregistrées
 next_frame = 0  # prochaine seconde entière à écrire dans frames.gray
 next_small = 0  # prochain index (12,5/s) de small.gray
 deadline = time.time() + hours * 3600
-FW, FH, SW, SH = 480, 270, 96, 54
 
 
 def decode(data, duration):
@@ -116,3 +134,13 @@ while time.time() < deadline:
             for f in (audio, frames, small):
                 f.flush()
     time.sleep(2)
+
+for f in (audio, frames, small):
+    f.close()
+for proc in encoders:
+    proc.wait()
+for name in ("a.tmp", "f.tmp", "s.tmp"):
+    try:
+        os.remove(os.path.join(out, name))
+    except FileNotFoundError:
+        pass
