@@ -16,7 +16,7 @@ d'une semaine.
 ## Étapes
 
 1. **Télécharger** (dossier de travail dans le scratchpad, jamais dans le dépôt) :
-   `python3 -I tools/ad_fetch.py <page> <scratchpad>/pubs/<appareil>` pour chaque page. Lire `info.txt` (appli,
+   `python3 -I tools/ad_fetch.py <page> <scratchpad>/pubs/<appareil>` pour chaque page (il suit aussi les pages suivantes `<page>-1`, `-2`… prises quand filebin a fermé la précédente). Lire `info.txt` (appli,
    appareil) : un fichier sans `events.tsv` rempli (appli fermée d'un coup avant 0.2.170) n'a pas les décisions de
    l'appareil, seulement la notation « ici ». Format 2 (avant 0.2.161, `audio.ulaw`) : relevé plus long, à faire en dernier.
 2. **Planches** : `python3 -I tools/ad_sheets.py <enregistrement> <dossier planches> 20` (une vignette toutes les 20 s,

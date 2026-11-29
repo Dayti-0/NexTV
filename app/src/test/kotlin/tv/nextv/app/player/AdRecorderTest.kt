@@ -275,6 +275,37 @@ class AdRecorderTest {
         }
     }
 
+    /** Page fermée par filebin (une semaine sans envoi : la Fire TV n'envoyait plus rien depuis le 24/11/2026). */
+    @Test
+    fun `a page closed by filebin moves the uploads to the next page`() {
+        val directory = folder.newFolder("recordings")
+        java.io.File(directory, "pubs_TF1_2026-11-29_08-00-00").apply {
+            mkdirs()
+            java.io.File(this, "info.txt").writeText("format=3\nchaine=TF1\n")
+        }
+        val recordings = AdRecordings(directory, "0.0.0-test")
+        var page = "nixtv-abcdefgh2345"
+        val moves = mutableListOf<String>()
+        mockwebserver3.MockWebServer().apply { start() }.use { server ->
+            server.enqueue(mockwebserver3.MockResponse.Builder().code(405).build())
+            server.enqueue(mockwebserver3.MockResponse.Builder().code(201).build())
+            val uploads = AdUploads(
+                recordings, okhttp3.OkHttpClient(), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+                bin = { page }, moveTo = { next -> moves += next; page = next }, base = server.url("/").toString().trimEnd('/'),
+            )
+            uploads.sendAll()
+            assertEquals("/nixtv-abcdefgh2345/pubs_TF1_2026-11-29_08-00-00.zip", server.takeRequest().url.encodedPath)
+            assertEquals("/nixtv-abcdefgh2345-1/pubs_TF1_2026-11-29_08-00-00.zip", server.takeRequest().url.encodedPath)
+            assertEquals(listOf("nixtv-abcdefgh2345-1"), moves)
+            assertFalse(uploads.status.value.failed)
+            assertEquals(0, uploads.status.value.pending)
+        }
+        assertEquals("nixtv-abcdefgh2345-2", AdUploads.nextBin("nixtv-abcdefgh2345-1"))
+        // Tirage au hasard fait de chiffres : ce n'est pas un numéro de page.
+        assertEquals("nixtv-234567892345-1", AdUploads.nextBin("nixtv-234567892345"))
+        assertEquals("nixtv-234567892345-10", AdUploads.nextBin("nixtv-234567892345-9"))
+    }
+
     /**
      * Fichier commencé longtemps après l'ouverture de la chaîne (fichier suivant d'un enregistrement coupé à 2 h) : sa durée
      * part de son début, pas de l'horloge de la détection. Sinon il paraissait déjà durer 2 h et était recoupé chaque seconde.

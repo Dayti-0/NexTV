@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.2
+- Enregistrements pour l'analyse des pubs : quand filebin ferme la page de l'appareil (une semaine sans envoi), l'appli passe à la page suivante au lieu de garder les enregistrements sur la télé
+
 ## 3.0.1
 - Interface Streaming : en revenant du menu de gauche (→), la sélection retrouve la rangée où elle était (elle passait à la catégorie du dessus)
 - Menu des chaînes du lecteur : l'indication « ◀ ▶ : catégories · Appui long sur Retour : quitter le lecteur » est retirée

@@ -359,6 +359,11 @@ class SettingsRepository(
         edit { prefs -> if (prefs[AD_UPLOAD_BIN] == null) prefs[AD_UPLOAD_BIN] = newBin() }
     }
 
+    /** Page filebin suivante, quand filebin a fermé celle de l'appareil. */
+    suspend fun setAdUploadBin(page: String) {
+        edit { prefs -> prefs[AD_UPLOAD_BIN] = page }
+    }
+
     suspend fun setAdRecordingsLocation(key: String?) {
         edit { prefs -> if (key != null) prefs[AD_RECORDINGS_LOCATION] = key else prefs.remove(AD_RECORDINGS_LOCATION) }
     }

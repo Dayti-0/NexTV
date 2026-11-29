@@ -272,7 +272,14 @@ class AppContainer(context: Context) {
 
     /** Envoi des enregistrements d'analyse sur filebin.net, pour que Claude aille les y chercher. */
     val adUploads: AdUploads by lazy {
-        AdUploads(adRecordings, httpClients.client(RequestPurpose.METADATA), applicationScope, bin = { adUploadPage }).also { uploads ->
+        AdUploads(
+            adRecordings, httpClients.client(RequestPurpose.METADATA), applicationScope, bin = { adUploadPage },
+            // Page fermée par filebin : la suivante est prise tout de suite et gardée (affichée dans les réglages).
+            moveTo = { page ->
+                adUploadPage = page
+                applicationScope.launch { settings.setAdUploadBin(page) }
+            },
+        ).also { uploads ->
             applicationScope.launch {
                 settings.adUploadBin.collect { page ->
                     adUploadPage = page

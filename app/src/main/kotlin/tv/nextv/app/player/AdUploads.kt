@@ -23,9 +23,12 @@ import kotlin.random.Random
  * Une fois filebin d'accord sur la taille reçue, l'enregistrement est supprimé de l'appareil (place libérée) ; sans
  * cette confirmation, il est seulement marqué envoyé (« .envoye » dans son dossier) et gardé. Un envoi raté (réseau
  * coupé) est refait au suivant, à l'ouverture des réglages ou au prochain lancement. Les fichiers restent une semaine
- * sur filebin.
+ * sur filebin, et une page sans envoi pendant une semaine est fermée (réponse 405) : on passe alors à la page suivante
+ * (`<bin>-1`, `<bin>-2`…, [nextBin]), que Claude sait aller chercher. Sans cela, la Fire TV n'envoyait plus rien depuis
+ * le 24/11/2026 et gardait ses enregistrements.
  *
  * @param bin page de l'appareil, `null` quand l'envoi est coupé.
+ * @param moveTo appelé avec la page suivante quand filebin a fermé la page en usage (à garder dans les réglages).
  * @param base adresse du service (changée pour les tests).
  */
 class AdUploads(
@@ -33,6 +36,7 @@ class AdUploads(
     client: OkHttpClient,
     private val scope: CoroutineScope,
     private val bin: () -> String?,
+    private val moveTo: (String) -> Unit = {},
     private val base: String = "https://filebin.net",
 ) {
     /** État des envois, pour les réglages. */
@@ -61,12 +65,19 @@ class AdUploads(
 
     /** Pour les tests : envoie tout de suite, sur le fil appelant. */
     internal fun sendAll() {
-        val page = bin() ?: return
+        var page = bin() ?: return
         var folders = recordings.folders()
         var failed = false
         for (folder in folders.filter { !File(it, SENT).exists() }) {
             update(folders, sending = folder.name, failed = failed)
-            failed = !send(page, folder) || failed
+            var sent = send(page, folder)
+            if (sent == Sent.CLOSED) {
+                // Page fermée par filebin : la suivante, gardée pour les envois d'après.
+                page = nextBin(page)
+                moveTo(page)
+                sent = send(page, folder)
+            }
+            failed = sent != Sent.OK || failed
             folders = recordings.folders()
         }
         update(folders, sending = null, failed = failed)
@@ -78,7 +89,9 @@ class AdUploads(
         mutableStatus.value = Status(sent = removed + kept, pending = folders.size - kept, sending = sending, failed = failed)
     }
 
-    private fun send(page: String, folder: File): Boolean = try {
+    private enum class Sent { OK, FAILED, CLOSED }
+
+    private fun send(page: String, folder: File): Sent = try {
         val zip = StoredZip(folder)
         val body = object : RequestBody() {
             override fun contentType() = "application/zip".toMediaType()
@@ -87,25 +100,26 @@ class AdUploads(
         }
         val request = Request.Builder().url("$base/$page/${folder.name}.zip").post(body).build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return@use false
+            if (response.code == HTTP_CLOSED) return@use Sent.CLOSED
+            if (!response.isSuccessful) return@use Sent.FAILED
             when (receivedBytes(response.body.string())) {
                 // Bien reçu en entier : plus besoin de le garder sur l'appareil.
                 zip.length -> {
                     folder.deleteRecursively()
                     removed++
-                    true
+                    Sent.OK
                 }
                 // Pas de confirmation de la taille : gardé, mais pas renvoyé.
                 null -> {
                     File(folder, SENT).writeText(System.currentTimeMillis().toString())
-                    true
+                    Sent.OK
                 }
                 // Taille différente : envoi incomplet, refait plus tard.
-                else -> false
+                else -> Sent.FAILED
             }
         }
     } catch (e: IOException) {
-        false
+        Sent.FAILED
     }
 
     companion object {
@@ -118,5 +132,17 @@ class AdUploads(
 
         /** Page filebin propre à l'appareil : « nixtv- » et 12 lettres ou chiffres tirés au hasard. */
         fun newBin(): String = "nixtv-" + (1..12).map { "abcdefghijkmnpqrstuvwxyz23456789"[Random.nextInt(32)] }.joinToString("")
+
+        /** Page qui suit [page] quand filebin l'a fermée : `nixtv-abc…` → `nixtv-abc…-1` → `nixtv-abc…-2`… */
+        fun nextBin(page: String): String {
+            val match = NUMBERED.matchEntire(page) ?: return "$page-1"
+            return match.groupValues[1] + "-" + (match.groupValues[2].toInt() + 1)
+        }
+
+        /** Page déjà numérotée (le tirage au hasard a 12 signes : un « -2 » à la fin n'en fait pas partie). */
+        private val NUMBERED = Regex("(nixtv-[a-z0-9]{12})-(\\d+)")
+
+        /** Réponse de filebin pour une page fermée (supprimée, ou une semaine sans envoi). */
+        private const val HTTP_CLOSED = 405
     }
 }

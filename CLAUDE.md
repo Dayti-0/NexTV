@@ -496,7 +496,10 @@ Commandes :
   quand la réponse de filebin confirme la taille (0.2.168), sinon marqué `.envoye` ; l'utilisateur donne l'adresse de la page (Réglages › Son › Enregistrements, avec QR code ; page tirée au premier
   lancement, envoi toujours actif depuis 0.2.169), la lire avec `Accept: application/json` puis télécharger les fichiers
   (ne jamais écrire l'adresse d'une page dans le dépôt, public). Zip « stocké » mesuré exactement avant l'envoi
-  (`StoredZip`).
+  (`StoredZip`). Page fermée par filebin (une semaine sans envoi, réponse 405 ; sa liste répond alors 404 avec l'agent
+  de curl) : depuis 3.0.2 l'appli passe à `<page>-1`, `-2`… (`AdUploads.nextBin`, gardée dans les réglages) ;
+  `tools/ad_fetch.py` parcourt ces pages jusqu'à la première jamais utilisée (`created_at` en 0001). Avant, la Fire TV
+  gardait tout depuis le 24/11/2026.
 - Musique pendant les pubs (0.2.159, réglage « Pendant les pubs » `AdSound` : baisser / radio / ma musique) :
   `player/AdMusic.kt` (`AdRadios` Radio France sans pub, `AdMusicLibrary` dossier `files/ad_music` rempli depuis le
   téléphone par `PUT …/musique/<nom>` sur le serveur local d'`AdRecordings.Share`, plus `NixTV/musique` des clés USB,
