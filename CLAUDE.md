@@ -444,8 +444,11 @@ Commandes :
   3.0.5 : bandes-annonces enchaînées sans silence au milieu d'une page ouverte par des jonctions, logo absent → page gardée
   (`trailers`, au plus `TRAILERS_MAX_MILLIS` après la dernière jonction ; CNews 80 → 285 s au rejeu sans bibliothèque) ;
   page ouverte par une pub « à l'essai » et refermée par le logo en moins de 45 s → ce son est oublié
-  (`AdVolumeGuard.onPrintRefuted`, `PRINT_REFUTED_MILLIS` ; jingle d'édition de CNews, séquence de Gulli). Restent : ouvertures
-  tardives juste après un changement de chaîne (logo pas encore appris sur ce flux). Arrêt à 2 h 17 : Fire TV passée en
+  (`AdVolumeGuard.onPrintRefuted`, `PRINT_REFUTED_MILLIS` ; jingle d'édition de CNews, séquence de Gulli). 3.0.6 : « le logo
+  suit les coupures » vaut pour toutes les versions d'une chaîne (`AdMarksStore.channelFollowsBreaks`, clé `chaine:` +
+  `channelKey` ; `PlayerEngine.withChannelHabits` ; rejeu : `AdDeviceReplayTool` fait de même) : rejeu de la nuit avec la
+  bibliothèque fournie 86 → 91 % baissées, délai 28 → 17 s, à tort 228 → 186 s. Restent : ouvertures tardives juste après
+  un changement de chaîne quand le logo n'est pas encore appris. Arrêt à 2 h 17 : Fire TV passée en
   veille (accueil Amazon, NixTV fermée, aucun incident noté) ; piste : mise en veille automatique de la télé Sony par
   HDMI-CEC après ~4 h sans télécommande (à confirmer avec l'utilisateur).
 - « Baisser le son des pubs » (direct et replay seulement, jamais un film : `PlayerEngine.adBreaks`) :

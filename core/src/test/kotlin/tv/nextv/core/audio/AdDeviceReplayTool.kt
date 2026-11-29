@@ -89,6 +89,10 @@ class AdDeviceReplayTool {
                     guard.logoFollowsBreaks = known.logoFollowsBreaks
                     guard.logo = watcher.state
                 }
+                // Logo qui suit les coupures : appris sur une version de la chaîne, vrai pour toutes (3.0.6, comme l'appareil).
+                if (name != null && marks.any { (key, known) -> key.substringBefore(QUALITY_SEPARATOR) == name && known.logoFollowsBreaks }) {
+                    guard.logoFollowsBreaks = true
+                }
                 val current = guard
                 current.trace = { events.append("[${(offset + current.now) / 1_000} s] ").append(it).append('\n') }
                 watch = if (usePrints) {

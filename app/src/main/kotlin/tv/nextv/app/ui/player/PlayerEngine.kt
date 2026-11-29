@@ -675,7 +675,7 @@ internal class PlayerEngine(
         }
         if (adMarksToLoad) {
             adMarksToLoad = false
-            adMarks = if (enabled) adMarksKey?.let(container.adMarks::load) else null
+            adMarks = if (enabled) withChannelHabits(adMarksKey?.let(container.adMarks::load)) else null
         } else if (adVolume.enabled) {
             // Même chaîne rouverte (différé, retour au direct) : ce qu'elle vient d'apprendre est gardé.
             adMarks = learnedAdMarks()
@@ -816,6 +816,15 @@ internal class PlayerEngine(
         if (marks.isEmpty || marks.sameAs(adMarks)) return
         adMarks = marks
         container.adMarks.save(key, marks)
+        if (marks.logoFollowsBreaks) adChannelKey?.let(container.adMarks::noteChannelFollowsBreaks)
+    }
+
+    /** Repères du flux, avec ce qu'une autre version de la même chaîne a appris de son logo. */
+    private fun withChannelHabits(marks: AdMarks?): AdMarks? {
+        if (marks?.logoFollowsBreaks == true) return marks
+        val channel = adChannelKey ?: return marks
+        if (!container.adMarks.channelFollowsBreaks(channel)) return marks
+        return AdMarks(marks?.logo, marks?.separator, logoFollowsBreaks = true)
     }
 
     /** Arrête la lecture et ferme la connexion ; le lecteur est gardé pour le flux suivant. */

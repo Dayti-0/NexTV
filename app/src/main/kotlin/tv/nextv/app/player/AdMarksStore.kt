@@ -42,6 +42,17 @@ class AdMarksStore(private val directory: File, private val scope: CoroutineScop
         scope.launch(Dispatchers.IO) { write(name, marks) }
     }
 
+    /**
+     * Logo qui suit les coupures, appris sur une version de la chaîne [channel] : c'est une habitude de la chaîne, vraie
+     * pour toutes ses versions (qualités, serveurs de secours). L'enregistrement d'analyse change souvent de version : la
+     * détection y repartait de zéro et ouvrait les pages 1 à 2 min trop tard (nuit du 28 au 29/11/2026, Fire TV).
+     */
+    fun channelFollowsBreaks(channel: String): Boolean = load(CHANNEL_PREFIX + channel)?.logoFollowsBreaks == true
+
+    fun noteChannelFollowsBreaks(channel: String) {
+        if (!channelFollowsBreaks(channel)) save(CHANNEL_PREFIX + channel, AdMarks(null, null, logoFollowsBreaks = true))
+    }
+
     private fun write(name: String, marks: AdMarks) {
         try {
             directory.mkdirs()
@@ -65,5 +76,8 @@ class AdMarksStore(private val directory: File, private val scope: CoroutineScop
         const val MAX_FILES = 400
         const val MAX_BYTES = 128 * 1024L
         const val RECENT = 64
+
+        /** Habitudes d'une chaîne, toutes versions confondues (clé distincte de toute adresse de flux). */
+        const val CHANNEL_PREFIX = "chaine:"
     }
 }

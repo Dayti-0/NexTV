@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.6
+- Baisser le son des pubs : ce que l'appli apprend du logo d'une chaîne (il part pendant les pubs) vaut pour toutes ses versions (HD, SD…) ; les pubs sont baissées plus tôt après un changement de qualité
+
 ## 3.0.5
 - Baisser le son des pubs : la page de pubs reste baissée pendant les bandes-annonces de la chaîne enchaînées sans silence (CNews : deux minutes de pubs remontaient la nuit dernière)
 - Baisser le son des pubs : un jingle d'émission pris pour une pub déjà entendue est oublié dès que le logo de la chaîne revient (début des éditions de CNews, séquence d'une émission)
