@@ -9,7 +9,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -72,6 +71,7 @@ import tv.nextv.app.data.catalog.MetadataState
 import tv.nextv.app.data.db.EpisodeRow
 import tv.nextv.app.ui.common.appViewModel
 import tv.nextv.app.ui.player.formatClock
+import tv.nextv.app.ui.components.ButtonRow
 import tv.nextv.app.ui.components.FocusSurface
 import tv.nextv.app.ui.components.IconAction
 import tv.nextv.app.ui.components.PillButton
@@ -255,7 +255,7 @@ fun DetailContent(
                             }
                             Spacer(Modifier.height(4.dp))
                             // Retour à la ligne des boutons sur un écran étroit.
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ButtonRow {
                                 val playTarget = if (kind == ContentKind.SERIES) {
                                     state.seasons.getOrNull(state.selectedSeason)?.episodes?.firstOrNull()?.id
                                 } else {

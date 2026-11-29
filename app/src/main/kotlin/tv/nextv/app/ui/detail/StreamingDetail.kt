@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -82,6 +81,7 @@ import tv.nextv.app.ui.home.openTrailerWithoutAds
 import tv.nextv.app.data.catalog.MetadataState
 import tv.nextv.app.data.db.EpisodeRow
 import tv.nextv.app.data.progress.WatchedRepository
+import tv.nextv.app.ui.components.ButtonRow
 import tv.nextv.app.ui.components.FocusSurface
 import tv.nextv.app.ui.components.PillButton
 import tv.nextv.app.ui.components.PillStyle
@@ -384,8 +384,9 @@ private fun DetailButtons(
     val firstEpisode = state.seasons.getOrNull(state.selectedSeason)?.episodes?.firstOrNull()
     val playTarget = if (kind == ContentKind.SERIES) firstEpisode?.id else state.item?.firstId
     // Sur une ligne : libellés courts (« Lire S4 E1 »), favoris en étoile dont le texte n'apparaît que sélectionnée.
-    // Retour à la ligne seulement s'ils ne tiennent pas (« Reprendre S02E03 à 12:30 » sur un petit écran).
-    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // Retour à la ligne seulement s'ils ne tiennent pas (« Reprendre S02E03 à 12:30 » sur un petit écran), jamais un
+    // bouton seul sur la dernière ligne.
+    ButtonRow(Modifier.padding(top = 8.dp)) {
         if (progress != null) {
             PillButton(
                 when {

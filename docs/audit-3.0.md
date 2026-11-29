@@ -26,7 +26,7 @@ Sources :
 - ☑ (0.2.246 : une chaîne est sélectionnée dès l'ouverture) Aperçu noir et vide tant qu'aucune chaîne n'est sélectionnée (Classique, TV).
 - ☑ (0.2.241 pour les noms ; logos HOTMIXRADIO pas encore) Radios de la playlist : noms en majuscules (« EUROPE 1 RADIO »), logo drapeau pour les HOTMIXRADIO.
 - ☑ (0.2.241 pour l'heure ; « .. » à décrire plus précisément) MMA : « .. » devant les horaires de diffusion ; heure du gala Hexagone fausse (11:21 au lieu de 20:30).
-- ☐ Fiche de film : l'étoile des favoris seule sur une deuxième ligne quand les boutons ne tiennent pas.
+- ☑ (3.0.4, `ButtonRow` : jamais un bouton seul sur la dernière ligne) Fiche de film : l'étoile des favoris seule sur une deuxième ligne quand les boutons ne tiennent pas.
 
 ## Défauts de fonctionnement
 
