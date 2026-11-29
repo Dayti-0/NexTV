@@ -413,6 +413,31 @@ class PlayerViewModelTest {
     }
 
     /**
+     * Commande du Pi relais (analyse des pubs la nuit, sans personne devant) : « start » lance l'enregistrement automatique
+     * sur la chaîne ouverte, « stop » l'arrête (`am start … --es nixtv_analyse start|stop`).
+     */
+    @Test
+    fun theRelayCommandStartsAndStopsTheAutomaticRecording() {
+        runBlocking { container.settings.setLowerAdVolume(true) }
+        val (live, _) = playlist()
+        val (viewModel, store) = open(live)
+        viewModel.onStart()
+        idle()
+        container.analysisCommand.value = tv.nextv.app.MainActivity.ANALYSIS_START
+        val started = System.nanoTime() + 8_000_000_000L
+        do idle() while (viewModel.state.value.autoRecordingChannels == null && System.nanoTime() < started)
+        assertNotNull(viewModel.state.value.autoRecordingChannels)
+        assertNotNull(container.adRecordings.current)
+        assertNull(container.analysisCommand.value)
+        container.analysisCommand.value = tv.nextv.app.MainActivity.ANALYSIS_STOP
+        val stopped = System.nanoTime() + 8_000_000_000L
+        do idle() while (container.adRecordings.current != null && System.nanoTime() < stopped)
+        assertNull(container.adRecordings.current)
+        assertNull(viewModel.state.value.adRecordingMinutes)
+        store.clear()
+    }
+
+    /**
      * Radio (son sans image) : la détection des pubs s'arrête. Sans image, elle prenait le silence entre deux morceaux
      * pour une coupure et baissait la musique, de nouveau à chaque changement de radio. L'enregistrement d'analyse en
      * cours n'est pas arrêté pour autant.

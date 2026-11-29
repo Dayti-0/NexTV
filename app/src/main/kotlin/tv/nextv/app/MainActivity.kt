@@ -30,7 +30,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) readPlaylistImport(intent)
+        if (savedInstanceState == null) {
+            readPlaylistImport(intent)
+            readAnalysisCommand(intent)
+        }
         val container = (application as NexTvApplication).container
         val settings = container.settings
         val translate: suspend (String) -> String? = container.translator::toFrench
@@ -65,6 +68,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         readPlaylistImport(intent)
+        readAnalysisCommand(intent)
+    }
+
+    /** Commande du Pi relais (analyse des pubs automatique, la nuit) : voir [AppContainer.analysisCommand]. */
+    private fun readAnalysisCommand(intent: Intent?) {
+        val command = intent?.getStringExtra(EXTRA_ANALYSIS)?.takeIf { it == ANALYSIS_START || it == ANALYSIS_STOP } ?: return
+        (application as NexTvApplication).container.analysisCommand.value = command
     }
 
     private fun readPlaylistImport(intent: Intent?) {
@@ -114,7 +124,12 @@ class MainActivity : ComponentActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
-    private companion object {
-        const val LONG_BACK_MILLIS = 700L
+    companion object {
+        private const val LONG_BACK_MILLIS = 700L
+
+        /** `adb shell am start -n tv.nextv.app/.MainActivity --es nixtv_analyse start` (ou `stop`). */
+        const val EXTRA_ANALYSIS = "nixtv_analyse"
+        const val ANALYSIS_START = "start"
+        const val ANALYSIS_STOP = "stop"
     }
 }

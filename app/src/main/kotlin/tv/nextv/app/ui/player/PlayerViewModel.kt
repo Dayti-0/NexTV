@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import tv.nextv.app.player.AdTestedChannels
@@ -1780,9 +1782,29 @@ class PlayerViewModel(
                 (current.audioOnly && visual != tv.nextv.app.data.settings.RadioVisual.OFF && current.error == null) to current.channelName
             }.distinctUntilChanged().collect { (active, name) -> radioNowPlaying.follow(active, name) }
         }
+        // Commande du Pi relais (analyse des pubs la nuit, sans personne devant) : lancer ou arrêter l'enregistrement
+        // automatique sur ce lecteur (AppContainer.analysisCommand).
+        viewModelScope.launch {
+            container.analysisCommand.filterNotNull().collect { command ->
+                when (command) {
+                    tv.nextv.app.MainActivity.ANALYSIS_START -> {
+                        // Chaîne ouverte et lisible d'abord (l'enregistrement demande un direct en cours).
+                        withTimeoutOrNull(ANALYSIS_START_WAIT_MILLIS) { mutableState.first { it.isLive && it.channelName.isNotEmpty() } }
+                        if (autoRecording == null && state.value.isLive) toggleAutoRecording()
+                    }
+                    tv.nextv.app.MainActivity.ANALYSIS_STOP -> {
+                        if (autoRecording != null) toggleAutoRecording() else if (state.value.adRecordingMinutes != null) toggleAdRecording()
+                    }
+                }
+                container.analysisCommand.compareAndSet(command, null)
+            }
+        }
     }
 
     companion object {
+        /** Commande « start » du Pi : temps laissé à la chaîne pour s'ouvrir avant de lancer l'enregistrement. */
+        const val ANALYSIS_START_WAIT_MILLIS = 60_000L
+
         /** Enregistrement automatique : temps passé sur chaque chaîne, prolongé pendant une page de pubs. */
         const val AUTO_STAY_MILLIS = 30 * 60_000L
         const val AUTO_EXTRA_MILLIS = 10 * 60_000L

@@ -337,6 +337,13 @@ class AppContainer(context: Context) {
     val lastLiveChannel = MutableStateFlow<String?>(null)
 
     /**
+     * Commande d'analyse des pubs envoyée par le Pi relais (`am start … --es nixtv_analyse start|stop`, voir
+     * `MainActivity`) : « start » ouvre une chaîne et lance l'enregistrement automatique, « stop » l'arrête et revient à
+     * l'accueil. Lue par `NexTvNavHost` et `PlayerViewModel`.
+     */
+    val analysisCommand = MutableStateFlow<String?>(null)
+
+    /**
      * Catégorie du menu des chaînes du lecteur où la chaîne regardée a été choisie (`null` : aucune, ouverte depuis
      * l'accueil ou atteinte en zappant) : l'accueil y passe pour que le retour tombe sur elle.
      */

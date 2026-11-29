@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.10
+- Analyse des pubs : le Pi relais peut lancer et arrêter tout seul l'enregistrement automatique de la nuit (plus rien à faire sur la télé)
+
 ## 3.0.9
 - Enregistrement automatique pour l'analyse des pubs : une chaîne sur deux est RMC Story ou RMC Life, enregistrées en même temps par le Pi pour comparer avec les pages de pub annoncées par la chaîne
 

@@ -21,6 +21,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import tv.nextv.app.MainActivity
 import tv.nextv.app.ui.common.appContainer
@@ -143,6 +144,30 @@ fun NexTvNavHost() {
         if (playlistImport == null) return@LaunchedEffect
         navController.currentBackStackEntryFlow.first { it.destination.route != Routes.STARTUP }
         navController.navigate(Routes.editor())
+    }
+    // Commande du Pi relais (analyse des pubs la nuit) : « start » ouvre une chaîne de « Toutes les chaînes » (le lecteur
+    // lance l'enregistrement automatique), « stop » revient à l'accueil une fois l'enregistrement arrêté par le lecteur.
+    val analysisCommand by container.analysisCommand.collectAsState()
+    LaunchedEffect(analysisCommand) {
+        val command = analysisCommand ?: return@LaunchedEffect
+        val entry = navController.currentBackStackEntryFlow.first { it.destination.route != Routes.STARTUP }
+        val inPlayer = entry.destination.route == Routes.PLAYER
+        when (command) {
+            MainActivity.ANALYSIS_START -> if (!inPlayer) {
+                val source = container.settings.activePlaylistId.first()
+                val channel = source?.let { container.channelDao.nextChannelId(it, 0, "", Int.MIN_VALUE) }
+                if (channel == null) container.analysisCommand.value = null else navController.navigate(Routes.player(channel))
+            }
+            MainActivity.ANALYSIS_STOP -> {
+                if (inPlayer) {
+                    withTimeoutOrNull(5_000) { container.analysisCommand.first { it == null } }
+                    navController.popBackStack(Routes.HOME, inclusive = false)
+                } else {
+                    container.adRecordings.stop()
+                    container.analysisCommand.value = null
+                }
+            }
+        }
     }
     AppNavHost(navController)
     // Rappel d'un programme qui commence (fiche du guide › « Me rappeler ») : par-dessus l'écran affiché. « Regarder »
