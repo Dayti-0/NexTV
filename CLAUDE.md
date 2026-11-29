@@ -484,7 +484,13 @@ Commandes :
   `tools/ad_record.py` (ffmpeg ; lancer 2 h sur plusieurs chaînes en parallèle). Depuis le 29/11/2026, le Pi relais enregistre
   RMC Story et RMC Life sans arrêt (`tools/ad_record_loop.py`, `AD_COMPACT=1` : images en H.264 gris, son en Opus, ~80 Mo/h
   par chaîne ; un `.tar` par heure et par chaîne envoyé sur une page filebin à part, jamais écrite dans le dépôt) ; les
-  remettre en format brut avec `tools/ad_unpack.py` avant `AdReplayTool` (`tags.tsv` = pages annoncées, vérité exacte). Le 15/11/2026 sur RMC Story / Découverte / Life :
+  remettre en format brut avec `tools/ad_unpack.py` avant `AdReplayTool` (`tags.tsv` = pages annoncées, vérité exacte).
+  Comparaison télé ↔ Pi (3.0.9) : l'enregistrement automatique va une fois sur deux sur RMC Story / RMC Life
+  (`PlayerViewModel.REFERENCE_KEYS`) ; `tools/ad_reference.py <enregistrements de la télé> <enregistrements du Pi>` recale les
+  deux par la sonie seconde par seconde (heure murale du début + recherche du décalage à ±4 min, ressemblance ≥ 0,5) et écrit
+  le `.truth.tsv` de l'enregistrement de la télé (ou `.rmc.tsv` si le fichier a aussi d'autres chaînes, à compléter à l'œil),
+  puis `AdDeviceReplayTool` note comme d'habitude. Pi : `ffmpeg` à installer par l'utilisateur (`sudo apt install -y ffmpeg`),
+  ligne `@reboot` de la crontab à confirmer par lui (29/11/2026 : pas encore fait). Le 15/11/2026 sur RMC Story / Découverte / Life :
   sans renfort 81 % des secondes de pub baissées (délai moyen 21 s), avec les repères 100 %. Les baisses « à tort »
   restantes, vues sur les images, étaient des bandes-annonces de la chaîne entre deux programmes (hors repères).
 - Enregistrement d'analyse fait sur l'appareil (0.2.154) : options du lecteur › « Enregistrer pour l'analyse des pubs »

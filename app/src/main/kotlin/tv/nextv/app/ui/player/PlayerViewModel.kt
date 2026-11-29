@@ -767,7 +767,11 @@ class PlayerViewModel(
         val ordered = if (start < 0) unique else unique.drop(start + 1) + unique.take(start)
         val others = ordered.filter { AdTestedChannels.key(it.title) != here }
         val readable = others.filter { AdTestedChannels.key(it.title) !in autoFailed }.ifEmpty { others }
-        return readable.minByOrNull { container.adTested.millis(it.title) }
+        // Une chaîne sur deux : une de celles que le Pi relais enregistre en même temps sur leur direct public, qui annonce
+        // ses pages de pub (vérité exacte pour noter ce que la télé a fait) ; l'autre fois, les autres chaînes.
+        val reference = { candidate: AutoCandidate -> AdTestedChannels.key(candidate.title) in REFERENCE_KEYS }
+        val pool = if (here in REFERENCE_KEYS) readable.filterNot(reference) else readable.filter(reference)
+        return pool.ifEmpty { readable }.minByOrNull { container.adTested.millis(it.title) }
     }
 
     /** Départ de l'enregistrement automatique : sur la chaîne la moins connue, si la chaîne en cours l'est nettement plus. */
@@ -1788,6 +1792,9 @@ class PlayerViewModel(
          * ni LCP, ni franceinfo, sans pub).
          */
         val AUTO_TNT_NUMBERS = listOf(1, 2, 3, 6, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25)
+
+        /** Chaînes enregistrées sans arrêt par le Pi relais sur leur direct public (RMC Story 23, RMC Life 25 ; 29/11/2026). */
+        val REFERENCE_KEYS = setOf("tnt23", "tnt25")
 
         /** Au départ de l'automatique, la chaîne en cours est quittée si une autre est moins connue d'au moins ce temps. */
         const val AUTO_START_MARGIN_MILLIS = 10 * 60_000L
