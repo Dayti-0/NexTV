@@ -2,6 +2,8 @@ package tv.nextv.app
 
 import android.app.Activity
 import android.app.Application
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -41,6 +43,7 @@ class NexTvApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        StillWatching.noteInput()
         crashLog.install()
         // Fermeture précédente par le système (mémoire, blocage…) : notée dans « Dernier incident ».
         SystemExits.check(this, crashLog)
@@ -68,7 +71,23 @@ class NexTvApplication : Application(), SingletonImageLoader.Factory {
                 }
             }
 
+            // Enregistrement d'analyse coupé par l'écran « Vous regardez toujours ? » d'Amazon : NixTV revient (StillWatching).
+            private val comeBack = Runnable {
+                if (started > 0) return@Runnable
+                val power = getSystemService(android.os.PowerManager::class.java)
+                val idle = android.os.SystemClock.elapsedRealtime() - StillWatching.lastInputAt
+                if (!StillWatching.shouldComeBack(Build.VERSION.SDK_INT, container.analysisRecording, power?.isInteractive == true, idle)) return@Runnable
+                container.logger.warn("NixTV", "Renvoyé à l'accueil sans touche depuis ${idle / 60_000} min pendant un enregistrement : retour au premier plan")
+                runCatching {
+                    startActivity(
+                        Intent(this@NexTvApplication, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+                    )
+                }
+            }
+
             override fun onActivityStarted(activity: Activity) {
+                handler.removeCallbacks(comeBack)
                 if (started++ == 0) {
                     crashLog.foreground(boot)
                     handler.postDelayed(tick, CrashLog.TICK_MILLIS)
@@ -80,6 +99,7 @@ class NexTvApplication : Application(), SingletonImageLoader.Factory {
                     started = 0
                     handler.removeCallbacks(tick)
                     crashLog.background()
+                    handler.postDelayed(comeBack, StillWatching.COME_BACK_DELAY_MILLIS)
                 }
             }
 

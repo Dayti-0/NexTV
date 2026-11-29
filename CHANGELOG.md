@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.8
+- Fire TV : pendant un enregistrement pour l'analyse des pubs, NixTV revient tout seul quand l'écran Amazon « Vous regardez toujours ? » le renvoie à l'accueil (après 4 h sans toucher la télécommande) ; l'enregistrement ne s'arrête plus
+
 ## 3.0.7
 - Lecteur : le gros symbole pause ne reste plus affiché alors que le direct avance (vu sur l'écran des pubs, après un changement de chaîne)
 

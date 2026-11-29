@@ -452,8 +452,11 @@ Commandes :
 - Fire TV : au bout d'environ 4 h sans touche, Amazon affiche « Vous regardez toujours ? »
   (`com.amazon.stillwatching/.AreYouStillWatchingActivity`) ; sans réponse, retour à l'accueil Amazon 3 min plus tard (le
   lecteur de NixTV s'arrête, l'enregistrement d'analyse se détache), puis veille 20 min après (`sleep_timeout` = 1200000).
-  Vu le 29/11/2026 à 2 h 15 et 11 h 51 (12 coups de midi perdus). Pour une analyse de plus de 4 h : faire envoyer par le Pi
-  une touche sans effet (`input keyevent KEYCODE_F12`, ignorée par NixTV) toutes les 3 h environ. Box (VLC sur TF1, 5 min,
+  Vu le 29/11/2026 à 2 h 15 et 11 h 51 (12 coups de midi perdus). Le réglage n'existe pas sur la Fire TV. Depuis 3.0.8
+  (`StillWatching`, `NexTvApplication` : `comeBack`) : pendant un enregistrement d'analyse, NixTV renvoyé à l'arrière-plan
+  sans touche depuis 3 h (dernière touche notée par `MainActivity.dispatchKeyEvent`), écran allumé, Android 9 ou avant →
+  revient au premier plan 5 s plus tard. À défaut (autre version d'Android) : touche sans effet envoyée par le Pi
+  (`input keyevent KEYCODE_F12`, ignorée par NixTV) toutes les 3 h environ. Box (VLC sur TF1, 5 min,
   3.0.3) : aucune ligne `NixTV/Fichiers` (moins de 300 fichiers ouverts) : fuite du 28/11 pas reproduite ainsi.
 - « Baisser le son des pubs » (direct et replay seulement, jamais un film : `PlayerEngine.adBreaks`) :
   `core/audio/AdVolumeGuard.kt` reconnaît les **jonctions** entre deux pubs — un silence complet pendant lequel l'image
