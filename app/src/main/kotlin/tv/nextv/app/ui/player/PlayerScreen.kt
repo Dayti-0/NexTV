@@ -244,6 +244,10 @@ fun PlayerScreen(
             }
         }
         current?.addListener(listener)
+        // Relu une fois l'écoute en place : un lecteur tout juste créé (changement de chaîne de l'enregistrement
+        // automatique, flux rouvert) passe en lecture avant que l'écoute n'existe, et l'écran restait sur « en pause »
+        // (gros symbole pause sur l'écran des pubs alors que le direct avançait, Fire TV, 29/11/2026).
+        playWhenReady = current?.playWhenReady ?: true
         onDispose { current?.removeListener(listener) }
     }
     // Écran maintenu allumé pendant la lecture, et pendant la pause d'un direct (son différé continue). Film mis en

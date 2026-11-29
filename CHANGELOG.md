@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.7
+- Lecteur : le gros symbole pause ne reste plus affiché alors que le direct avance (vu sur l'écran des pubs, après un changement de chaîne)
+
 ## 3.0.6
 - Baisser le son des pubs : ce que l'appli apprend du logo d'une chaîne (il part pendant les pubs) vaut pour toutes ses versions (HD, SD…) ; les pubs sont baissées plus tôt après un changement de qualité
 
