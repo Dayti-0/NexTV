@@ -57,7 +57,7 @@ Sources :
 - ☑ (0.2.245, à remesurer : affichage allégé sur les petits appareils, sans fondus hors écran ni ombre ; mesure 0.2.241 : temps surtout dans la puce graphique, ~14 ms par image, fil principal léger) Fire TV : listes de chaînes, films, guide saccadés.
 - ☐ Fire TV : la mémoire de l'appli monte à chaque écran (93 → 218 Mo en 7 min).
 - ☑ (0.2.240, ouvert en arrière-plan au lancement ; à remesurer) Box : cache disque de Coil (`DiskLruCache`) bloqué ~2,2 s au démarrage (« Long monitor contention », 6 en attente).
-- ☐ Aperçu changé à chaque appui pendant le défilement : attendre que la sélection s'arrête.
+- ✗ (déjà le cas : l'aperçu ne démarre qu'après 0,9 s sur la même chaîne, `PREVIEW_DELAY_MILLIS` ; défilement lent touche par touche seulement) Aperçu changé à chaque appui pendant le défilement : attendre que la sélection s'arrête.
 
 ## Améliorations proposées
 

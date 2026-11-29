@@ -250,6 +250,75 @@ class AdVolumeGuardTest {
     }
 
     @Test
+    fun `trailers without a silence in the middle of a break opened by spot changes keep it open`() {
+        // CNews, nuit du 28 au 29/11/2026 (Fire TV) : page ouverte par trois jonctions, puis près de deux minutes de
+        // bandes-annonces de la chaîne sans silence ; refermée au bout de 80 s, deux minutes de pubs perdues.
+        guard.logoFollowsBreaks = true
+        guard.logo = LogoState.VISIBLE
+        play(130.0)
+        guard.logo = LogoState.HIDDEN
+        junction(400)
+        play(15.0)
+        junction(400)
+        play(2.0)
+        assertTrue(guard.attenuating)
+        repeat(70) {
+            picture = scene()
+            play(1.5)
+        }
+        assertTrue("105 s de bandes-annonces sans silence : toujours la page de pubs", guard.attenuating)
+        guard.logo = LogoState.VISIBLE
+        play(4.0)
+        assertFalse("logo revenu : le programme", guard.attenuating)
+        // Logo absent sans changement de plan ni jonction : la page se referme comme avant (programme sans logo).
+        val still = AdVolumeGuardTest()
+        still.guard.logoFollowsBreaks = true
+        still.guard.logo = LogoState.VISIBLE
+        still.play(130.0)
+        still.guard.logo = LogoState.HIDDEN
+        still.junction(400)
+        still.play(15.0)
+        still.junction(400)
+        still.play(2.0)
+        assertTrue(still.guard.attenuating)
+        still.play(90.0)
+        assertFalse("ni jonction ni bandes-annonces depuis 80 s : refermée", still.guard.attenuating)
+    }
+
+    @Test
+    fun `an ad heard on trial that opened a break is forgotten when the logo comes back soon after`() {
+        // CNews, nuit du 28 au 29/11/2026 : le jingle d'une édition (logo caché sur l'habillage), appris dans une page de
+        // pubs, ouvrait une page à chaque édition ; le logo revenait 30 s plus tard.
+        guard.logoFollowsBreaks = true
+        guard.logo = LogoState.VISIBLE
+        play(130.0)
+        var refuted = 0
+        guard.onPrintRefuted = { refuted++ }
+        guard.logo = LogoState.HIDDEN
+        play(1.0)
+        assertTrue(guard.adPrint(confirmed = false, sustained = true))
+        assertTrue(guard.attenuating)
+        play(25.0)
+        guard.logo = LogoState.VISIBLE
+        play(4.0)
+        assertFalse(guard.attenuating)
+        assertEquals("son de l'émission : oublié", 1, refuted)
+        // Une vraie page, plus longue, ne fait rien oublier.
+        play(60.0)
+        guard.logo = LogoState.HIDDEN
+        play(1.0)
+        assertTrue(guard.adPrint(confirmed = false, sustained = true))
+        repeat(6) {
+            play(14.0)
+            junction(400)
+        }
+        guard.logo = LogoState.VISIBLE
+        play(4.0)
+        assertFalse(guard.attenuating)
+        assertEquals(1, refuted)
+    }
+
+    @Test
     fun `the pauses of a talk show are not ad breaks`() {
         // L'Équipe, « les grands live » : onze silences complets en sept minutes, l'image ne change pas.
         for ((at, millis) in L_EQUIPE_PAUSES) {

@@ -156,6 +156,16 @@ class AdVolumeGuard(private val attenuationDb: Double = -24.0) {
      */
     var onEvent: ((time: Long, what: String, detail: String) -> Unit)? = null
 
+    /**
+     * Page ouverte par une pub déjà entendue « à l'essai » et refermée par le retour du logo moins de
+     * [PRINT_REFUTED_MILLIS] après : ce son était celui du programme (jingle d'une émission, entendu aussi dans une
+     * bande-annonce de la chaîne), [AdPrintWatch] l'oublie. Appelé depuis [process] ou [frame].
+     */
+    var onPrintRefuted: (() -> Unit)? = null
+
+    /** La page en cours a été ouverte par une pub déjà entendue à l'essai (pas apprise d'une page annoncée par le flux). */
+    private var openedByTrialPrint = false
+
     /** Page de pubs annulée à la main (« ce n'est pas une pub ») : aucune nouvelle avant cet instant. */
     private var dismissedUntil = NEVER
 
@@ -308,6 +318,7 @@ class AdVolumeGuard(private val attenuationDb: Double = -24.0) {
         if (!attenuating && !dismissed()) {
             trace?.invoke("pub reconnue à $elapsed ms (${if (confirmed) "sûre" else "à l'essai"})")
             open(AdOpening.PRINT)
+            openedByTrialPrint = !confirmed
         }
         return true
     }
@@ -345,6 +356,7 @@ class AdVolumeGuard(private val attenuationDb: Double = -24.0) {
     private fun open(by: AdOpening) {
         attenuating = true
         opening = by
+        openedByTrialPrint = false
         breakStart = elapsed
         lastEvidence = elapsed
         // L'ouverture compte comme une preuve : le délai sans jonction part d'ici.
@@ -509,8 +521,15 @@ class AdVolumeGuard(private val attenuationDb: Double = -24.0) {
         var reason = "logo revenu"
         // Page ouverte par le seul départ du logo, et l'image qui change de plan comme des bandes-annonces enchaînées
         // (sans silence entre elles) : elle reste ouverte sans jonction, mais pas indéfiniment.
-        val trailers = opening == AdOpening.LOGO_ONLY && elapsed - breakStart <= TRAILERS_MAX_MILLIS &&
-            cutsSince(elapsed - LOGO_ONLY_HOLD_MILLIS) >= TRAILER_CUTS
+        val cutting = cutsSince(elapsed - LOGO_ONLY_HOLD_MILLIS) >= TRAILER_CUTS
+        // Même chose pour une page ouverte par des jonctions, logo toujours absent : des bandes-annonces de la chaîne
+        // enchaînées sans silence au milieu des pubs (CNews, nuit du 28 au 29/11/2026 : page refermée après 80 s sans
+        // jonction, 2 min de pubs perdues), mais pas plus de [TRAILERS_MAX_MILLIS] après la dernière jonction.
+        val trailers = cutting && if (opening == AdOpening.LOGO_ONLY) {
+            elapsed - breakStart <= TRAILERS_MAX_MILLIS
+        } else {
+            away && elapsed - lastJunction <= TRAILERS_MAX_MILLIS
+        }
         val over = when {
             // Le logo est revenu (et resté) : le programme a repris. Parti pendant la page et revenu à sa fin, il suit les coupures.
             programmeBack() -> {
@@ -534,9 +553,16 @@ class AdVolumeGuard(private val attenuationDb: Double = -24.0) {
             else -> false
         }
         if (!over) return
+        // Ouverte par une pub déjà entendue à l'essai, et le logo revenu peu après : c'était le programme (CNews, début
+        // d'une édition ; Gulli, séquence d'une émission : nuit du 28 au 29/11/2026). Ce son est oublié, rien n'est appris.
+        val refuted = logoBack && opening == AdOpening.PRINT && openedByTrialPrint && elapsed - breakStart < PRINT_REFUTED_MILLIS
+        if (refuted) {
+            reason = "logo revenu vite, pub deja entendue oubliee"
+            onPrintRefuted?.invoke()
+        }
         // Page ouverte par un indice sûr (logo, carton, pub connue) et refermée par le retour du logo : son son est
         // appris, à l'essai, jusqu'à la dernière preuve de pub (la suite peut déjà être le programme).
-        close(learn = logoBack && opening != AdOpening.SPOTS, end = lastEvidence, confirmed = false, reason = reason)
+        close(learn = logoBack && opening != AdOpening.SPOTS && !refuted, end = lastEvidence, confirmed = false, reason = reason)
         closedByLogoAt = if (logoBack) elapsed else NEVER
     }
 
@@ -637,6 +663,9 @@ class AdVolumeGuard(private val attenuationDb: Double = -24.0) {
 
         /** Logo parti depuis ce temps sur une chaîne où il suit les coupures : page de pubs, même sans jonction. */
         const val LOGO_ONLY_MILLIS = 20_000L
+
+        /** Page ouverte par une pub à l'essai et refermée par le logo avant ce délai : ce son était le programme. */
+        const val PRINT_REFUTED_MILLIS = 45_000L
 
         /** Page ouverte par le seul départ du logo : refermée si aucune jonction ne vient dans ce délai. */
         const val LOGO_ONLY_HOLD_MILLIS = 30_000L

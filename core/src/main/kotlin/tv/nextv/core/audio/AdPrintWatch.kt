@@ -45,8 +45,15 @@ class AdPrintWatch(
     private var lastMatch: AdPrintLibrary.Match? = null
     private var underLogo = 0
 
+    /** Morceau qui vient d'ouvrir la page de pubs en cours (oublié si la page se révèle être le programme). */
+    private var openedBy: AdPrintLibrary.Chunk? = null
+
     init {
         guard.onBreak = { start, end, confirmed -> learn(start, end, confirmed) }
+        guard.onPrintRefuted = {
+            openedBy?.let { chunk -> if (!chunk.confirmed) forget(chunk) }
+            openedBy = null
+        }
     }
 
     /**
@@ -96,8 +103,12 @@ class AdPrintWatch(
         val sustained = previous != null && previous.chunk === match.chunk && kotlin.math.abs(match.offset - previous.offset - QUERY_EVERY) <= DRIFT
         lastMatch = match
         if (previous == null || previous.chunk !== match.chunk) matches++
+        val wasOpen = guard.attenuating
         val accepted = guard.adPrint(match.chunk.confirmed, sustained)
-        if (accepted) return
+        if (accepted) {
+            if (!wasOpen && guard.attenuating) openedBy = match.chunk
+            return
+        }
         // Morceau à l'essai reconnu sous le logo de la chaîne : c'est le programme qui repasse, il est oublié.
         if (!match.chunk.confirmed && guard.logo == LogoState.VISIBLE && sustained && ++underLogo >= FORGET_AFTER) {
             underLogo = 0

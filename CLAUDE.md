@@ -439,6 +439,15 @@ Commandes :
   fournie) : 88 %, 83 s à tort, délai 8 s. `AdDeviceReplayTool` garde ce qu'il apprend par chaîne **et qualité**
   (événement `qualite`) comme l'appareil (un fichier par adresse de flux) : sinon le logo appris en FHD était cherché en SD
   (France 2 : 460 s « à tort » qui n'existaient pas).
+- Nuit du 28 au 29/11/2026 (Fire TV, 3.0.0, automatique 21 h 50 → 2 h 17, TMC, CStar, Gulli, BFMTV, CNews, TF1 Séries
+  Films ; vérités dans `tools/ad_truth/`) : appareil 73 % des secondes de pub baissées, 71 s de programme à tort, délai 42 s.
+  3.0.5 : bandes-annonces enchaînées sans silence au milieu d'une page ouverte par des jonctions, logo absent → page gardée
+  (`trailers`, au plus `TRAILERS_MAX_MILLIS` après la dernière jonction ; CNews 80 → 285 s au rejeu sans bibliothèque) ;
+  page ouverte par une pub « à l'essai » et refermée par le logo en moins de 45 s → ce son est oublié
+  (`AdVolumeGuard.onPrintRefuted`, `PRINT_REFUTED_MILLIS` ; jingle d'édition de CNews, séquence de Gulli). Restent : ouvertures
+  tardives juste après un changement de chaîne (logo pas encore appris sur ce flux). Arrêt à 2 h 17 : Fire TV passée en
+  veille (accueil Amazon, NixTV fermée, aucun incident noté) ; piste : mise en veille automatique de la télé Sony par
+  HDMI-CEC après ~4 h sans télécommande (à confirmer avec l'utilisateur).
 - « Baisser le son des pubs » (direct et replay seulement, jamais un film : `PlayerEngine.adBreaks`) :
   `core/audio/AdVolumeGuard.kt` reconnaît les **jonctions** entre deux pubs — un silence complet pendant lequel l'image
   change de plan ou montre le carton de la chaîne (`SmallFrame`, images 96 × 54) — et décide selon le logo
