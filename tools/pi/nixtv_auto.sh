@@ -9,6 +9,8 @@
 # Page filebin des enregistrements RMC : fichier ~/.config/nixtv/rmc_page (une ligne), hors du dépôt.
 # Journal : ~/.local/state/nixtv/auto.log. Rien n'est jamais désinstallé ni effacé (adb install -r garde les données).
 set -u
+# Cron ne donne qu'un PATH réduit : ffmpeg peut être installé sans sudo dans ~/.local/bin (version autonome).
+export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 STATE="$HOME/.local/state/nixtv"
 mkdir -p "$STATE"
@@ -38,7 +40,7 @@ idle() {
 
 case "${1:-}" in
   rmc)
-    command -v ffmpeg >/dev/null || { log "rmc : ffmpeg manque (sudo apt install -y ffmpeg)"; exit 1; }
+    command -v ffmpeg >/dev/null || { log "rmc : ffmpeg manque (sudo apt install -y ffmpeg, ou version autonome dans ~/.local/bin)"; exit 1; }
     pgrep -f ad_record_loop.py >/dev/null && exit 0
     page="$(cat "$HOME/.config/nixtv/rmc_page" 2>/dev/null)"
     [ -n "$page" ] || { log "rmc : pas de page filebin dans ~/.config/nixtv/rmc_page"; exit 1; }
