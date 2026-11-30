@@ -498,7 +498,7 @@ Commandes :
   `NexTvNavHost` ouvre la première chaîne, `PlayerViewModel` lance l'enregistrement automatique), `stop` à 7 h 30 l'arrête
   et met la Fire TV en veille, `update` (7 h 45, 14 h 15) installe la dernière version GitHub sur chaque télé qui ne lit pas
   NixTV ; journal `~/.local/state/nixtv/auto.log`. Vérifié le 30/11/2026 : arrêt 7 h 30 et mise à jour 7 h 45 (3.0.8 → 3.0.10)
-  passés seuls sur la Fire TV ; enregistreur RMC en attente de ffmpeg (`sudo apt install -y ffmpeg`, par l'utilisateur).
+  passés seuls sur la Fire TV ; ffmpeg installé le 30/11 (7.1.5) : enregistreur RMC en route depuis 10 h 40, premier fichier rejoué par `AdReplayTool` (RMC Story : 4 pages sur 4, 87 % baissées, délai 16 s).
   Filebin plein (réponse 507, « Insufficient storage ») de 1 h 15 à ~5 h le 30/11 : l'appli garde et renvoie seule ensuite. Dans le cloud : tâche programmée « passage de nuit » à 3 h 47 (analyse,
   corrections, publication, compte rendu sur le téléphone). Le 15/11/2026 sur RMC Story / Découverte / Life :
   sans renfort 81 % des secondes de pub baissées (délai moyen 21 s), avec les repères 100 %. Les baisses « à tort »
