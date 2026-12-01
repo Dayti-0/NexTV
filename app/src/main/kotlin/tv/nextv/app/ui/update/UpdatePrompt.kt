@@ -50,20 +50,13 @@ fun LaunchUpdatePrompt() {
     // par-dessus. Pas de proposition au lancement : elle s'ouvrait aussi au milieu des tests qui lancent l'application
     // (leur version « 0.2.0 » paraît ancienne), par-dessus l'accueil, et prenait la sélection.
     if (BuildConfig.DEBUG) return
-    val container = appContainer()
-    val updater = container.updater
+    val updater = appContainer().updater
     val context = LocalContext.current
     var step by rememberSaveable { mutableStateOf(PromptStep.CHECK) }
     LaunchedEffect(Unit) {
         if (step != PromptStep.CHECK) return@LaunchedEffect
         // L'écran de démarrage s'affiche d'abord.
         delay(CHECK_DELAY_MILLIS)
-        // Lancé par le Pi relais pour la nuit d'analyse (personne devant) : la fenêtre restait ouverte par-dessus le direct
-        // toute la nuit (1/12). Le Pi installe lui-même les nouvelles versions (7 h 45, 14 h 15).
-        if (container.analysisNight.value || container.analysisCommand.value != null) {
-            step = PromptStep.DONE
-            return@LaunchedEffect
-        }
         if (updater.state.value is UpdateState.Idle) updater.check()
         val result = updater.state.first { it !is UpdateState.Idle && it !is UpdateState.Checking }
         step = if (result is UpdateState.Available) PromptStep.ASK else PromptStep.DONE

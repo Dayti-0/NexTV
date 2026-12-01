@@ -22,7 +22,7 @@ d'une semaine.
 2. **Planches** : `python3 -I tools/ad_sheets.py <enregistrement> <dossier planches> 20` (une vignette toutes les 20 s,
    bordure rouge = son baissé par l'appareil, lettre = logo vu V/H/U). Repérer les changements de chaîne :
    `awk -F'\t' '$2=="chaine"||$2=="flux"' <enregistrement>/events.tsv` (horloge en ms).
-3. **Vérité** : d'abord `python3 -I tools/ad_reference.py <dossier télé> <dossier Pi>` (enregistrements du Pi sur RMC Story / RMC Life, remis en brut par `tools/ad_unpack.py`) écrit seul la vérité des fichiers passés sur ces chaînes ; pour les autres : regarder chaque planche (Read), écrire `<enregistrement>.truth.tsv` : une page de pub par ligne,
+3. **Vérité** : regarder chaque planche (Read), écrire `<enregistrement>.truth.tsv` : une page de pub par ligne,
    « début fin » en secondes **de l'horloge de l'enregistrement** (celle des vignettes, pas forcément 0 au début).
    Compte comme pub : spots, bandes-annonces de la chaîne et parrainages entre deux programmes. Programme : météo,
    journal, génériques, résumés. Une page coupée par un changement de chaîne : deux lignes. Copier les vérités dans

@@ -14,44 +14,20 @@ Application IPTV Android en Kotlin / Jetpack Compose (Media3). Elle s'appelait N
   Demander sur quel appareil est prise une autre photo avant d'en tirer une cause propre à un modèle. Répondre en français, simplement, sans jargon.
 - Les tests sur l'appareil sont faits par lui : dire clairement ce qui a été vérifié ici (tests, captures) et ce
   qui reste à voir sur la télé.
-- Relais chez lui (réinstallé le 28/11/2026) : un Raspberry Pi 4 (2 Go, Raspberry Pi OS Lite 64 bits, Debian 13, nom
-  et utilisateur `nix`) sur le même réseau que les télés, avec `adb`, `git`, `tmux` et Claude Code lancé en
-  `claude remote-control` (mode « same-dir ») dans `~/nixtv`, clone public sans compte GitHub (`git pull` seulement),
-  dans la session `tmux` « claude ». Une session lancée dessus (`create_session` sur son environnement de type bridge
-  « nix:nixtv:… », à retrouver avec `list_environments`) commande les télés par ADB : installer une version, lire
-  `logcat`, faire des captures. Une session cloud doit d'abord y être autorisée par l'utilisateur
-  (`confirm_repository_trust`, une carte qu'il accepte). Session restée « en attente » : `remote-control` ne tourne plus
-  (arrêté par Ctrl+C ; pour sortir de tmux sans l'arrêter : Ctrl+B puis D, ou fermer la fenêtre SSH).
-  Reconnexion ADB automatique : `~/.local/bin/adb-box` (hors du dépôt, il contient les adresses), lancé chaque minute
-  par `cron`, reconnecte chaque télé de sa liste qui n'est plus en `device` ; `@reboot` relance `~/.local/bin/claude-relais`
-  dans `tmux`. Vérifié le 28/11 : les deux télés coupées reviennent seules en moins de 75 s. Reliées : box Pi 5 et
-  Fire TV Stick Lite (`AFTSS`, Android 9, 922 Mo, ~240 Mo libres) ; Fire TV 4K encore à relier (ajouter son adresse à
-  la liste d'`adb-box`). Fire TV : la fenêtre d'autorisation ADB n'apparaît que télé réveillée (écran d'accueil), au
-  moment du `adb connect`. Ne jamais écrire les adresses du réseau de l'utilisateur dans le dépôt. Rien n'est
-  désinstallé ni effacé sur les télés sans son accord.
-  La session du Pi ne peut pas écrire à celle-ci : lire ses réponses avec `list_events` (types `result`, `assistant`).
-  Sa sécurité refuse de changer un réglage de la box sur la seule demande d'une autre session : l'utilisateur le lui
-  confirme lui-même (règles `allow` / `ask` dans `~/nixtv/.claude/settings.local.json` du Pi : adb, curl, sha256sum,
-  git pull permis ; désinstaller ou effacer les données demande son accord). Installer une version : APK officiel
-  `NexTV-vX.Y.Z.arm64-v8a.apk` de la version GitHub + `.sha256`, `adb install -r` (données gardées).
-  Film de l'écran de la box (`screenrecord`) : pas d'encodeur matériel sur le Pi 5, 7 images/s en 1080p, 11 en 720p,
-  16 en 540p ; bon pour l'analyse (640×360 toute une nuit, +12 % de processeur), pas pour une vidéo de présentation :
-  celle-ci se fera avec la Fire TV 4K (demande de l'utilisateur, 23/11/2026 ; plan dans l'historique de la session).
-  Audit du 23/11/2026 (0.2.218 → 0.2.222) : aucun plantage, box à l'aise (2,4 Go libres, 47-59 °C) ; H.264 décodé par
-  le processeur (`c2.ffmpeg.h264`, le Pi 5 ne décode en matériel que le HEVC) ; défauts trouvés corrigés en
-  0.2.219-0.2.222 (date du guide, Foot, bandes-annonces YouTube, volet des catégories, Classique, radios…).
+- Relais Raspberry Pi 4 (28/11 → 1/12/2026) : **arrêté le 1/12/2026**. L'utilisateur part pour la saison et emporte le Pi :
+  plus de session sur le Pi, plus d'ADB vers les télés, plus d'analyse des pubs automatique (tâches programmées, crontab du
+  Pi, scripts `tools/pi/`, enregistreur RMC, commande `nixtv_analyse` de l'appli : tout retiré en 3.0.19, à sa demande).
+  Ne pas le relancer ni proposer de session sur le Pi sans qu'il le demande. Rien n'est désinstallé ni effacé sur les
+  télés sans son accord ; ne jamais écrire les adresses de son réseau dans le dépôt. Appareils relevés alors : Fire TV
+  Stick Lite (`AFTSS`, Android 9, 922 Mo, ~240 Mo libres) ; box Pi 5 : H.264 décodé par le processeur (`c2.ffmpeg.h264`,
+  le Pi 5 ne décode en matériel que le HEVC), pas d'encodeur matériel pour `screenrecord`.
 - Autonomie (1/12/2026, « attends pas que je te dise vas-y, travaille seul ») : corrections et améliorations de NixTV
-  demandées par l'utilisateur, ou relayées par la session du Pi (défauts vus sur les télés, demandes du lanceur NixTV
-  Home), se font et se publient sans attendre son accord. Rester prudent pour ce qui touche hors du dépôt (télés, Pi).
+  demandées par l'utilisateur (défauts vus sur les télés, demandes du lanceur NixTV Home), se font et se publient sans
+  attendre son accord. Rester prudent pour ce qui touche hors du dépôt (télés).
 - Abonnements : une connexion par abonnement, et un abonnement par télé (box et Fire TV ont chacune le leur, dit par
   l'utilisateur le 1/12/2026) : une lecture sur une télé ne coupe pas l'autre, mais deux lectures sur la même télé, si.
 - Plusieurs sessions Claude travaillent parfois en même temps sur `main` (une autre a publié 0.2.232-0.2.236 dans la nuit
   du 25/11) : avant de publier, `git fetch` et fusionner `origin/main` (jamais écraser), prendre le numéro suivant libre.
-- Relais Pi (suite) : la session du Pi ne peut pas écrire ici (« appareil de confiance ») ; inutile qu'elle essaie, lire ses
-  réponses finales avec `list_events` (`result`). Mesures faites par elle sur la box : `dumpsys gfxinfo` (fluidité) et
-  `simpleperf` (l'appli est `profileable` depuis 0.2.229 ; noms décodés avec `NexTV-vX.Y.Z-mapping.txt` de la version).
-- Coût : une session du Pi qui parcourt les deux télés consomme beaucoup de la limite d'utilisation du compte (audit
-  complet du 28/11 ≈ autant que toute la session cloud) : lui donner des vérifications courtes et ciblées.
 - Point en attente : plantage du guide sur la Fire TV après la 25e chaîne, non reproduit. Il faut la photo de la
   carte « Dernier incident » (Réglages) pour en connaître la cause.
 
@@ -477,8 +453,7 @@ Commandes :
   Vu le 29/11/2026 à 2 h 15 et 11 h 51 (12 coups de midi perdus). Le réglage n'existe pas sur la Fire TV. Depuis 3.0.8
   (`StillWatching`, `NexTvApplication` : `comeBack`) : pendant un enregistrement d'analyse, NixTV renvoyé à l'arrière-plan
   sans touche depuis 3 h (dernière touche notée par `MainActivity.dispatchKeyEvent`), écran allumé, Android 9 ou avant →
-  revient au premier plan 5 s plus tard. À défaut (autre version d'Android) : touche sans effet envoyée par le Pi
-  (`input keyevent KEYCODE_F12`, ignorée par NixTV) toutes les 3 h environ. Box (VLC sur TF1, 5 min,
+  revient au premier plan 5 s plus tard. Box (VLC sur TF1, 5 min,
   3.0.3) : aucune ligne `NixTV/Fichiers` (moins de 300 fichiers ouverts) : fuite du 28/11 pas reproduite ainsi.
 - « Baisser le son des pubs » (direct et replay seulement, jamais un film : `PlayerEngine.adBreaks`) :
   `core/audio/AdVolumeGuard.kt` reconnaît les **jonctions** entre deux pubs — un silence complet pendant lequel l'image
@@ -503,41 +478,14 @@ Commandes :
   entendues » des infos de lecture : les demander en photo (on ne sait pas encore si le fournisseur laisse les repères).
   Notation : `AdReplayTool` lit aussi `audio.s16` (11 025 Hz mono) et `tags.tsv` (balises HLS datées : vérité de
   référence), options `AD_PRINTS`, `AD_TEACH`, `AD_CUES`, `AD_WINDOW` ; enregistreur des directs publics :
-  `tools/ad_record.py` (ffmpeg ; lancer 2 h sur plusieurs chaînes en parallèle). Depuis le 29/11/2026, le Pi relais enregistre
-  RMC Story et RMC Life sans arrêt (`tools/ad_record_loop.py`, `AD_COMPACT=1` : images en H.264 gris, son en Opus, ~80 Mo/h
-  par chaîne ; un `.tar` par heure et par chaîne envoyé sur une page filebin à part, jamais écrite dans le dépôt) ; les
-  remettre en format brut avec `tools/ad_unpack.py` avant `AdReplayTool` (`tags.tsv` = pages annoncées, vérité exacte).
-  Comparaison télé ↔ Pi (3.0.9) : l'enregistrement automatique va une fois sur deux sur RMC Story / RMC Life
-  (`PlayerViewModel.REFERENCE_KEYS`) ; `tools/ad_reference.py <enregistrements de la télé> <enregistrements du Pi>` recale les
-  deux par la sonie seconde par seconde (heure murale du début + recherche du décalage à ±4 min, ressemblance ≥ 0,5) et écrit
-  le `.truth.tsv` de l'enregistrement de la télé (ou `.rmc.tsv` si le fichier a aussi d'autres chaînes, à compléter à l'œil),
-  puis `AdDeviceReplayTool` note comme d'habitude. Pi : `ffmpeg` à installer par l'utilisateur (`sudo apt install -y ffmpeg`),
-  ligne `@reboot` de la crontab en place (vue relancer l'enregistreur après un redémarrage du Pi le 30/11).
-- Système automatique (29/11/2026, « je veux vraiment un système automatique ») : sur le Pi, `tools/pi/nixtv_auto.sh`
-  lancé par la crontab de `nix` (`tools/pi/crontab.txt`) : `rmc` relance l'enregistreur RMC toutes les 10 min s'il s'est
-  arrêté (page filebin lue dans `~/.config/nixtv/rmc_page`, hors dépôt), `start` à 23 h 30 réveille la Fire TV si personne
-  ne s'en sert et envoie `am start -n tv.nextv.app/.MainActivity --es nixtv_analyse start` (3.0.10 : `AppContainer.analysisCommand`,
-  `NexTvNavHost` ouvre la première chaîne, `PlayerViewModel` lance l'enregistrement automatique), `stop` à 7 h 30 l'arrête
-  et met la Fire TV en veille, `update` (7 h 45, 14 h 15) installe la dernière version GitHub sur chaque télé qui ne lit pas
-  NixTV ; journal `~/.local/state/nixtv/auto.log`. Vérifié le 30/11/2026 : arrêt 7 h 30 et mise à jour 7 h 45 (3.0.8 → 3.0.10)
-  passés seuls sur la Fire TV ; ffmpeg installé le 30/11 (7.1.5) : enregistreur RMC en route depuis 10 h 40, premier fichier rejoué par `AdReplayTool` (RMC Story : 4 pages sur 4, 87 % baissées, délai 16 s).
-  Filebin plein (réponse 507, « Insufficient storage ») de 1 h 15 à ~5 h le 30/11 : l'appli garde et renvoie seule ensuite.
-  Nuit du 30/11 au 1/12 (premier « start » réel, lancé à 23 h 20) : Fire TV restée en pause (différé) sur TF1 jusqu'à 3 h 07,
-  rien enregistré ; son gardé par NixTV (pas une autre appli), cause inconnue (touche de la télé par HDMI-CEC ?). 3.0.12 :
-  `AppContainer.analysisNight` (de « start » à « stop ») et `PlayerViewModel.guardAnalysisNight` : pause levée après 5 min,
-  enregistrement automatique relancé s'il s'est arrêté (sauf touche de la télécommande depuis 10 min). Reproduit à 5 h : l'ordre
-  « start » du Pi (NixTV déjà ouvert) a changé de chaîne puis mis en pause. Cause retenue : touche « Lecture » envoyée par la
-  télé en HDMI-CEC quand la Fire TV prend la main, que NixTV traitait comme « Lecture/Pause ». 3.0.13 : `PlayerViewModel.mediaKey`
-  (« Lecture » ne fait que lire, « Pause » que mettre en pause ; `PlayerScreen.mediaKey`). Essai du 1/12 à 11 h 09 (3.0.13) :
-  plus de pause (image qui avance 8 min après), mais la proposition de mise à jour restait ouverte par-dessus le direct ; 3.0.18 :
-  `LaunchUpdatePrompt` muette pendant une nuit d'analyse (`analysisNight`, mis dès `MainActivity.readAnalysisCommand`).
-  Chaîne complète vérifiée le 1/12 : relance du Pi à 4 h 59 (3.0.10) → TF1, RMC Life, RMC Story envoyés sur filebin (6 h 12,
-  6 h 58, 7 h 30, dernier à l'arrêt) ; `ad_reference.py` les recale sur le Pi (ressemblance 0,79-0,91, décalage -98 à +64 s) ;
-  RMC Story : 3 pages annoncées (246 s), 232 s baissées (94 %), ~14 s de programme en trop, ouverture 4 et 10 s après le début. Filebin de nouveau plein
-  (507) vers 1 h le 1/12. Le Pi a aussi redémarré seul vers 16 h le 30/11 : enregistreur RMC (`@reboot`) et ADB revenus seuls. Dans le cloud : tâche programmée « passage de nuit » à 3 h 47 (analyse,
-  corrections, publication, compte rendu sur le téléphone). Le 15/11/2026 sur RMC Story / Découverte / Life :
-  sans renfort 81 % des secondes de pub baissées (délai moyen 21 s), avec les repères 100 %. Les baisses « à tort »
-  restantes, vues sur les images, étaient des bandes-annonces de la chaîne entre deux programmes (hors repères).
+  `tools/ad_record.py` (ffmpeg ; lancer 2 h sur plusieurs chaînes en parallèle).
+- Touches « Lecture » / « Pause » (3.0.13, `PlayerViewModel.mediaKey`, `PlayerScreen.mediaKey`) : « Lecture » ne fait que
+  lire, « Pause » que mettre en pause (seule « Lecture/Pause » bascule). La télé Sony envoie « Lecture » en HDMI-CEC quand la
+  Fire TV prend la main : NixTV la traitait comme « Lecture/Pause » et mettait le direct en pause (Fire TV restée en pause
+  sur TF1 une nuit entière, 30/11/2026). Mesure du 1/12/2026 (Fire TV sur RMC Story, comparée aux pages annoncées) : 94 %
+  des secondes de pub baissées, ~14 s de programme en trop, ouverture 4 et 10 s après le début. Le 15/11/2026 sur RMC Story
+  / Découverte / Life : sans renfort 81 % des secondes de pub baissées (délai moyen 21 s), avec les repères 100 %. Les
+  baisses « à tort » restantes, vues sur les images, étaient des bandes-annonces de la chaîne entre deux programmes.
 - Enregistrement d'analyse fait sur l'appareil (0.2.154) : options du lecteur › « Enregistrer pour l'analyse des pubs »
   (`AdRecordings` / `AdRecorder`, sans limite de durée jusqu'à l'arrêt, un dossier par enregistrement servi en `.zip`
   fabriqué à la volée ; format 3 (0.2.161, ~27 Mo/h, fichiers coupés à 27 Mo : l'utilisateur ne peut envoyer que

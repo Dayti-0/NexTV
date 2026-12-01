@@ -338,20 +338,6 @@ class AppContainer(context: Context) {
     val lastLiveChannel = MutableStateFlow<String?>(null)
 
     /**
-     * Commande d'analyse des pubs envoyée par le Pi relais (`am start … --es nixtv_analyse start|stop`, voir
-     * `MainActivity`) : « start » ouvre une chaîne et lance l'enregistrement automatique, « stop » l'arrête et revient à
-     * l'accueil. Lue par `NexTvNavHost` et `PlayerViewModel`.
-     */
-    val analysisCommand = MutableStateFlow<String?>(null)
-
-    /**
-     * Nuit d'analyse en cours (« start » du Pi reçu, pas encore « stop ») : personne devant la télé. Le lecteur ne reste
-     * alors ni en pause ni sans enregistrement (`PlayerViewModel.guardAnalysisNight`) : la nuit du 30/11, la Fire TV est
-     * restée en pause sur TF1 de 23 h 20 à 3 h, sans rien enregistrer (cause de la pause inconnue).
-     */
-    val analysisNight = MutableStateFlow(false)
-
-    /**
      * Carte choisie dans le lanceur NixTV Home (extras `nixtv_ouvrir_type` / `nixtv_ouvrir_id`, voir `MainActivity`) :
      * `NexTvNavHost` ouvre la chaîne ou reprend le film, puis la remet à `null`.
      */

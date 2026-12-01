@@ -32,7 +32,6 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) {
             readPlaylistImport(intent)
-            readAnalysisCommand(intent)
             readLauncherOpen(intent)
         }
         val container = (application as NexTvApplication).container
@@ -69,7 +68,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         readPlaylistImport(intent)
-        readAnalysisCommand(intent)
         readLauncherOpen(intent)
     }
 
@@ -77,15 +75,6 @@ class MainActivity : ComponentActivity() {
     private fun readLauncherOpen(intent: Intent?) {
         val open = tv.nextv.app.launcher.LauncherOpen.from(intent) ?: return
         (application as NexTvApplication).container.launcherOpen.value = open
-    }
-
-    /** Commande du Pi relais (analyse des pubs automatique, la nuit) : voir [AppContainer.analysisCommand]. */
-    private fun readAnalysisCommand(intent: Intent?) {
-        val command = intent?.getStringExtra(EXTRA_ANALYSIS)?.takeIf { it == ANALYSIS_START || it == ANALYSIS_STOP } ?: return
-        val container = (application as NexTvApplication).container
-        // Nuit d'analyse dès la réception (la proposition de mise à jour du lancement la lit avant que le lecteur s'ouvre).
-        if (command == ANALYSIS_START) container.analysisNight.value = true
-        container.analysisCommand.value = command
     }
 
     private fun readPlaylistImport(intent: Intent?) {
@@ -137,10 +126,5 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val LONG_BACK_MILLIS = 700L
-
-        /** `adb shell am start -n tv.nextv.app/.MainActivity --es nixtv_analyse start` (ou `stop`). */
-        const val EXTRA_ANALYSIS = "nixtv_analyse"
-        const val ANALYSIS_START = "start"
-        const val ANALYSIS_STOP = "stop"
     }
 }

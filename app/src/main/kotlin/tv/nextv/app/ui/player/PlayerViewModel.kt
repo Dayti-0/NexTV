@@ -29,8 +29,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import tv.nextv.app.player.AdTestedChannels
@@ -769,11 +767,7 @@ class PlayerViewModel(
         val ordered = if (start < 0) unique else unique.drop(start + 1) + unique.take(start)
         val others = ordered.filter { AdTestedChannels.key(it.title) != here }
         val readable = others.filter { AdTestedChannels.key(it.title) !in autoFailed }.ifEmpty { others }
-        // Une chaîne sur deux : une de celles que le Pi relais enregistre en même temps sur leur direct public, qui annonce
-        // ses pages de pub (vérité exacte pour noter ce que la télé a fait) ; l'autre fois, les autres chaînes.
-        val reference = { candidate: AutoCandidate -> AdTestedChannels.key(candidate.title) in REFERENCE_KEYS }
-        val pool = if (here in REFERENCE_KEYS) readable.filterNot(reference) else readable.filter(reference)
-        return pool.ifEmpty { readable }.minByOrNull { container.adTested.millis(it.title) }
+        return readable.minByOrNull { container.adTested.millis(it.title) }
     }
 
     /** Départ de l'enregistrement automatique : sur la chaîne la moins connue, si la chaîne en cours l'est nettement plus. */
@@ -1794,73 +1788,9 @@ class PlayerViewModel(
                 (current.audioOnly && visual != tv.nextv.app.data.settings.RadioVisual.OFF && current.error == null) to current.channelName
             }.distinctUntilChanged().collect { (active, name) -> radioNowPlaying.follow(active, name) }
         }
-        // Commande du Pi relais (analyse des pubs la nuit, sans personne devant) : lancer ou arrêter l'enregistrement
-        // automatique sur ce lecteur (AppContainer.analysisCommand).
-        viewModelScope.launch {
-            container.analysisCommand.filterNotNull().collect { command ->
-                when (command) {
-                    tv.nextv.app.MainActivity.ANALYSIS_START -> {
-                        container.analysisNight.value = true
-                        // Chaîne ouverte et lisible d'abord (l'enregistrement demande un direct en cours).
-                        withTimeoutOrNull(ANALYSIS_START_WAIT_MILLIS) { mutableState.first { it.isLive && it.channelName.isNotEmpty() } }
-                        if (autoRecording == null && state.value.isLive) toggleAutoRecording()
-                    }
-                    tv.nextv.app.MainActivity.ANALYSIS_STOP -> {
-                        container.analysisNight.value = false
-                        if (autoRecording != null) toggleAutoRecording() else if (state.value.adRecordingMinutes != null) toggleAdRecording()
-                    }
-                }
-                container.analysisCommand.compareAndSet(command, null)
-            }
-        }
-        viewModelScope.launch { container.analysisNight.collectLatest { night -> if (night) guardAnalysisNight() } }
-    }
-
-    /**
-     * Nuit d'analyse (personne devant la télé) : une pause qui dure plus de [ANALYSIS_PAUSE_MAX_MILLIS] est levée (retour
-     * au direct), et l'enregistrement automatique arrêté (pause, différé, erreur passée) est relancé, sauf si quelqu'un
-     * s'est servi de la télécommande depuis [ANALYSIS_HUMAN_MILLIS]. La nuit du 30/11, une pause venue on ne sait d'où
-     * (son gardé par NixTV, touche de la télé par HDMI ?) a laissé la Fire TV figée sur TF1 pendant 3 h 40.
-     */
-    private suspend fun guardAnalysisNight() {
-        var pausedSince = 0L
-        while (true) {
-            delay(ANALYSIS_GUARD_MILLIS)
-            if (!started.value) {
-                pausedSince = 0L
-                continue
-            }
-            val shown = state.value
-            val player = engine.current
-            val systemPaused = vlc == null && player != null && !player.playWhenReady
-            val paused = shown.isLive && shown.error == null && (shown.paused || systemPaused)
-            val now = SystemClock.elapsedRealtime()
-            pausedSince = if (paused) pausedSince.takeIf { it > 0 } ?: now else 0L
-            if (paused) {
-                if (now - pausedSince < ANALYSIS_PAUSE_MAX_MILLIS) continue
-                container.logger.warn(TAG, "Nuit d'analyse : pause levée après ${(now - pausedSince) / 1000} s")
-                pausedSince = 0L
-                if (shown.paused || delayed.playingTimeshift) backToLive() else player?.play()
-                continue
-            }
-            val lastInput = tv.nextv.app.StillWatching.lastInputAt
-            val human = lastInput > 0 && now - lastInput < ANALYSIS_HUMAN_MILLIS
-            if (autoRecording == null && !human && shown.isLive && shown.error == null && shown.channelName.isNotEmpty()) {
-                container.logger.warn(TAG, "Nuit d'analyse : enregistrement automatique relancé")
-                toggleAutoRecording()
-            }
-        }
     }
 
     companion object {
-        /** Commande « start » du Pi : temps laissé à la chaîne pour s'ouvrir avant de lancer l'enregistrement. */
-        const val ANALYSIS_START_WAIT_MILLIS = 60_000L
-
-        /** Nuit d'analyse : relevé de l'état du lecteur, pause la plus longue laissée, touche récente = quelqu'un est là. */
-        const val ANALYSIS_GUARD_MILLIS = 15_000L
-        const val ANALYSIS_PAUSE_MAX_MILLIS = 5 * 60_000L
-        const val ANALYSIS_HUMAN_MILLIS = 10 * 60_000L
-
         /** Enregistrement automatique : temps passé sur chaque chaîne, prolongé pendant une page de pubs. */
         const val AUTO_STAY_MILLIS = 30 * 60_000L
         const val AUTO_EXTRA_MILLIS = 10 * 60_000L
@@ -1870,9 +1800,6 @@ class PlayerViewModel(
          * ni LCP, ni franceinfo, sans pub).
          */
         val AUTO_TNT_NUMBERS = listOf(1, 2, 3, 6, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25)
-
-        /** Chaînes enregistrées sans arrêt par le Pi relais sur leur direct public (RMC Story 23, RMC Life 25 ; 29/11/2026). */
-        val REFERENCE_KEYS = setOf("tnt23", "tnt25")
 
         /** Au départ de l'automatique, la chaîne en cours est quittée si une autre est moins connue d'au moins ce temps. */
         const val AUTO_START_MARGIN_MILLIS = 10 * 60_000L
