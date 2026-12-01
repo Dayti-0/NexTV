@@ -332,7 +332,7 @@ fun PlayerScreen(
                 if (film && filmControls) {
                     if (event.type == KeyEventType.KeyDown) filmTouch++
                     return@onPreviewKeyEvent when (event.key) {
-                        Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> (event.type == KeyEventType.KeyDown).also { if (it) viewModel.togglePause() }
+                        Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> (event.type == KeyEventType.KeyDown).also { if (it) mediaKey(viewModel, event.key) }
                         else -> false
                     }
                 }
@@ -398,7 +398,7 @@ fun PlayerScreen(
                         else -> true
                     }
                     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> true.also {
-                        viewModel.togglePause()
+                        mediaKey(viewModel, event.key)
                         if (bannerMode) bannerTrigger++
                     }
                     // Replay, « Depuis le début », film : ← → reculent / avancent (passer la pub) ; maintenus, retour
@@ -2019,6 +2019,13 @@ fun CenterIndicator(jumpSeconds: Int, paused: Boolean, visible: Boolean, modifie
             }
         }
     }
+}
+
+/** « Lecture/Pause » bascule ; « Lecture » et « Pause » seules ne font que ce qu'elles disent ([PlayerViewModel.mediaKey]). */
+private fun mediaKey(viewModel: PlayerViewModel, key: Key) = when (key) {
+    Key.MediaPlay -> viewModel.mediaKey(play = true)
+    Key.MediaPause -> viewModel.mediaKey(play = false)
+    else -> viewModel.togglePause()
 }
 
 /** « 30 s », « 1 min », « 2 min 30 s ». */

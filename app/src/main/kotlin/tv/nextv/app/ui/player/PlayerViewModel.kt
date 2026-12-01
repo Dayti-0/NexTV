@@ -1604,6 +1604,18 @@ class PlayerViewModel(
         delayed.togglePause()
     }
 
+    /**
+     * Touche « Lecture » ([play] vrai) ou « Pause » seule, pas « Lecture/Pause » : elle ne fait que lancer ou arrêter la
+     * lecture, jamais l'inverse. Une télé reliée en HDMI envoie « Lecture » quand elle passe sur la Fire TV : traitée comme
+     * « Lecture/Pause », elle mettait le direct en pause (nuit d'analyse du 30/11 : Fire TV en pause sur TF1 pendant 3 h 40,
+     * puis de nouveau dès l'ordre « start » du Pi à 5 h).
+     */
+    fun mediaKey(play: Boolean) {
+        val playWhenReady = vlc?.player?.playWhenReady ?: engine.current?.playWhenReady ?: return
+        val playing = playWhenReady && !state.value.paused
+        if (playing != play) togglePause()
+    }
+
     /** Retour au direct : fin du différé, de « Depuis le début » ou du replay. */
     fun backToLive() = delayed.backToLive()
 

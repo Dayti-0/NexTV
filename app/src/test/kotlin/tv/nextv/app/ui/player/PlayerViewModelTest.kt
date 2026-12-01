@@ -758,6 +758,19 @@ class PlayerViewModelTest {
             repeat(4) { viewModel.togglePause() }
             idle()
             assertPlaying("appuis rapides")
+            // Touche « Lecture » seule (envoyée par la télé en HDMI) : jamais de pause ; « Pause » seule : jamais de reprise.
+            viewModel.mediaKey(play = true)
+            idle()
+            assertPlaying("« Lecture » pendant la lecture")
+            viewModel.mediaKey(play = false)
+            idle()
+            assertTrue(viewModel.state.value.paused)
+            viewModel.mediaKey(play = false)
+            idle()
+            assertTrue(viewModel.state.value.paused)
+            viewModel.mediaKey(play = true)
+            idle()
+            assertPlaying("« Lecture » pendant la pause")
             // Toujours la connexion du départ : pas de seconde connexion (souvent refusée par l'abonnement).
             assertEquals(1, server.requestCount)
             store.clear()

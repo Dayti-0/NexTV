@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.13
+- Les touches « Lecture » et « Pause » seules (celles qu'envoie parfois la télé par HDMI) ne mettent plus en pause un direct qui joue, et ne relancent plus un direct en pause ; « Lecture/Pause » bascule comme avant
+
 ## 3.0.12
 - Analyse des pubs la nuit : une pause qui dure plus de 5 min est levée toute seule, et l'enregistrement automatique repart s'il s'est arrêté (la Fire TV était restée en pause toute une nuit)
 
