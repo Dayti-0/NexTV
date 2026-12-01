@@ -18,6 +18,26 @@ Tout le reste est inchangé : un lanceur qui ne connaît que la version 1 ignore
   `/apercu/<jeton>/s/<numéro>`, retrouvée par NixTV en mémoire. Le lanceur la lit comme n'importe quel flux (ExoPlayer :
   HLS ou MPEG-TS continu selon la chaîne, d'après le `Content-Type` de la réponse).
 
+## Version 2.1 : lier le service d'aperçu (NixTV 3.0.17)
+
+Android 12 et plus gèle les applis en arrière-plan (« cached app freezer ») : vu sur la box Pi 5 (Android 15), NixTV
+était gelé 0,7 s après le début de l'aperçu et le relais ne répondait plus. Le lanceur **lie** donc un service de NixTV
+pendant tout l'aperçu ; une appli liée par celle qui est affichée n'est pas gelée.
+
+```kotlin
+val intent = Intent("tv.nextv.app.PREVIEW").setPackage("tv.nextv.app")
+context.bindService(intent, connexion, Context.BIND_AUTO_CREATE)   // avant de lire l'adresse `preview`
+// … aperçu …
+context.unbindService(connexion)                                    // dès que l'aperçu s'arrête
+```
+
+- Lier **avant** d'ouvrir l'adresse `preview`, délier dès que l'aperçu s'arrête (sélection changée, accueil caché, carte
+  ouverte). À la fin de la liaison, NixTV coupe tout aperçu en cours.
+- Rien ne passe par la liaison (`IBinder` vide) : elle sert seulement à garder NixTV éveillé.
+- Android 11 et plus : le lanceur déclare `<queries><package android:name="tv.nextv.app" /></queries>` (déjà nécessaire
+  pour le fournisseur).
+- Service : `tv.nextv.app.launcher.LauncherPreviewService`, exporté, action `tv.nextv.app.PREVIEW`.
+
 ## Règles pour le lanceur
 
 1. Aperçu seulement quand la carte reste sélectionnée environ **1,5 s**, sans le son (ou très bas), en petite taille

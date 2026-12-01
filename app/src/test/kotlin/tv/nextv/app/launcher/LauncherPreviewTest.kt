@@ -103,4 +103,31 @@ class LauncherPreviewTest {
             container.playerClosed()
         }
     }
+
+    /**
+     * Service lié par le lanceur pendant l'aperçu (Android gèle sinon NixTV en arrière-plan) : trouvé par son action
+     * dans le paquet de NixTV, il marque la liaison, et la fin de la liaison coupe l'aperçu en cours.
+     */
+    @Test
+    fun theLauncherBindsThePreviewService() {
+        val intent = android.content.Intent(LauncherPreviewService.ACTION).setPackage(application.packageName)
+        val found = application.packageManager.queryIntentServices(intent, 0)
+        assertEquals(listOf(LauncherPreviewService::class.java.name), found.map { it.serviceInfo.name })
+        assertTrue("Service exporté", found.single().serviceInfo.exported)
+        val controller = org.robolectric.Robolectric.buildService(LauncherPreviewService::class.java, intent).create()
+        val service = controller.get()
+        assertTrue(service.onBind(intent) != null)
+        assertTrue(container.launcherPreview.isBound)
+        // Aperçu en cours (flux continu qui ne finit pas), puis le lanceur se délie : la lecture relayée s'arrête.
+        val id = channel("/live/jean/secret/1.ts")
+        provider.enqueue(MockResponse.Builder().addHeader("Content-Type", "video/mp2t").body(okio.Buffer().write(ByteArray(1024))).throttleBody(256, 1, java.util.concurrent.TimeUnit.SECONDS).build())
+        val address = checkNotNull(container.launcherPreview.addressOf(id))
+        val reading = Thread { runCatching { get(address) } }.apply { start() }
+        Thread.sleep(1_500)
+        service.onUnbind(intent)
+        assertFalse(container.launcherPreview.isBound)
+        reading.join(3_000)
+        assertFalse("Aperçu toujours en cours après la fin de la liaison", reading.isAlive)
+        controller.destroy()
+    }
 }

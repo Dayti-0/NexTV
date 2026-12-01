@@ -464,7 +464,9 @@ Commandes :
   Aperçu vidéo (3.0.16, contrat version 2 : `docs/CONTRAT-NIXTV-v2.md`) : colonne `preview` des favoris =
   `http://127.0.0.1:<port>/apercu/<jeton>/<chaîne>` ; `launcher/LauncherPreview` relaie la moins bonne version (`liveCall`),
   réécrit les listes HLS (adresses → `/apercu/<jeton>/s/<n>`), jeton renouvelé toutes les 10 min, un seul aperçu, `409`
-  pendant une lecture de NixTV ou une ouverture par le lanceur.
+  pendant une lecture de NixTV ou une ouverture par le lanceur. 3.0.17 (contrat 2.1) : le lanceur lie
+  `launcher/LauncherPreviewService` (action `tv.nextv.app.PREVIEW`) pendant l'aperçu, sinon Android 12+ gèle NixTV en
+  arrière-plan (box Pi 5, 0,7 s après le début) ; fin de liaison → aperçus coupés.
   Tests : `LauncherRowsProviderTest`, `LauncherOpenTest`, `LauncherPreviewTest`.
 - Rangées (Streaming, Classique) : ← ne sort jamais d'une rangée vers une autre (`focusProperties.onExit` du `LazyRow` de
   `HomeLayouts`) ; → depuis le menu de gauche revient sur la rangée quittée (`RowJump.focusedRow`, `onExitRight`), 3.0.16.

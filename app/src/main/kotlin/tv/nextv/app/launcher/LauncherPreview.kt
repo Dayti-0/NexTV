@@ -76,6 +76,16 @@ class LauncherPreview(private val container: AppContainer) {
         return stream.support != StreamSupport.UNSUPPORTED && stream.format != StreamFormat.UDP
     }
 
+    /** Lanceur lié au service d'aperçu ([LauncherPreviewService]) : NixTV n'est pas gelé par Android. */
+    @Volatile var isBound = false
+        private set
+
+    /** Liaison du lanceur : à la fin, les aperçus en cours s'arrêtent (il ne les lit plus). */
+    fun bound(bound: Boolean) {
+        isBound = bound
+        if (!bound) stopAll()
+    }
+
     /** Coupe tous les aperçus (NixTV prend la connexion). */
     fun stopAll() {
         val running = synchronized(calls) { calls.keys.toList().also { calls.clear() } }

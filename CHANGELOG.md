@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.17
+- Lanceur NixTV Home : l'aperçu vidéo ne s'arrête plus aussitôt sur les box récentes (Android gelait NixTV en arrière-plan)
+
 ## 3.0.16
 - Streaming (Films, Séries) : ← depuis la première affiche du Top 10 puis → depuis le menu revient sur la même affiche ; la sélection ne saute plus sur « Reprendre la lecture »
 - Lanceur NixTV Home : aperçu vidéo d'une chaîne favorite possible, relayé par NixTV (l'adresse de la chaîne n'est jamais donnée au lanceur) et coupé dès que NixTV lit quelque chose
