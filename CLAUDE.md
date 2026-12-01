@@ -455,7 +455,7 @@ Commandes :
   `image/logo|affiche|fond|programme/<numéro>` servies depuis le cache Coil ; 3.0.14 : `backdrop`, `description`, « 2024 · ★ 7,1 » tirés du cache TMDB `METADATA_CACHE_PREFIX` + clé de la reprise, image du programme du guide, jamais leur adresse) ; rangées et `notifyChange` dans
   `launcher/LauncherRows` (calcul des matchs lancé par une demande du lanceur, arrêté 10 min après ou dès une lecture).
   Ouverture : extras `nixtv_ouvrir_type` / `nixtv_ouvrir_id` (`LauncherOpen`, `AppContainer.launcherOpen`, `launcherRoute`
-  dans `NexTvNavHost`) ; « Retour » qui revient à l'accueil depuis ce lecteur ferme l'activité (retour au lanceur).
+  dans `NexTvNavHost`) ; « Retour » qui revient à l'accueil depuis ce lecteur ferme l'activité (retour au lanceur) ; sur un direct, Retour ferme le lecteur au lieu d'ouvrir le menu (`launcherPlayerEntry`, `PlayerScreen.backLeaves`, 3.0.15).
   Tests : `LauncherRowsProviderTest`, `LauncherOpenTest`.
 - Fire TV : au bout d'environ 4 h sans touche, Amazon affiche « Vous regardez toujours ? »
   (`com.amazon.stillwatching/.AreYouStillWatchingActivity`) ; sans réponse, retour à l'accueil Amazon 3 min plus tard (le

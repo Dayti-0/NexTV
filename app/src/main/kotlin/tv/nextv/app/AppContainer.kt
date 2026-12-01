@@ -357,6 +357,9 @@ class AppContainer(context: Context) {
      */
     val launcherOpen = MutableStateFlow<tv.nextv.app.launcher.LauncherOpen?>(null)
 
+    /** Lecteur ouvert par le lanceur (identifiant de son écran dans la navigation) : « Retour » y ramène au lanceur. */
+    val launcherPlayerEntry = MutableStateFlow<String?>(null)
+
     /** Rangées données au lanceur NixTV Home (fournisseur `tv.nextv.app.launcher`). */
     val launcherRows: tv.nextv.app.launcher.LauncherRows by lazy { tv.nextv.app.launcher.LauncherRows(this) }
 

@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.15
+- Lanceur NixTV Home : « Retour » sur une chaîne ouverte depuis le lanceur ramène au lanceur (il ouvrait le menu des chaînes)
+
 ## 3.0.14
 - Lanceur NixTV Home : les films et séries de « Reprendre » ont leur grande image, leur résumé, l'année et la note ; une chaîne favorite montre l'image du programme en cours quand le guide en a une
 

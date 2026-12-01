@@ -198,6 +198,7 @@ fun NexTvNavHost() {
         container.launcherOpen.compareAndSet(open, null)
         if (route == null) return@LaunchedEffect
         navController.navigate(route) { popUpTo(Routes.HOME) { inclusive = false } }
+        container.launcherPlayerEntry.value = navController.currentBackStackEntry?.id
         openedFromLauncher = true
     }
     AppNavHost(navController)
@@ -317,12 +318,15 @@ private fun AppNavHost(navController: NavHostController) {
                 onOpenItem = { id, kind -> navController.navigate(if (kind == ContentKind.SERIES) Routes.series(id) else Routes.movie(id)) },
             )
         }
-        composable(Routes.PLAYER, arguments = playerArguments) {
+        composable(Routes.PLAYER, arguments = playerArguments) { entry ->
+            // Ouvert par le lanceur NixTV Home : « Retour » ferme le lecteur (retour au lanceur) au lieu d'ouvrir le menu.
+            val launcherEntry by container.launcherPlayerEntry.collectAsState()
             // Interface sur l'image : toujours sombre, même avec une palette claire.
             VideoTheme {
                 PlayerScreen(
                     onBack = { navController.popBackStack() },
                     backToHome = { navController.previousBackStackEntry?.destination?.route == Routes.HOME },
+                    backLeaves = launcherEntry == entry.id,
                 )
             }
         }
