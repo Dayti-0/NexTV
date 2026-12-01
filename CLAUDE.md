@@ -528,7 +528,9 @@ Commandes :
   enregistrement automatique relancé s'il s'est arrêté (sauf touche de la télécommande depuis 10 min). Reproduit à 5 h : l'ordre
   « start » du Pi (NixTV déjà ouvert) a changé de chaîne puis mis en pause. Cause retenue : touche « Lecture » envoyée par la
   télé en HDMI-CEC quand la Fire TV prend la main, que NixTV traitait comme « Lecture/Pause ». 3.0.13 : `PlayerViewModel.mediaKey`
-  (« Lecture » ne fait que lire, « Pause » que mettre en pause ; `PlayerScreen.mediaKey`). Filebin de nouveau plein
+  (« Lecture » ne fait que lire, « Pause » que mettre en pause ; `PlayerScreen.mediaKey`). Essai du 1/12 à 11 h 09 (3.0.13) :
+  plus de pause (image qui avance 8 min après), mais la proposition de mise à jour restait ouverte par-dessus le direct ; 3.0.18 :
+  `LaunchUpdatePrompt` muette pendant une nuit d'analyse (`analysisNight`, mis dès `MainActivity.readAnalysisCommand`). Filebin de nouveau plein
   (507) vers 1 h le 1/12. Le Pi a aussi redémarré seul vers 16 h le 30/11 : enregistreur RMC (`@reboot`) et ADB revenus seuls. Dans le cloud : tâche programmée « passage de nuit » à 3 h 47 (analyse,
   corrections, publication, compte rendu sur le téléphone). Le 15/11/2026 sur RMC Story / Découverte / Life :
   sans renfort 81 % des secondes de pub baissées (délai moyen 21 s), avec les repères 100 %. Les baisses « à tort »

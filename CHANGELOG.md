@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.18
+- Analyse des pubs la nuit : la proposition de mise à jour ne s'ouvre plus par-dessus le direct quand c'est le Pi relais qui lance NixTV (il installe lui-même les nouvelles versions)
+
 ## 3.0.17
 - Lanceur NixTV Home : l'aperçu vidéo ne s'arrête plus aussitôt sur les box récentes (Android gelait NixTV en arrière-plan)
 

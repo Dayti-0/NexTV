@@ -82,7 +82,10 @@ class MainActivity : ComponentActivity() {
     /** Commande du Pi relais (analyse des pubs automatique, la nuit) : voir [AppContainer.analysisCommand]. */
     private fun readAnalysisCommand(intent: Intent?) {
         val command = intent?.getStringExtra(EXTRA_ANALYSIS)?.takeIf { it == ANALYSIS_START || it == ANALYSIS_STOP } ?: return
-        (application as NexTvApplication).container.analysisCommand.value = command
+        val container = (application as NexTvApplication).container
+        // Nuit d'analyse dès la réception (la proposition de mise à jour du lancement la lit avant que le lecteur s'ouvre).
+        if (command == ANALYSIS_START) container.analysisNight.value = true
+        container.analysisCommand.value = command
     }
 
     private fun readPlaylistImport(intent: Intent?) {
