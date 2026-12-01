@@ -498,7 +498,7 @@ Commandes :
   deux par la sonie seconde par seconde (heure murale du début + recherche du décalage à ±4 min, ressemblance ≥ 0,5) et écrit
   le `.truth.tsv` de l'enregistrement de la télé (ou `.rmc.tsv` si le fichier a aussi d'autres chaînes, à compléter à l'œil),
   puis `AdDeviceReplayTool` note comme d'habitude. Pi : `ffmpeg` à installer par l'utilisateur (`sudo apt install -y ffmpeg`),
-  ligne `@reboot` de la crontab à confirmer par lui (29/11/2026 : pas encore fait).
+  ligne `@reboot` de la crontab en place (vue relancer l'enregistreur après un redémarrage du Pi le 30/11).
 - Système automatique (29/11/2026, « je veux vraiment un système automatique ») : sur le Pi, `tools/pi/nixtv_auto.sh`
   lancé par la crontab de `nix` (`tools/pi/crontab.txt`) : `rmc` relance l'enregistreur RMC toutes les 10 min s'il s'est
   arrêté (page filebin lue dans `~/.config/nixtv/rmc_page`, hors dépôt), `start` à 23 h 30 réveille la Fire TV si personne
@@ -507,7 +507,12 @@ Commandes :
   et met la Fire TV en veille, `update` (7 h 45, 14 h 15) installe la dernière version GitHub sur chaque télé qui ne lit pas
   NixTV ; journal `~/.local/state/nixtv/auto.log`. Vérifié le 30/11/2026 : arrêt 7 h 30 et mise à jour 7 h 45 (3.0.8 → 3.0.10)
   passés seuls sur la Fire TV ; ffmpeg installé le 30/11 (7.1.5) : enregistreur RMC en route depuis 10 h 40, premier fichier rejoué par `AdReplayTool` (RMC Story : 4 pages sur 4, 87 % baissées, délai 16 s).
-  Filebin plein (réponse 507, « Insufficient storage ») de 1 h 15 à ~5 h le 30/11 : l'appli garde et renvoie seule ensuite. Dans le cloud : tâche programmée « passage de nuit » à 3 h 47 (analyse,
+  Filebin plein (réponse 507, « Insufficient storage ») de 1 h 15 à ~5 h le 30/11 : l'appli garde et renvoie seule ensuite.
+  Nuit du 30/11 au 1/12 (premier « start » réel, lancé à 23 h 20) : Fire TV restée en pause (différé) sur TF1 jusqu'à 3 h 07,
+  rien enregistré ; son gardé par NixTV (pas une autre appli), cause inconnue (touche de la télé par HDMI-CEC ?). 3.0.12 :
+  `AppContainer.analysisNight` (de « start » à « stop ») et `PlayerViewModel.guardAnalysisNight` : pause levée après 5 min,
+  enregistrement automatique relancé s'il s'est arrêté (sauf touche de la télécommande depuis 10 min). Filebin de nouveau plein
+  (507) vers 1 h le 1/12. Le Pi a aussi redémarré seul vers 16 h le 30/11 : enregistreur RMC (`@reboot`) et ADB revenus seuls. Dans le cloud : tâche programmée « passage de nuit » à 3 h 47 (analyse,
   corrections, publication, compte rendu sur le téléphone). Le 15/11/2026 sur RMC Story / Découverte / Life :
   sans renfort 81 % des secondes de pub baissées (délai moyen 21 s), avec les repères 100 %. Les baisses « à tort »
   restantes, vues sur les images, étaient des bandes-annonces de la chaîne entre deux programmes (hors repères).

@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.12
+- Analyse des pubs la nuit : une pause qui dure plus de 5 min est levée toute seule, et l'enregistrement automatique repart s'il s'est arrêté (la Fire TV était restée en pause toute une nuit)
+
 ## 3.0.11
 - Lanceur NixTV Home : ses rangées « Chaînes favorites » (avec le programme en cours), « En direct » (matchs) et « Reprendre » sont remplies par NixTV
 - Une carte choisie dans NixTV Home ouvre directement la chaîne (zapping dans les favoris) ou reprend le film à sa position ; « Retour » ramène au lanceur

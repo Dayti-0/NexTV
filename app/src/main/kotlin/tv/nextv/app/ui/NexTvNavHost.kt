@@ -162,6 +162,7 @@ fun NexTvNavHost() {
                 if (channel == null) container.analysisCommand.value = null else navController.navigate(Routes.player(channel))
             }
             MainActivity.ANALYSIS_STOP -> {
+                container.analysisNight.value = false
                 if (inPlayer) {
                     withTimeoutOrNull(5_000) { container.analysisCommand.first { it == null } }
                     navController.popBackStack(Routes.HOME, inclusive = false)

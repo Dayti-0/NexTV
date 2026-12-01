@@ -1788,15 +1788,54 @@ class PlayerViewModel(
             container.analysisCommand.filterNotNull().collect { command ->
                 when (command) {
                     tv.nextv.app.MainActivity.ANALYSIS_START -> {
+                        container.analysisNight.value = true
                         // Chaîne ouverte et lisible d'abord (l'enregistrement demande un direct en cours).
                         withTimeoutOrNull(ANALYSIS_START_WAIT_MILLIS) { mutableState.first { it.isLive && it.channelName.isNotEmpty() } }
                         if (autoRecording == null && state.value.isLive) toggleAutoRecording()
                     }
                     tv.nextv.app.MainActivity.ANALYSIS_STOP -> {
+                        container.analysisNight.value = false
                         if (autoRecording != null) toggleAutoRecording() else if (state.value.adRecordingMinutes != null) toggleAdRecording()
                     }
                 }
                 container.analysisCommand.compareAndSet(command, null)
+            }
+        }
+        viewModelScope.launch { container.analysisNight.collectLatest { night -> if (night) guardAnalysisNight() } }
+    }
+
+    /**
+     * Nuit d'analyse (personne devant la télé) : une pause qui dure plus de [ANALYSIS_PAUSE_MAX_MILLIS] est levée (retour
+     * au direct), et l'enregistrement automatique arrêté (pause, différé, erreur passée) est relancé, sauf si quelqu'un
+     * s'est servi de la télécommande depuis [ANALYSIS_HUMAN_MILLIS]. La nuit du 30/11, une pause venue on ne sait d'où
+     * (son gardé par NixTV, touche de la télé par HDMI ?) a laissé la Fire TV figée sur TF1 pendant 3 h 40.
+     */
+    private suspend fun guardAnalysisNight() {
+        var pausedSince = 0L
+        while (true) {
+            delay(ANALYSIS_GUARD_MILLIS)
+            if (!started.value) {
+                pausedSince = 0L
+                continue
+            }
+            val shown = state.value
+            val player = engine.current
+            val systemPaused = vlc == null && player != null && !player.playWhenReady
+            val paused = shown.isLive && shown.error == null && (shown.paused || systemPaused)
+            val now = SystemClock.elapsedRealtime()
+            pausedSince = if (paused) pausedSince.takeIf { it > 0 } ?: now else 0L
+            if (paused) {
+                if (now - pausedSince < ANALYSIS_PAUSE_MAX_MILLIS) continue
+                container.logger.warn(TAG, "Nuit d'analyse : pause levée après ${(now - pausedSince) / 1000} s")
+                pausedSince = 0L
+                if (shown.paused || delayed.playingTimeshift) backToLive() else player?.play()
+                continue
+            }
+            val lastInput = tv.nextv.app.StillWatching.lastInputAt
+            val human = lastInput > 0 && now - lastInput < ANALYSIS_HUMAN_MILLIS
+            if (autoRecording == null && !human && shown.isLive && shown.error == null && shown.channelName.isNotEmpty()) {
+                container.logger.warn(TAG, "Nuit d'analyse : enregistrement automatique relancé")
+                toggleAutoRecording()
             }
         }
     }
@@ -1804,6 +1843,11 @@ class PlayerViewModel(
     companion object {
         /** Commande « start » du Pi : temps laissé à la chaîne pour s'ouvrir avant de lancer l'enregistrement. */
         const val ANALYSIS_START_WAIT_MILLIS = 60_000L
+
+        /** Nuit d'analyse : relevé de l'état du lecteur, pause la plus longue laissée, touche récente = quelqu'un est là. */
+        const val ANALYSIS_GUARD_MILLIS = 15_000L
+        const val ANALYSIS_PAUSE_MAX_MILLIS = 5 * 60_000L
+        const val ANALYSIS_HUMAN_MILLIS = 10 * 60_000L
 
         /** Enregistrement automatique : temps passé sur chaque chaîne, prolongé pendant une page de pubs. */
         const val AUTO_STAY_MILLIS = 30 * 60_000L
