@@ -452,7 +452,7 @@ Commandes :
 - Lanceur NixTV Home (3.0.11, `tv.nixtv.launcher`, dépôt `Dayti-0/glowhome-tv-launcher`, contrat `docs/CONTRAT-NIXTV.md`) :
   fournisseur exporté en lecture seule `launcher/LauncherRowsProvider` (autorité `tv.nextv.app.launcher` : `info`, `channels`
   favoris + programme en cours / suivant, `live` matchs de `FootballMatchesFeed` en cours ou dans 30 min, `resume`, images
-  `image/logo|affiche/<numéro>` servies depuis le cache Coil, jamais leur adresse) ; rangées et `notifyChange` dans
+  `image/logo|affiche|fond|programme/<numéro>` servies depuis le cache Coil ; 3.0.14 : `backdrop`, `description`, « 2024 · ★ 7,1 » tirés du cache TMDB `METADATA_CACHE_PREFIX` + clé de la reprise, image du programme du guide, jamais leur adresse) ; rangées et `notifyChange` dans
   `launcher/LauncherRows` (calcul des matchs lancé par une demande du lanceur, arrêté 10 min après ou dès une lecture).
   Ouverture : extras `nixtv_ouvrir_type` / `nixtv_ouvrir_id` (`LauncherOpen`, `AppContainer.launcherOpen`, `launcherRoute`
   dans `NexTvNavHost`) ; « Retour » qui revient à l'accueil depuis ce lecteur ferme l'activité (retour au lanceur).

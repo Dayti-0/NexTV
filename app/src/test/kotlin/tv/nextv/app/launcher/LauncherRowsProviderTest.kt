@@ -114,18 +114,26 @@ class LauncherRowsProviderTest {
             favorites.insert(FavoriteEntity(sourceId = ids.sourceId, kind = "LIVE", itemKey = "live:france 2", title = "France 2", logoUrl = null, position = 0))
             favorites.insert(FavoriteEntity(sourceId = ids.sourceId, kind = "LIVE", itemKey = "live:tf1", title = "TF1", logoUrl = null, position = 1))
             container.channelDao.setEpg(ids.tf1, "tf1.fr")
-            fun programme(title: String, start: Long, stop: Long, description: String? = null) = ProgrammeEntity(
+            fun programme(title: String, start: Long, stop: Long, description: String? = null, image: String? = null) = ProgrammeEntity(
                 sourceId = ids.sourceId, generation = 0, epgChannelId = "tf1.fr", startMillis = start, stopMillis = stop,
-                title = title, subtitle = null, description = description, category = null,
+                title = title, subtitle = null, description = description, category = null, imageUrl = image,
             )
             container.programmeDao.insertAll(
                 listOf(
                     programme("Le Journal", now - 70 * minute, now - 10 * minute),
-                    programme("Koh-Lanta", now - 10 * minute, now + 50 * minute, "Les aventuriers arrivent sur l'île."),
+                    programme("Koh-Lanta", now - 10 * minute, now + 50 * minute, "Les aventuriers arrivent sur l'île.", "https://guide.example.org/koh-lanta.jpg"),
                     programme("Esprits criminels", now + 50 * minute, now + 100 * minute),
                 ),
             )
             val movie = checkNotNull(container.channelDao.get(ids.movie))
+            // Fiche TMDB déjà lue par la fiche du film.
+            container.tmdbDao.put(
+                tv.nextv.app.data.db.TmdbCacheEntity(
+                    cacheKey = tv.nextv.app.data.db.METADATA_CACHE_PREFIX + movie.itemKey, found = true, fetchedAt = now, tmdbId = 7,
+                    title = "Le Film", overview = "Un film en cache.", year = 2020, rating = 7.08, voteCount = 900,
+                    posterUrl = "https://image.tmdb.org/t/p/w500/affiche.jpg", backdropUrl = "https://image.tmdb.org/t/p/w1280/fond.jpg",
+                ),
+            )
             container.progress.save(ProgressEntity(ids.sourceId, movie.itemKey, "MOVIE", ids.movie, "Le Film", null, movie.logoUrl, 600_000, 3_600_000, 0))
             val episode = checkNotNull(container.channelDao.get(ids.episode))
             container.progress.save(ProgressEntity(ids.sourceId, episode.itemKey, "SERIES", ids.episode, "La Série", "S01E02", null, 300_000, 2_400_000, 0))
@@ -148,6 +156,7 @@ class LauncherRowsProviderTest {
         assertEquals(now - 10 * minute, tf1["start_ms"])
         assertEquals(now + 50 * minute, tf1["end_ms"])
         assertEquals("content://tv.nextv.app.launcher/image/logo/${ids.tf1}", tf1["image"])
+        assertTrue("Fond : ${tf1["backdrop"]}", (tf1["backdrop"] as String).startsWith("content://tv.nextv.app.launcher/image/programme/"))
         // Sans guide : la chaîne est là, sans programme.
         assertEquals(null, channelRows[0]["subtitle"])
 
@@ -160,6 +169,15 @@ class LauncherRowsProviderTest {
         assertEquals(600_000L, film["position_ms"])
         assertEquals(3_600_000L, film["duration_ms"])
         assertEquals("content://tv.nextv.app.launcher/image/affiche/${ids.movie}", film["image"])
+        assertEquals("content://tv.nextv.app.launcher/image/fond/${ids.movie}", film["backdrop"])
+        assertEquals("Un film en cache.", film["description"])
+        assertEquals("2020 · ★ 7,1", film["subtitle"])
+        runBlocking {
+            val rows = container.launcherRows
+            assertEquals("https://image.tmdb.org/t/p/w1280/fond.jpg", rows.imageAddress(LauncherRows.IMAGE_BACKDROP, ids.movie))
+            val programmeId = (tf1["backdrop"] as String).substringAfterLast('/').toLong()
+            assertEquals("https://guide.example.org/koh-lanta.jpg", rows.imageAddress(LauncherRows.IMAGE_PROGRAMME, programmeId))
+        }
         val episode = resume.single { it["kind"] == "episode" }
         assertEquals("episode:${ids.episode}", episode["target"])
         assertEquals("S01 E02", episode["subtitle"])

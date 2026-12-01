@@ -1389,6 +1389,10 @@ interface ProgrammeDao {
     )
     suspend fun upcoming(channelId: Long, from: Long, limit: Int): List<ProgrammeEntity>
 
+    /** Image d'un programme donnée par le guide (lanceur NixTV Home). */
+    @Query("SELECT imageUrl FROM programmes WHERE id = :id")
+    suspend fun imageUrl(id: Long): String?
+
     /**
      * Le guide en vigueur d'une source a-t-il un programme de ce titre commencé entre [from] et [to], et fini au plus
      * tard à [endedBy] (rediffusions) ? Une diffusion encore en cours n'en fait pas une : une autre chaîne qui ouvre son

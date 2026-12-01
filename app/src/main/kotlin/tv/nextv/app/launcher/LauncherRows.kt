@@ -43,13 +43,14 @@ class LauncherRows(private val container: AppContainer) {
         val description: String? = null,
         val next: String? = null,
         val image: String? = null,
+        val backdrop: String? = null,
         val startMs: Long? = null,
         val endMs: Long? = null,
         val positionMs: Long? = null,
         val durationMs: Long? = null,
         val target: String,
     ) {
-        fun values(): Array<Any?> = arrayOf(id, kind, title, subtitle, description, next, image, null, startMs, endMs, positionMs, durationMs, target)
+        fun values(): Array<Any?> = arrayOf(id, kind, title, subtitle, description, next, image, backdrop, startMs, endMs, positionMs, durationMs, target)
     }
 
     /** Matchs du calcul de la section Foot (relu seulement tant que le lanceur demande ses rangées). */
@@ -75,6 +76,8 @@ class LauncherRows(private val container: AppContainer) {
                 description = current?.description?.takeIf { it.isNotBlank() },
                 next = following?.title,
                 image = channel.logoUrl?.takeIf(::isImageAddress)?.let { imageUri(IMAGE_LOGO, channel.id) },
+                // Image du programme en cours donnée par le guide, en grand dans le lanceur.
+                backdrop = current?.takeIf { it.imageUrl?.let(::isImageAddress) == true }?.let { imageUri(IMAGE_PROGRAMME, it.id) },
                 startMs = current?.startMillis,
                 endMs = current?.stopMillis,
                 target = "$KIND_CHANNEL:${channel.id}",
@@ -96,12 +99,16 @@ class LauncherRows(private val container: AppContainer) {
             .take(MAX_ROWS)
             .map { row ->
                 val episode = row.kind == ContentKind.SERIES.name
+                // Fiche TMDB déjà lue par la fiche du film ou de la série (cache seulement : pas de réseau ici).
+                val details = tmdbDetails(row.itemKey)
                 Row(
                     id = row.channelId,
                     kind = if (episode) KIND_EPISODE else KIND_MOVIE,
                     title = row.title,
-                    subtitle = row.episodeLabel?.let(::episodeLabel),
-                    image = row.logoUrl?.takeIf(::isImageAddress)?.let { imageUri(IMAGE_POSTER, row.channelId) },
+                    subtitle = if (episode) row.episodeLabel?.let(::episodeLabel) else movieSubtitle(details?.year, details?.rating),
+                    description = details?.overview?.takeIf { it.isNotBlank() },
+                    image = (row.logoUrl ?: details?.posterUrl)?.takeIf(::isImageAddress)?.let { imageUri(IMAGE_POSTER, row.channelId) },
+                    backdrop = details?.backdropUrl?.takeIf(::isImageAddress)?.let { imageUri(IMAGE_BACKDROP, row.channelId) },
                     positionMs = row.positionMs,
                     durationMs = row.durationMs,
                     target = "${if (episode) KIND_EPISODE else KIND_MOVIE}:${row.channelId}",
@@ -188,15 +195,23 @@ class LauncherRows(private val container: AppContainer) {
         }
     }
 
+    private suspend fun tmdbDetails(itemKey: String) =
+        runCatching { container.tmdbDao.get(tv.nextv.app.data.db.METADATA_CACHE_PREFIX + itemKey) }.getOrNull()?.takeIf { it.found }
+
+    /** Reprise du film ou de l'épisode [id] (numéro de ligne), dans la playlist active. */
+    private suspend fun progressOf(id: Long) =
+        container.settings.activePlaylistId.first()?.let { source -> container.progress.all(source).firstOrNull { it.channelId == id } }
+
     /** Adresse d'origine de l'image `image/<type>/<numéro>` (jamais donnée au lanceur : ses octets seulement). */
     suspend fun imageAddress(type: String, id: Long): String? {
         val url = when (type) {
             IMAGE_LOGO -> container.channelDao.get(id)?.logoUrl
             IMAGE_POSTER -> {
-                val sourceId = container.settings.activePlaylistId.first()
-                sourceId?.let { container.progress.all(it).firstOrNull { row -> row.channelId == id }?.logoUrl }
-                    ?: container.channelDao.get(id)?.logoUrl
+                val progress = progressOf(id)
+                progress?.logoUrl ?: progress?.let { tmdbDetails(it.itemKey)?.posterUrl } ?: container.channelDao.get(id)?.logoUrl
             }
+            IMAGE_BACKDROP -> progressOf(id)?.let { tmdbDetails(it.itemKey)?.backdropUrl }
+            IMAGE_PROGRAMME -> container.programmeDao.imageUrl(id)
             else -> null
         }
         return url?.takeIf(::isImageAddress)
@@ -219,6 +234,8 @@ class LauncherRows(private val container: AppContainer) {
 
         const val IMAGE_LOGO = "logo"
         const val IMAGE_POSTER = "affiche"
+        const val IMAGE_BACKDROP = "fond"
+        const val IMAGE_PROGRAMME = "programme"
 
         /** Pas plus de cartes par rangée (le lanceur n'en lit pas davantage). */
         const val MAX_ROWS = 20
@@ -237,6 +254,12 @@ class LauncherRows(private val container: AppContainer) {
 
         /** Adresse d'image que NixTV sait télécharger (http ou https) ; elle n'est jamais donnée telle quelle. */
         fun isImageAddress(url: String): Boolean = url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
+
+        /** « 2024 · ★ 7,1 » (ce qui est connu). */
+        fun movieSubtitle(year: Int?, rating: Double?): String? = listOfNotNull(
+            year?.toString(),
+            rating?.takeIf { it > 0 }?.let { "★ " + String.format(java.util.Locale.FRANCE, "%.1f", it) },
+        ).joinToString(" · ").ifEmpty { null }
 
         /** « S01E08 » → « S01 E08 ». */
         fun episodeLabel(label: String): String = Regex("^(S\\d+)\\s*(E\\d+)(.*)$", RegexOption.IGNORE_CASE).find(label.trim())
