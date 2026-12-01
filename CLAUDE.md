@@ -449,6 +449,14 @@ Commandes :
   `channelKey` ; `PlayerEngine.withChannelHabits` ; rejeu : `AdDeviceReplayTool` fait de même) : rejeu de la nuit avec la
   bibliothèque fournie 86 → 91 % baissées, délai 28 → 17 s, à tort 228 → 186 s. Restent : ouvertures tardives juste après
   un changement de chaîne quand le logo n'est pas encore appris.
+- Lanceur NixTV Home (3.0.11, `tv.nixtv.launcher`, dépôt `Dayti-0/glowhome-tv-launcher`, contrat `docs/CONTRAT-NIXTV.md`) :
+  fournisseur exporté en lecture seule `launcher/LauncherRowsProvider` (autorité `tv.nextv.app.launcher` : `info`, `channels`
+  favoris + programme en cours / suivant, `live` matchs de `FootballMatchesFeed` en cours ou dans 30 min, `resume`, images
+  `image/logo|affiche/<numéro>` servies depuis le cache Coil, jamais leur adresse) ; rangées et `notifyChange` dans
+  `launcher/LauncherRows` (calcul des matchs lancé par une demande du lanceur, arrêté 10 min après ou dès une lecture).
+  Ouverture : extras `nixtv_ouvrir_type` / `nixtv_ouvrir_id` (`LauncherOpen`, `AppContainer.launcherOpen`, `launcherRoute`
+  dans `NexTvNavHost`) ; « Retour » qui revient à l'accueil depuis ce lecteur ferme l'activité (retour au lanceur).
+  Tests : `LauncherRowsProviderTest`, `LauncherOpenTest`.
 - Fire TV : au bout d'environ 4 h sans touche, Amazon affiche « Vous regardez toujours ? »
   (`com.amazon.stillwatching/.AreYouStillWatchingActivity`) ; sans réponse, retour à l'accueil Amazon 3 min plus tard (le
   lecteur de NixTV s'arrête, l'enregistrement d'analyse se détache), puis veille 20 min après (`sleep_timeout` = 1200000).

@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             readPlaylistImport(intent)
             readAnalysisCommand(intent)
+            readLauncherOpen(intent)
         }
         val container = (application as NexTvApplication).container
         val settings = container.settings
@@ -69,6 +70,13 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         readPlaylistImport(intent)
         readAnalysisCommand(intent)
+        readLauncherOpen(intent)
+    }
+
+    /** Carte choisie dans le lanceur NixTV Home : voir [AppContainer.launcherOpen]. */
+    private fun readLauncherOpen(intent: Intent?) {
+        val open = tv.nextv.app.launcher.LauncherOpen.from(intent) ?: return
+        (application as NexTvApplication).container.launcherOpen.value = open
     }
 
     /** Commande du Pi relais (analyse des pubs automatique, la nuit) : voir [AppContainer.analysisCommand]. */

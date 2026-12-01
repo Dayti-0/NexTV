@@ -13,6 +13,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -169,6 +172,33 @@ fun NexTvNavHost() {
             }
         }
     }
+    // Carte choisie dans le lanceur NixTV Home : lecteur ouvert directement sur la chaîne (zapping dans les favoris
+    // quand elle en est un), ou film / épisode repris à sa position. « Retour » depuis ce lecteur ramène au lanceur.
+    val launcherOpen by container.launcherOpen.collectAsState()
+    var openedFromLauncher by remember { mutableStateOf(false) }
+    DisposableEffect(navController, activity) {
+        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+            when (destination.route) {
+                Routes.PLAYER -> Unit
+                Routes.HOME -> if (openedFromLauncher) {
+                    openedFromLauncher = false
+                    activity?.finish()
+                }
+                else -> openedFromLauncher = false
+            }
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
+    }
+    LaunchedEffect(launcherOpen) {
+        val open = launcherOpen ?: return@LaunchedEffect
+        val entry = navController.currentBackStackEntryFlow.first { it.destination.route != Routes.STARTUP }
+        val route = if (entry.destination.route == Routes.WELCOME) null else launcherRoute(container, open)
+        container.launcherOpen.compareAndSet(open, null)
+        if (route == null) return@LaunchedEffect
+        navController.navigate(route) { popUpTo(Routes.HOME) { inclusive = false } }
+        openedFromLauncher = true
+    }
     AppNavHost(navController)
     // Rappel d'un programme qui commence (fiche du guide › « Me rappeler ») : par-dessus l'écran affiché. « Regarder »
     // remplace le lecteur ouvert (un seul flux à la fois : l'abonnement n'a qu'une connexion).
@@ -221,8 +251,9 @@ private fun AppNavHost(navController: NavHostController) {
                         if (!container.settings.quickSetupDone.first()) {
                             navController.navigate(Routes.SETUP)
                         } else {
-                            // Réglage « Démarrer sur la dernière chaîne » : lecture directe, l'accueil reste derrière.
-                            container.lastChannelToResume()?.let { navController.navigate(Routes.player(it)) }
+                            // Réglage « Démarrer sur la dernière chaîne » : lecture directe, l'accueil reste derrière (sauf
+                            // ouverture demandée par le lanceur NixTV Home, qui choisit lui-même quoi lire).
+                            if (container.launcherOpen.value == null) container.lastChannelToResume()?.let { navController.navigate(Routes.player(it)) }
                         }
                     }
                 },
@@ -360,5 +391,27 @@ private fun NavHostController.restartAt(route: String) {
     navigate(route) {
         popUpTo(graph.id) { inclusive = true }
         launchSingleTop = true
+    }
+}
+
+/**
+ * Écran du lecteur pour une carte du lanceur NixTV Home, ou `null` si elle n'est plus dans la playlist active (playlist
+ * changée ou actualisée depuis que le lanceur a lu ses rangées).
+ */
+internal suspend fun launcherRoute(container: tv.nextv.app.AppContainer, open: tv.nextv.app.launcher.LauncherOpen): String? {
+    val sourceId = container.settings.activePlaylistId.first() ?: return null
+    val channel = runCatching { container.channelDao.get(open.id) }.getOrNull() ?: return null
+    if (channel.sourceId != sourceId) return null
+    return when (open.kind) {
+        tv.nextv.app.launcher.LauncherRows.KIND_CHANNEL -> {
+            if (channel.kind != ContentKind.LIVE.name) return null
+            val favorite = runCatching { container.favoriteDao.list(sourceId, ContentKind.LIVE.name) }.getOrDefault(emptyList())
+                .any { it.itemKey == channel.itemKey }
+            if (favorite) Routes.favoritePlayer(channel.id) else Routes.player(channel.id)
+        }
+        else -> {
+            if (channel.kind == ContentKind.LIVE.name) return null
+            Routes.player(channel.id, PlayerViewModel.RESUME_YES)
+        }
     }
 }

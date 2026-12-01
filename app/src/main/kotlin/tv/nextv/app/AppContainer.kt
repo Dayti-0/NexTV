@@ -125,6 +125,7 @@ class AppContainer(context: Context) {
     // Lu à chaque enregistrement d'une playlist (après la création des réglages, plus bas).
     val playlistStore = RoomPlaylistStore(database) { settings.mergeChannels.first() }
     val channelDao = database.channelDao()
+    val favoriteDao = database.favoriteDao()
     val programmeDao = database.programmeDao()
     val hiddenGroupDao = database.hiddenGroupDao()
     val guideOnlyChannelDao = database.guideOnlyChannelDao()
@@ -342,6 +343,15 @@ class AppContainer(context: Context) {
      * l'accueil. Lue par `NexTvNavHost` et `PlayerViewModel`.
      */
     val analysisCommand = MutableStateFlow<String?>(null)
+
+    /**
+     * Carte choisie dans le lanceur NixTV Home (extras `nixtv_ouvrir_type` / `nixtv_ouvrir_id`, voir `MainActivity`) :
+     * `NexTvNavHost` ouvre la chaîne ou reprend le film, puis la remet à `null`.
+     */
+    val launcherOpen = MutableStateFlow<tv.nextv.app.launcher.LauncherOpen?>(null)
+
+    /** Rangées données au lanceur NixTV Home (fournisseur `tv.nextv.app.launcher`). */
+    val launcherRows: tv.nextv.app.launcher.LauncherRows by lazy { tv.nextv.app.launcher.LauncherRows(this) }
 
     /**
      * Catégorie du menu des chaînes du lecteur où la chaîne regardée a été choisie (`null` : aucune, ouverte depuis
@@ -570,6 +580,8 @@ class AppContainer(context: Context) {
     /** Applique les réglages enregistrés, prépare le masquage des secrets et les actualisations périodiques. */
     fun start() {
         tvSync.start()
+        // Lanceur NixTV Home : prévenu quand ses rangées changent (favoris, reprises, guide, matchs).
+        launcherRows.start()
         // Rappels des programmes : vérifiés toutes les 15 s tant que l'appli tourne.
         applicationScope.launch {
             while (true) {

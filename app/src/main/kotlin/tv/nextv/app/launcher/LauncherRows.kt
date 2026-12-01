@@ -1,0 +1,274 @@
+package tv.nextv.app.launcher
+
+import android.net.Uri
+import android.os.SystemClock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.launch
+import tv.nextv.app.AppContainer
+import tv.nextv.app.ui.football.FootballMatch
+import tv.nextv.app.ui.football.FootballMatchesFeed
+import tv.nextv.core.model.ContentKind
+
+/**
+ * Rangées de l'accueil du lanceur NixTV Home (`tv.nixtv.launcher`) : chaînes favorites avec leur programme, matchs en
+ * direct, « Reprendre ». Contrat : `docs/CONTRAT-NIXTV.md` du dépôt du lanceur, lu par [LauncherRowsProvider].
+ *
+ * Seulement des noms, titres, horaires, l'avancement, des images servies par NixTV et un identifiant opaque
+ * (« chaine:12 », « film:34 », « episode:56 ») : jamais d'adresse de flux, d'identifiant ni d'adresse de logo (celles
+ * d'une playlist Xtream contiennent souvent le compte).
+ */
+class LauncherRows(private val container: AppContainer) {
+
+    /** Une ligne du fournisseur, dans l'ordre de [COLUMNS]. */
+    data class Row(
+        val id: Long,
+        val kind: String,
+        val title: String,
+        val subtitle: String? = null,
+        val description: String? = null,
+        val next: String? = null,
+        val image: String? = null,
+        val startMs: Long? = null,
+        val endMs: Long? = null,
+        val positionMs: Long? = null,
+        val durationMs: Long? = null,
+        val target: String,
+    ) {
+        fun values(): Array<Any?> = arrayOf(id, kind, title, subtitle, description, next, image, null, startMs, endMs, positionMs, durationMs, target)
+    }
+
+    /** Matchs du calcul de la section Foot (relu seulement tant que le lanceur demande ses rangées). */
+    private val matches = MutableStateFlow<List<FootballMatch>>(emptyList())
+    val liveMatches: StateFlow<List<FootballMatch>> get() = matches
+
+    @Volatile private var askedAt = 0L
+    private var liveJob: Job? = null
+
+    /** Chaînes favorites (meilleure version de chacune), avec le programme en cours et le suivant du guide. */
+    suspend fun channels(now: Long = System.currentTimeMillis()): List<Row> {
+        val sourceId = container.settings.activePlaylistId.first() ?: return emptyList()
+        val favorites = container.channelDao.observeFavoriteChannels(sourceId, now).first().distinctBy { it.itemKey }.take(MAX_ROWS)
+        return favorites.map { channel ->
+            val programmes = runCatching { container.programmeDao.upcoming(channel.id, now, 2) }.getOrDefault(emptyList())
+            val current = programmes.firstOrNull { it.startMillis <= now && it.stopMillis > now }
+            val following = programmes.firstOrNull { it.startMillis > now }
+            Row(
+                id = channel.id,
+                kind = KIND_CHANNEL,
+                title = channel.title,
+                subtitle = current?.title,
+                description = current?.description?.takeIf { it.isNotBlank() },
+                next = following?.title,
+                image = channel.logoUrl?.takeIf(::isImageAddress)?.let { imageUri(IMAGE_LOGO, channel.id) },
+                startMs = current?.startMillis,
+                endMs = current?.stopMillis,
+                target = "$KIND_CHANNEL:${channel.id}",
+            )
+        }
+    }
+
+    /** Films et épisodes commencés (et épisode suivant d'une série à commencer), du plus récent au plus ancien. */
+    suspend fun resume(): List<Row> {
+        val sourceId = container.settings.activePlaylistId.first() ?: return emptyList()
+        val rows = (
+            container.progress.observeAll(sourceId, ContentKind.MOVIE.name).first() +
+                container.progress.observeAll(sourceId, ContentKind.SERIES.name).first()
+            ).sortedByDescending { it.updatedAt }
+        if (rows.isEmpty()) return emptyList()
+        // Titre retiré par le fournisseur : rien à reprendre (comme « Reprendre la lecture » de l'accueil).
+        val present = rows.map { it.channelId }.distinct().chunked(SQL_VARIABLES).flatMap { container.channelDao.identities(it) }.associateBy { it.id }
+        return rows.filter { row -> present[row.channelId]?.let { it.sourceId == row.sourceId && it.itemKey == row.itemKey } == true }
+            .take(MAX_ROWS)
+            .map { row ->
+                val episode = row.kind == ContentKind.SERIES.name
+                Row(
+                    id = row.channelId,
+                    kind = if (episode) KIND_EPISODE else KIND_MOVIE,
+                    title = row.title,
+                    subtitle = row.episodeLabel?.let(::episodeLabel),
+                    image = row.logoUrl?.takeIf(::isImageAddress)?.let { imageUri(IMAGE_POSTER, row.channelId) },
+                    positionMs = row.positionMs,
+                    durationMs = row.durationMs,
+                    target = "${if (episode) KIND_EPISODE else KIND_MOVIE}:${row.channelId}",
+                )
+            }
+    }
+
+    /**
+     * Matchs en direct ou qui commencent dans moins de [SOON_MILLIS], diffusés par une chaîne de la playlist. Le calcul
+     * (réseau : calendrier d'ESPN) tourne à part ; ici, seulement le dernier résultat.
+     */
+    fun live(now: Long = System.currentTimeMillis()): List<Row> = liveRowsOf(matches.value, now)
+
+    /**
+     * Le lanceur affiche son accueil : le calcul des matchs tourne (ou repart) jusqu'à [LIVE_IDLE_MILLIS] après sa
+     * dernière demande, jamais pendant une lecture dans NixTV (la Fire TV a peu de mémoire).
+     */
+    @Synchronized
+    fun asked() {
+        askedAt = SystemClock.elapsedRealtime()
+        if (liveJob?.isActive == true) return
+        liveJob = container.applicationScope.launch {
+            val feed = launch {
+                combine(container.settings.activePlaylistId, container.settings.footballSection, ::Pair).distinctUntilChanged()
+                    .collectLatest { (sourceId, football) ->
+                        if (sourceId == null || !football) {
+                            matches.value = emptyList()
+                            return@collectLatest
+                        }
+                        kotlinx.coroutines.coroutineScope {
+                            FootballMatchesFeed(container, sourceId, this, horizonMillis = FootballMatchesFeed.LIVE_HORIZON_MILLIS).state
+                                .collect { state -> if (!state.loading) matches.value = state.matches }
+                        }
+                    }
+            }
+            while (SystemClock.elapsedRealtime() - askedAt < LIVE_IDLE_MILLIS && !container.playbackOpen.value) delay(LIVE_CHECK_MILLIS)
+            feed.cancel()
+        }
+    }
+
+    /**
+     * Prévient le lanceur (`notifyChange`) après un changement : favori, reprise, playlist ou guide relus, matchs, et
+     * à chaque changement de programme d'une chaîne favorite. Il regroupe lui-même les notifications rapprochées.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+    fun start() {
+        container.applicationScope.launch {
+            container.settings.activePlaylistId.distinctUntilChanged().collectLatest { sourceId ->
+                notifyLauncher()
+                if (sourceId == null) return@collectLatest
+                merge(
+                    container.favoriteDao.observeKeys(sourceId, ContentKind.LIVE.name).distinctUntilChanged().drop(1).map { },
+                    container.progress.observeAll(sourceId, ContentKind.MOVIE.name).map(::progressSignature).distinctUntilChanged().drop(1).map { },
+                    container.progress.observeAll(sourceId, ContentKind.SERIES.name).map(::progressSignature).distinctUntilChanged().drop(1).map { },
+                    container.playlistStore.observeSource(sourceId)
+                        .map { it?.status?.lastSuccessAtMillis to it?.status?.epg?.lastSuccessAtMillis }.distinctUntilChanged().drop(1).map { },
+                    matches.map { list -> list.map { Triple(it.key, it.score, it.channels.map { c -> c.id }) } }.distinctUntilChanged().drop(1).map { },
+                    programmeChanges(sourceId),
+                )
+                    .debounce(NOTIFY_DEBOUNCE_MILLIS)
+                    .collect { notifyLauncher() }
+            }
+        }
+    }
+
+    /** Un signal à la fin du programme en cours de chaque chaîne favorite (au plus tard toutes les 30 min). */
+    private fun programmeChanges(sourceId: Long) = flow {
+        while (true) {
+            val now = System.currentTimeMillis()
+            val nextEnd = runCatching { container.channelDao.observeFavoriteChannels(sourceId, now).first() }.getOrDefault(emptyList())
+                .mapNotNull { it.nowStop }.filter { it > now }.minOrNull()
+            delay(((nextEnd ?: (now + PROGRAMME_CHECK_MILLIS)) - now + 1_000).coerceIn(MIN_PROGRAMME_WAIT_MILLIS, PROGRAMME_CHECK_MILLIS))
+            emit(Unit)
+        }
+    }
+
+    private fun notifyLauncher() {
+        try {
+            container.appContext.contentResolver.notifyChange(BASE_URI, null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            container.logger.warn("Lanceur", "notification impossible", e)
+        }
+    }
+
+    /** Adresse d'origine de l'image `image/<type>/<numéro>` (jamais donnée au lanceur : ses octets seulement). */
+    suspend fun imageAddress(type: String, id: Long): String? {
+        val url = when (type) {
+            IMAGE_LOGO -> container.channelDao.get(id)?.logoUrl
+            IMAGE_POSTER -> {
+                val sourceId = container.settings.activePlaylistId.first()
+                sourceId?.let { container.progress.all(it).firstOrNull { row -> row.channelId == id }?.logoUrl }
+                    ?: container.channelDao.get(id)?.logoUrl
+            }
+            else -> null
+        }
+        return url?.takeIf(::isImageAddress)
+    }
+
+    companion object {
+        const val AUTHORITY = "tv.nextv.app.launcher"
+        val BASE_URI: Uri = Uri.parse("content://$AUTHORITY")
+        const val VERSION = 1
+
+        val COLUMNS = arrayOf(
+            "_id", "kind", "title", "subtitle", "description", "next", "image", "backdrop",
+            "start_ms", "end_ms", "position_ms", "duration_ms", "target",
+        )
+
+        const val KIND_CHANNEL = "chaine"
+        const val KIND_MOVIE = "film"
+        const val KIND_EPISODE = "episode"
+        const val KIND_MATCH = "match"
+
+        const val IMAGE_LOGO = "logo"
+        const val IMAGE_POSTER = "affiche"
+
+        /** Pas plus de cartes par rangée (le lanceur n'en lit pas davantage). */
+        const val MAX_ROWS = 20
+
+        /** Un match est proposé un peu avant son coup d'envoi. */
+        const val SOON_MILLIS = 30 * 60_000L
+
+        private const val LIVE_IDLE_MILLIS = 10 * 60_000L
+        private const val LIVE_CHECK_MILLIS = 30_000L
+        private const val NOTIFY_DEBOUNCE_MILLIS = 1_000L
+        private const val PROGRAMME_CHECK_MILLIS = 30 * 60_000L
+        private const val MIN_PROGRAMME_WAIT_MILLIS = 30_000L
+        private const val SQL_VARIABLES = 500
+
+        fun imageUri(type: String, id: Long): String = "content://$AUTHORITY/image/$type/$id"
+
+        /** Adresse d'image que NixTV sait télécharger (http ou https) ; elle n'est jamais donnée telle quelle. */
+        fun isImageAddress(url: String): Boolean = url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
+
+        /** « S01E08 » → « S01 E08 ». */
+        fun episodeLabel(label: String): String = Regex("^(S\\d+)\\s*(E\\d+)(.*)$", RegexOption.IGNORE_CASE).find(label.trim())
+            ?.let { "${it.groupValues[1]} ${it.groupValues[2]}${it.groupValues[3]}".uppercase().trim() } ?: label
+
+        fun liveRowsOf(matches: List<FootballMatch>, now: Long): List<Row> = matches
+            .filter { it.channels.isNotEmpty() && !it.finished && it.kickoffMillis <= now + SOON_MILLIS && it.endMillis > now }
+            .sortedBy { it.kickoffMillis }
+            .take(MAX_ROWS)
+            .map { match ->
+                val channel = match.channels.first()
+                val live = match.kickoffMillis <= now
+                val state = when {
+                    !live -> null
+                    match.halfTime -> listOfNotNull(match.score, "mi-temps").joinToString(" · ")
+                    else -> listOfNotNull(match.score, match.clock).joinToString(" · ").ifEmpty { null }
+                }
+                Row(
+                    id = match.key.hashCode().toLong() and 0xffffffffL,
+                    kind = KIND_MATCH,
+                    title = match.label,
+                    subtitle = listOfNotNull(match.competition.label, state).joinToString(" · "),
+                    next = channel.name,
+                    image = channel.logoUrl?.takeIf(::isImageAddress)?.let { imageUri(IMAGE_LOGO, channel.id) },
+                    startMs = match.kickoffMillis,
+                    endMs = match.endMillis,
+                    target = "$KIND_CHANNEL:${channel.id}",
+                )
+            }
+
+        /** Ce qui change une carte « Reprendre » (la position à la minute près : pas une notification par sauvegarde). */
+        private fun progressSignature(rows: List<tv.nextv.app.data.progress.ProgressEntity>) =
+            rows.map { Triple(it.itemKey, it.channelId, it.positionMs / 60_000) }
+    }
+}

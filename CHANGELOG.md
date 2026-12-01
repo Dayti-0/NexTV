@@ -4,6 +4,10 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.11
+- Lanceur NixTV Home : ses rangées « Chaînes favorites » (avec le programme en cours), « En direct » (matchs) et « Reprendre » sont remplies par NixTV
+- Une carte choisie dans NixTV Home ouvre directement la chaîne (zapping dans les favoris) ou reprend le film à sa position ; « Retour » ramène au lanceur
+
 ## 3.0.10
 - Analyse des pubs : le Pi relais peut lancer et arrêter tout seul l'enregistrement automatique de la nuit (plus rien à faire sur la télé)
 

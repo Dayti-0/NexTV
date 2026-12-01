@@ -53,6 +53,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Rangées de l'accueil du lanceur NixTV Home (favoris, matchs, « Reprendre ») : lecture seule, sans adresse
+             de flux ni identifiant (voir launcher/LauncherRows.kt). -->
+        <provider
+            android:name=".launcher.LauncherRowsProvider"
+            android:authorities="tv.nextv.app.launcher"
+            android:exported="true"
+            android:grantUriPermissions="false"
+            tools:ignore="ExportedContentProvider" />
+
         <receiver
             android:name=".data.update.InstallResultReceiver"
             android:exported="false" />
