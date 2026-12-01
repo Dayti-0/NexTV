@@ -530,7 +530,10 @@ Commandes :
   télé en HDMI-CEC quand la Fire TV prend la main, que NixTV traitait comme « Lecture/Pause ». 3.0.13 : `PlayerViewModel.mediaKey`
   (« Lecture » ne fait que lire, « Pause » que mettre en pause ; `PlayerScreen.mediaKey`). Essai du 1/12 à 11 h 09 (3.0.13) :
   plus de pause (image qui avance 8 min après), mais la proposition de mise à jour restait ouverte par-dessus le direct ; 3.0.18 :
-  `LaunchUpdatePrompt` muette pendant une nuit d'analyse (`analysisNight`, mis dès `MainActivity.readAnalysisCommand`). Filebin de nouveau plein
+  `LaunchUpdatePrompt` muette pendant une nuit d'analyse (`analysisNight`, mis dès `MainActivity.readAnalysisCommand`).
+  Chaîne complète vérifiée le 1/12 : relance du Pi à 4 h 59 (3.0.10) → TF1, RMC Life, RMC Story envoyés sur filebin (6 h 12,
+  6 h 58, 7 h 30, dernier à l'arrêt) ; `ad_reference.py` les recale sur le Pi (ressemblance 0,79-0,91, décalage -98 à +64 s) ;
+  RMC Story : 3 pages annoncées (246 s), 232 s baissées (94 %), ~14 s de programme en trop, ouverture 4 et 10 s après le début. Filebin de nouveau plein
   (507) vers 1 h le 1/12. Le Pi a aussi redémarré seul vers 16 h le 30/11 : enregistreur RMC (`@reboot`) et ADB revenus seuls. Dans le cloud : tâche programmée « passage de nuit » à 3 h 47 (analyse,
   corrections, publication, compte rendu sur le téléphone). Le 15/11/2026 sur RMC Story / Découverte / Life :
   sans renfort 81 % des secondes de pub baissées (délai moyen 21 s), avec les repères 100 %. Les baisses « à tort »
