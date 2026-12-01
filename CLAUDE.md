@@ -40,6 +40,11 @@ Application IPTV Android en Kotlin / Jetpack Compose (Media3). Elle s'appelait N
   Audit du 23/11/2026 (0.2.218 → 0.2.222) : aucun plantage, box à l'aise (2,4 Go libres, 47-59 °C) ; H.264 décodé par
   le processeur (`c2.ffmpeg.h264`, le Pi 5 ne décode en matériel que le HEVC) ; défauts trouvés corrigés en
   0.2.219-0.2.222 (date du guide, Foot, bandes-annonces YouTube, volet des catégories, Classique, radios…).
+- Autonomie (1/12/2026, « attends pas que je te dise vas-y, travaille seul ») : corrections et améliorations de NixTV
+  demandées par l'utilisateur, ou relayées par la session du Pi (défauts vus sur les télés, demandes du lanceur NixTV
+  Home), se font et se publient sans attendre son accord. Rester prudent pour ce qui touche hors du dépôt (télés, Pi).
+- Abonnements : une connexion par abonnement, et un abonnement par télé (box et Fire TV ont chacune le leur, dit par
+  l'utilisateur le 1/12/2026) : une lecture sur une télé ne coupe pas l'autre, mais deux lectures sur la même télé, si.
 - Plusieurs sessions Claude travaillent parfois en même temps sur `main` (une autre a publié 0.2.232-0.2.236 dans la nuit
   du 25/11) : avant de publier, `git fetch` et fusionner `origin/main` (jamais écraser), prendre le numéro suivant libre.
 - Relais Pi (suite) : la session du Pi ne peut pas écrire ici (« appareil de confiance ») ; inutile qu'elle essaie, lire ses
@@ -456,7 +461,14 @@ Commandes :
   `launcher/LauncherRows` (calcul des matchs lancé par une demande du lanceur, arrêté 10 min après ou dès une lecture).
   Ouverture : extras `nixtv_ouvrir_type` / `nixtv_ouvrir_id` (`LauncherOpen`, `AppContainer.launcherOpen`, `launcherRoute`
   dans `NexTvNavHost`) ; « Retour » qui revient à l'accueil depuis ce lecteur ferme l'activité (retour au lanceur) ; sur un direct, Retour ferme le lecteur au lieu d'ouvrir le menu (`launcherPlayerEntry`, `PlayerScreen.backLeaves`, 3.0.15).
-  Tests : `LauncherRowsProviderTest`, `LauncherOpenTest`.
+  Aperçu vidéo (3.0.16, contrat version 2 : `docs/CONTRAT-NIXTV-v2.md`) : colonne `preview` des favoris =
+  `http://127.0.0.1:<port>/apercu/<jeton>/<chaîne>` ; `launcher/LauncherPreview` relaie la moins bonne version (`liveCall`),
+  réécrit les listes HLS (adresses → `/apercu/<jeton>/s/<n>`), jeton renouvelé toutes les 10 min, un seul aperçu, `409`
+  pendant une lecture de NixTV ou une ouverture par le lanceur.
+  Tests : `LauncherRowsProviderTest`, `LauncherOpenTest`, `LauncherPreviewTest`.
+- Rangées (Streaming, Classique) : ← ne sort jamais d'une rangée vers une autre (`focusProperties.onExit` du `LazyRow` de
+  `HomeLayouts`) ; → depuis le menu de gauche revient sur la rangée quittée (`RowJump.focusedRow`, `onExitRight`), 3.0.16.
+  Un `focusRestorer` sur chaque rangée cassait les sauts de rangée de Classique (`HomeFocusTest.premium*`) : pas remis.
 - Fire TV : au bout d'environ 4 h sans touche, Amazon affiche « Vous regardez toujours ? »
   (`com.amazon.stillwatching/.AreYouStillWatchingActivity`) ; sans réponse, retour à l'accueil Amazon 3 min plus tard (le
   lecteur de NixTV s'arrête, l'enregistrement d'analyse se détache), puis veille 20 min après (`sleep_timeout` = 1200000).

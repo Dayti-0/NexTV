@@ -140,7 +140,7 @@ class LauncherRowsProviderTest {
         }
 
         val info = query("info").rows()
-        assertEquals(1L, info.single()["version"])
+        assertEquals(2L, info.single()["version"])
 
         val channels = query("channels")
         assertArrayEquals(LauncherRows.COLUMNS, channels.columnNames)
@@ -188,7 +188,10 @@ class LauncherRowsProviderTest {
         assertEquals(0, live.rows().size)
 
         // Jamais d'adresse : ni flux, ni compte, ni serveur du fournisseur, ni http.
-        val everything = (channelRows + resume + info).flatMap { it.values }.mapNotNull { it?.toString() }
+        // Aperçu : une adresse locale (NixTV relaie le flux), jamais celle du fournisseur.
+        assertTrue("Aperçu : ${tf1["preview"]}", (tf1["preview"] as String).startsWith("http://127.0.0.1:"))
+        val everything = (channelRows + resume + info).flatMap { row -> row.filterKeys { it != "preview" }.values }.mapNotNull { it?.toString() } +
+            channelRows.mapNotNull { (it["preview"] as String?)?.removePrefix("http://127.0.0.1") }
         for (forbidden in listOf("http://", "https://", "username=", "password=", host, "secret", "jean")) {
             assertFalse("« $forbidden » donné au lanceur : $everything", everything.any { it.contains(forbidden) })
         }

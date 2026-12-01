@@ -819,7 +819,14 @@ fun HomeContent(
                     onFocusChange = { tabsFocused.value = it },
                     modifier = Modifier.align(Alignment.CenterStart),
                     current = navFocus,
-                    onExitRight = { runCatching { drawerContentFocus.requestFocus() }.getOrDefault(false) },
+                    // → : d'abord la rangée qui avait la sélection (elle la rend à l'affiche quittée) ; sinon le contenu,
+                    // qui ne retient que son premier niveau (la sélection allait sur l'affiche la plus à gauche, celle de
+                    // « Reprendre la lecture » au lieu de la n°1 du Top 10, vu sur la box le 1/12/2026).
+                    onExitRight = {
+                        val row = rowJump.focusedRow?.let { rowJump.rows[it] }
+                        (row != null && runCatching { row.requestFocus() }.getOrDefault(false)) ||
+                            runCatching { drawerContentFocus.requestFocus() }.getOrDefault(false)
+                    },
                 )
             }
             }

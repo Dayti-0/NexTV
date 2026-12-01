@@ -1,5 +1,6 @@
 package tv.nextv.app.ui.home
 
+import androidx.compose.ui.focus.FocusDirection
 import tv.nextv.app.ui.common.noProgrammeText
 import tv.nextv.app.ui.components.PillStyle
 import tv.nextv.app.ui.components.PillButton
@@ -954,7 +955,12 @@ internal fun Shelf(
         }
         CompositionLocalProvider(LocalBringIntoViewSpec provides (LocalRowDefaultSpec.current ?: LocalBringIntoViewSpec.current)) {
             LazyRow(
-                modifier = Modifier.focusRequester(jumpFocus),
+                modifier = Modifier
+                    .focusRequester(jumpFocus)
+                    // ← sur la première affiche : jamais vers l'affiche d'une autre rangée qui dépasserait plus à gauche (la
+                    // n°1 du Top 10 a son rang à sa gauche : ← allait sur « Reprendre la lecture », vu sur la box le
+                    // 1/12/2026). Au bord, ← ouvre le volet des catégories ou le menu (CategoryDrawer), et → y revient.
+                    .focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Left) cancelFocusChange() } },
                 state = rowState,
                 // Marge verticale : les vignettes grossissent sous le focus.
                 contentPadding = PaddingValues(horizontal = padding, vertical = rowPadding),

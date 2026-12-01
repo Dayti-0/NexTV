@@ -363,6 +363,9 @@ class AppContainer(context: Context) {
     /** Rangées données au lanceur NixTV Home (fournisseur `tv.nextv.app.launcher`). */
     val launcherRows: tv.nextv.app.launcher.LauncherRows by lazy { tv.nextv.app.launcher.LauncherRows(this) }
 
+    /** Aperçu vidéo des chaînes favorites dans le lanceur, relayé par NixTV sur la machine elle-même (contrat version 2). */
+    val launcherPreview: tv.nextv.app.launcher.LauncherPreview by lazy { tv.nextv.app.launcher.LauncherPreview(this) }
+
     /**
      * Catégorie du menu des chaînes du lecteur où la chaîne regardée a été choisie (`null` : aucune, ouverte depuis
      * l'accueil ou atteinte en zappant) : l'accueil y passe pour que le retour tombe sur elle.

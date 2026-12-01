@@ -49,8 +49,10 @@ class LauncherRows(private val container: AppContainer) {
         val positionMs: Long? = null,
         val durationMs: Long? = null,
         val target: String,
+        /** Adresse locale de l'aperçu vidéo (chaînes favorites seulement, contrat version 2). */
+        val preview: String? = null,
     ) {
-        fun values(): Array<Any?> = arrayOf(id, kind, title, subtitle, description, next, image, backdrop, startMs, endMs, positionMs, durationMs, target)
+        fun values(): Array<Any?> = arrayOf(id, kind, title, subtitle, description, next, image, backdrop, startMs, endMs, positionMs, durationMs, target, preview)
     }
 
     /** Matchs du calcul de la section Foot (relu seulement tant que le lanceur demande ses rangées). */
@@ -81,8 +83,16 @@ class LauncherRows(private val container: AppContainer) {
                 startMs = current?.startMillis,
                 endMs = current?.stopMillis,
                 target = "$KIND_CHANNEL:${channel.id}",
+                preview = previewOf(channel.id),
             )
         }
+    }
+
+    /** Aperçu vidéo de la chaîne : relayé par NixTV, jamais l'adresse du flux (`null` si le flux ne s'y prête pas). */
+    private suspend fun previewOf(channelId: Long): String? {
+        val entity = runCatching { container.channelDao.get(channelId) }.getOrNull() ?: return null
+        val preview = container.launcherPreview
+        return if (preview.canPreview(entity)) preview.addressOf(channelId) else null
     }
 
     /** Films et épisodes commencés (et épisode suivant d'une série à commencer), du plus récent au plus ancien. */
@@ -220,11 +230,11 @@ class LauncherRows(private val container: AppContainer) {
     companion object {
         const val AUTHORITY = "tv.nextv.app.launcher"
         val BASE_URI: Uri = Uri.parse("content://$AUTHORITY")
-        const val VERSION = 1
+        const val VERSION = 2
 
         val COLUMNS = arrayOf(
             "_id", "kind", "title", "subtitle", "description", "next", "image", "backdrop",
-            "start_ms", "end_ms", "position_ms", "duration_ms", "target",
+            "start_ms", "end_ms", "position_ms", "duration_ms", "target", "preview",
         )
 
         const val KIND_CHANNEL = "chaine"

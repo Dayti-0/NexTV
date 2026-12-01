@@ -17,6 +17,7 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -173,5 +174,46 @@ class StreamingSectionSwitchTest {
         repeat(2) { if (focusedText() == null || focusedText() == "TV") press(Key.DirectionRight) }
         println("Chaînes : ${focusedText()}")
         assertStill(pickInMenu("Films"), "Film tendance 0")
+    }
+
+    /**
+     * Vu en vidéo sur la box (1/12/2026, page Films) : sélection sur la n°1 du Top 10, ← ouvre le menu de gauche, → pour
+     * revenir : la sélection arrivait sur « Reprendre la lecture » et la page glissait jusqu'à cette rangée. Elle doit
+     * revenir sur la carte quittée, sans que la page bouge.
+     */
+    @Test
+    fun rightFromTheMenuReturnsToTheCardLeft() {
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        compose.setContent { Home() }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        repeat(3) { if (focusedText()?.contains("Film tendance 0") != true) press(Key.DirectionUp) }
+        assertTrue("Départ : ${focusedText()}", focusedText()?.contains("Film tendance 0") == true)
+        val before = top("Top 10 de la semaine")
+        // ← (une ou deux fois selon le volet des catégories) jusqu'au menu de gauche.
+        repeat(3) {
+            if (focusedText()?.contains("Films") == true && focusedText()?.contains("tendance") != true) return@repeat
+            press(Key.DirectionLeft)
+            compose.mainClock.advanceTimeBy(400)
+            compose.waitForIdle()
+            println("Après ← : ${focusedText()} ; volet ouvert : ${compose.onAllNodesWithTag(CATEGORY_DRAWER_TAG).fetchSemanticsNodes().isNotEmpty()}")
+        }
+        println("Menu : ${focusedText()}")
+        compose.mainClock.autoAdvance = false
+        press(Key.DirectionRight)
+        val seen = mutableListOf<String>()
+        repeat(60) {
+            compose.mainClock.advanceTimeByFrame()
+            seen += "top10=${top("Top 10 de la semaine")?.toInt()} sel=${focusedText()?.take(30)}"
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        val steps = seen.fold(mutableListOf<String>()) { acc, it -> if (acc.lastOrNull() != it) acc += it; acc }
+        println("Retour : $steps ; sélection : ${focusedText()}")
+        assertTrue("Sélection au retour : ${focusedText()} ($steps)", focusedText()?.contains("Film tendance 0") == true)
+        assertTrue("Sélection passée ailleurs en route : $steps", seen.none { it.contains("Film repris") })
+        val tops = seen.mapNotNull { Regex("top10=(-?\\d+)").find(it)?.groupValues?.get(1)?.toInt() } + listOfNotNull(before?.toInt())
+        assertTrue("La page a bougé : $steps", tops.max() - tops.min() <= 16)
     }
 }
