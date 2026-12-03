@@ -1,5 +1,6 @@
 package tv.nextv.app.ui.football
 
+import tv.nextv.app.ui.components.requestFocusWhenReady
 import tv.nextv.app.ui.components.FadingBottom
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -249,7 +250,7 @@ fun FootballContent(
                 ) {
                     item { CompetitionItem(competitionLabel(null), count(null), null, !myTeams && competition == null) { onCompetition(null) } }
                     item { CompetitionItem(stringResource(R.string.football_my_teams), myTeamsCount, null, myTeams, star = true, onClick = onMyTeams) }
-                    items(Competition.entries) { choice ->
+                    items(FOLLOWED_COMPETITIONS) { choice ->
                         CompetitionItem(competitionLabel(choice), count(choice), choice, !myTeams && choice == competition) {
                             onCompetition(choice)
                         }
@@ -266,7 +267,7 @@ fun FootballContent(
             ) {
                 item { CompetitionChip(competitionLabel(null), !myTeams && competition == null) { onCompetition(null) } }
                 item { CompetitionChip(stringResource(R.string.football_my_teams), myTeams, onClick = onMyTeams) }
-                items(Competition.entries) { choice ->
+                items(FOLLOWED_COMPETITIONS) { choice ->
                     CompetitionChip(competitionLabel(choice), !myTeams && choice == competition, competition = choice) { onCompetition(choice) }
                 }
             }
@@ -317,6 +318,9 @@ fun FootballContent(
     }
 }
 
+/** Compétitions de la liste de gauche : celles que la section suit ([Competition.followed]). */
+private val FOLLOWED_COMPETITIONS = Competition.entries.filter { it.followed }
+
 @Composable
 private fun MatchList(
     matches: List<FootballMatch>,
@@ -341,7 +345,7 @@ private fun MatchList(
     if (backKey != null && matches.any { it.key == backKey }) {
         LaunchedEffect(backKey) {
             repeat(8) {
-                if (runCatching { backFocus.requestFocus() }.isSuccess) {
+                if (runCatching { backFocus.requestFocus() }.getOrDefault(false)) {
                     opened = null
                     return@LaunchedEffect
                 }
@@ -594,7 +598,7 @@ private fun MatchSheet(
 ) {
     val firstFocus = remember { FocusRequester() }
     val channels = match.channels
-    LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
+    LaunchedEffect(Unit) { firstFocus.requestFocusWhenReady() }
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
@@ -951,7 +955,7 @@ private fun FollowedTeamsSheet(teams: List<String>, crests: Map<String, String>,
     // Plus aucune équipe : la fenêtre se ferme.
     LaunchedEffect(teams.isEmpty()) { if (teams.isEmpty()) onDismiss() }
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    LaunchedEffect(Unit) { first.requestFocusWhenReady() }
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,

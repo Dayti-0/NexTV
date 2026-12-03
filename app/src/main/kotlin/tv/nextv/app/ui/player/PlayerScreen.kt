@@ -119,6 +119,7 @@ import tv.nextv.app.data.db.GroupRow
 import tv.nextv.app.data.settings.AspectMode
 import tv.nextv.app.data.settings.RadioVisual
 import tv.nextv.app.ui.common.appViewModel
+import tv.nextv.app.ui.components.requestFocusWhenReady
 import tv.nextv.app.ui.components.edgeFade
 import tv.nextv.app.ui.components.Badge
 import tv.nextv.app.ui.components.ChannelLogo
@@ -1483,7 +1484,9 @@ fun ChannelMenu(
         withTimeoutOrNull(LIST_WAIT_MILLIS) { snapshotFlow { listReady(category) }.first { it } }
         runCatching { listState.scrollToItem(menu.initialIndex) }
         delay(50)
-        if (runCatching { currentFocus.requestFocus() }.isFailure && runCatching { firstFocus.requestFocus() }.isFailure) {
+        // La ligne de la chaîne en cours peut n'être placée qu'une image plus tard ; absente de la liste (autre
+        // catégorie) : la première chaîne, sinon le panneau. Une demande trop tôt échoue sans erreur.
+        if (!currentFocus.requestFocusWhenReady() && !runCatching { firstFocus.requestFocus() }.getOrDefault(false)) {
             runCatching { panelFocus.requestFocus() }
         }
         focusPlaced = true
@@ -1508,7 +1511,7 @@ fun ChannelMenu(
     LaunchedEffect(menu.open, focusPlaced, panelFocused) {
         if (!menu.open || !focusPlaced || panelFocused) return@LaunchedEffect
         delay(FOCUS_RECOVERY_MILLIS)
-        if (runCatching { firstFocus.requestFocus() }.isFailure) runCatching { panelFocus.requestFocus() }
+        if (!runCatching { firstFocus.requestFocus() }.getOrDefault(false)) runCatching { panelFocus.requestFocus() }
     }
     // Catégorie changée (gauche/droite) : un seul déplacement, une fois la nouvelle liste prête.
     // En attendant, le focus reste sur le panneau : aucune ligne de l'ancienne liste en surbrillance,

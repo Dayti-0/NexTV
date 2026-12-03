@@ -164,10 +164,12 @@ class FootballScheduleTest {
         assertTrue(first.probable)
         assertEquals("FR| DAZN LALIGA 2 (LIVE MATCH)", shown.getValue("Espanyol – Deportivo").channel?.name)
         assertEquals("FR| DAZN LALIGA 3 (LIVE MATCH)", shown.getValue("Osasuna – Athletic Club").channel?.name)
-        // Annoncé par le guide sur DAZN 2 : cette chaîne d'abord, la chaîne événement en plus.
+        // Annoncé aussi par le guide sur DAZN PPV 2 : pour la Liga, la chaîne « DAZN LALIGA … (LIVE MATCH) » reste la
+        // bonne (DAZN PPV restait noire, vidéo du 3/12/2026), elle passe en tête et s'ouvre par défaut.
         val classico = shown.getValue("Valencia – Real Madrid")
-        assertEquals(listOf("FR| DAZN PPV 2", "FR| DAZN LALIGA 4 (LIVE MATCH)"), classico.channels.map { it.name })
-        assertTrue(!classico.probable)
+        assertEquals(listOf("FR| DAZN LALIGA 4 (LIVE MATCH)", "FR| DAZN PPV 2"), classico.channels.map { it.name })
+        assertEquals("FR| DAZN LALIGA 4 (LIVE MATCH)", classico.channel?.name)
+        assertTrue(classico.probable)
         assertEquals(1, classico.otherChannels)
     }
 

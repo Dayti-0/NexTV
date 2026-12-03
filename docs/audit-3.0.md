@@ -62,7 +62,7 @@ Sources :
 ## Améliorations proposées
 
 - ☑ (0.2.243 : « Me rappeler » ; « Depuis le début » existait déjà pour les chaînes avec replay) Fiche d'un programme du guide : « Rappel » (prévenir au début) et « Regarder depuis le début ».
-- ☐ MMA dans le menu Classique (absent sur la Fire TV ; peut-être masqué dans ses réglages).
+- ✗ (pas un défaut : la tuile MMA du menu Classique est là sauf si « MMA » est coupé dans Réglages › Affichage, réglage partagé par les télés reliées ; vérifié sur la capture `05p_menu_premium`, 2/12) MMA dans le menu Classique (absent sur la Fire TV).
 
 ## Vérification de la 0.2.241 sur les télés (28/11)
 
@@ -74,3 +74,24 @@ Sources :
 - Nouveau : menu des chaînes figé sur la Fire TV avec un match en direct (mémoire Java pleine, nettoyée toutes les 0,4 s) →
   0.2.244 : le menu ne cherche plus que les matchs des prochaines heures (il relisait une semaine de programmes).
 - Nouveau : Retour sur un direct ouvre et ferme le menu des chaînes, rien ne disait comment quitter → 0.2.245 (indication).
+
+## Audit du 2/12/2026 (sans les télés : Pi relais arrêté le 1/12)
+
+Sources : code, tests (Robolectric), captures de la CI (`screenshots`) et rapport du lint.
+
+- ☑ (3.0.20) Guide : → sur une chaîne dont le guide est terminé, ou sur le dernier programme d'une ligne, faisait sauter la
+  sélection sur une autre chaîne ; une case plus large que l'écran (programme de plusieurs jours) aussi avec ← et →.
+  Trouvé par `GuideStressTest` (80 chaînes aux guides imparfaits : trous, chevauchements, cases vides ou à l'envers,
+  doublons) ; aucun plantage en descendant jusqu'en bas, la cause du plantage de la Fire TV « après la 25e chaîne » reste
+  inconnue (photo de « Dernier incident » à demander).
+- ☑ (3.0.20) Guide : aucune sélection à l'ouverture quand la première chaîne n'a pas de programme en cours.
+- ☑ (3.0.20) Live Center, « Reprendre la lecture » : légende coupée net après « S01E08 · » (une seule ligne).
+- ☑ (3.0.20) Téléphone : onglet de la section choisie caché sous l'heure (la rangée ne défilait pas jusqu'à lui ;
+  `bringIntoView` la faisait défiler jusqu'au bout, d'où un calcul explicite).
+- ☑ (3.0.20) Fiche d'un film : « (1 votes) ».
+- ☑ (3.0.20) Sélection posée trop tôt, sans effet ni repli : depuis Compose 1.9, `requestFocus()` sur un élément pas encore
+  composé rend `false` au lieu de lever une exception. Fenêtres de choix des réglages ouvertes sur le premier choix (pas celui
+  en cours, vérifié par `ChoiceDialogFocusTest`), mise à jour sur « Plus tard », « Ce soir » sans sélection, retours dans
+  Foot / MMA / « Ce soir » sans la reprise prévue, menu des chaînes sans repli. → `requestFocusWhenReady()`.
+- ☑ (3.0.20, demandes de l'utilisateur, vidéo du 3/12) Foot : chaîne d'un match noire sans erreur (DAZN PPV 1) → chaîne
+  suivante du match au bout de 10 s ; Liga : DAZN LALIGA (LIVE MATCH) en tête ; compétitions réduites.

@@ -108,14 +108,15 @@ class LiveScoreClient(
     }
 
     /**
-     * Matchs de toutes les compétitions dont le coup d'envoi tombe entre [fromMillis] et [toMillis],
+     * Matchs des compétitions suivies dont le coup d'envoi tombe entre [fromMillis] et [toMillis],
      * avec leur état, leur score et la minute de jeu. Seuls les jours de match de chaque compétition
      * sont demandés. `null` quand la source ne répond pas du tout.
      */
     suspend fun schedule(fromMillis: Long, toMillis: Long): List<ScheduledMatch>? {
         val first = dayOf(fromMillis)
         val last = dayOf(toMillis)
-        val leagues = LEAGUES.flatMap { (competition, slugs) -> slugs.map { competition to it } }
+        // Compétitions suivies seulement ([Competition.followed]) : moins de demandes, et pas de matchs à écarter ensuite.
+        val leagues = LEAGUES.filterKeys { it.followed }.flatMap { (competition, slugs) -> slugs.map { competition to it } }
         // Demandes en parallèle : un appareil lent n'attend pas chaque compétition à son tour.
         val results = coroutineScope {
             leagues.map { (competition, league) ->

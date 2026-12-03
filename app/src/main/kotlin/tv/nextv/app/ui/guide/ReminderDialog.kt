@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import tv.nextv.app.R
 import tv.nextv.app.data.reminders.ProgrammeReminder
+import tv.nextv.app.ui.components.requestFocusWhenReady
 import tv.nextv.app.ui.components.PillButton
 import tv.nextv.app.ui.components.PillStyle
 import tv.nextv.app.ui.components.ignoreHeldOk
@@ -35,7 +36,7 @@ import tv.nextv.app.ui.components.ignoreHeldOk
 @Composable
 fun ReminderDialog(reminder: ProgrammeReminder, onWatch: () -> Unit, onDismiss: () -> Unit) {
     val watchFocus = remember { FocusRequester() }
-    LaunchedEffect(reminder.key) { runCatching { watchFocus.requestFocus() } }
+    LaunchedEffect(reminder.key) { watchFocus.requestFocusWhenReady() }
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,

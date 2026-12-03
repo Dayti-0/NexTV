@@ -32,6 +32,7 @@ import tv.nextv.app.R
 import tv.nextv.app.data.update.UpdateFailure
 import tv.nextv.app.data.update.UpdateState
 import tv.nextv.app.ui.common.appContainer
+import tv.nextv.app.ui.components.requestFocusWhenReady
 import tv.nextv.app.ui.components.ignoreHeldOk
 import tv.nextv.app.ui.theme.NexTvColors
 import tv.nextv.core.update.AppRelease
@@ -95,7 +96,7 @@ fun UpdateDialog(
     onClose: () -> Unit,
 ) {
     val main = remember { FocusRequester() }
-    LaunchedEffect(state::class) { runCatching { main.requestFocus() } }
+    LaunchedEffect(state::class) { main.requestFocusWhenReady() }
     val release = when (state) {
         is UpdateState.Available -> state.release
         is UpdateState.NeedsPermission -> state.release

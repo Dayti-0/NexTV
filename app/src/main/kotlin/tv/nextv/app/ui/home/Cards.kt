@@ -50,6 +50,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import tv.nextv.app.R
@@ -298,6 +300,9 @@ fun ScrollingText(
 
 private const val MARQUEE_DELAY_MILLIS = 800
 
+/** Plus petite police de la ligne sous le titre d'une affiche (« S01E08 · reste 37 min » sur une affiche étroite). */
+private val SUBTITLE_MIN_FONT_SIZE = 9.sp
+
 @Composable
 fun SupportBadge(streamSupport: String, modifier: Modifier = Modifier) {
     when (StreamSupport.entries.firstOrNull { it.name == streamSupport } ?: StreamSupport.SUPPORTED) {
@@ -365,7 +370,16 @@ fun PosterCard(
                 Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                     Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     subtitle?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        // Deux lignes au plus, police réduite si un groupe insécable (« reste 37 min ») ne tient pas sur la
+                        // largeur : sur une ligne, « S01E08 · reste 37 min » s'arrêtait net à « S01E08 · ».
+                        val style = MaterialTheme.typography.bodySmall
+                        BasicText(
+                            it,
+                            style = style.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            autoSize = TextAutoSize.StepBased(minFontSize = SUBTITLE_MIN_FONT_SIZE, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+                        )
                     }
                 }
             }

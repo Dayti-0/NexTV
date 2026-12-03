@@ -68,6 +68,7 @@ import kotlinx.coroutines.delay
 import tv.nextv.app.R
 import tv.nextv.app.ui.common.appViewModel
 import tv.nextv.app.ui.common.frenchText
+import tv.nextv.app.ui.components.requestFocusWhenReady
 import tv.nextv.app.ui.components.ChannelLogo
 import tv.nextv.app.ui.components.EmptyState
 import tv.nextv.app.ui.components.FadingBottom
@@ -215,7 +216,7 @@ private fun EventList(
     if (backKey != null && cards.any { it.key == backKey }) {
         LaunchedEffect(backKey) {
             repeat(8) {
-                if (runCatching { backFocus.requestFocus() }.isSuccess) {
+                if (runCatching { backFocus.requestFocus() }.getOrDefault(false)) {
                     opened = null
                     return@LaunchedEffect
                 }
@@ -448,7 +449,7 @@ private fun androidx.compose.foundation.layout.RowScope.ChannelLine(card: MmaCar
 @Composable
 private fun EventSheet(card: MmaCard, now: Long, onWatch: (Long) -> Unit, onDismiss: () -> Unit) {
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
+    LaunchedEffect(Unit) { firstFocus.requestFocusWhenReady() }
     val window = rememberWindowInfo()
     // Gala du guide seul (pas de carte des combats) : fiche à la hauteur de son contenu.
     val hasFights = card.event?.fights.orEmpty().isNotEmpty()

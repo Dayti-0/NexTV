@@ -6,7 +6,16 @@ import java.text.Normalizer
  * Compétitions de la section « Foot ». [apiId] : identifiant football-data.org pour celles que
  * son offre gratuite couvre ; les autres ne sont trouvées que dans le guide des programmes.
  */
-enum class Competition(val label: String, val apiId: Int?) {
+enum class Competition(
+    val label: String,
+    val apiId: Int?,
+    /**
+     * Matchs suivis par la section Foot (et le menu des matchs du lecteur) : championnats, Coupe de France, sélections
+     * et Ligue des champions seulement, à la demande de l'utilisateur (3/12/2026 : « trop de ligues »). Les autres
+     * restent reconnues dans le guide (titres, diffuseurs), sans être cherchées dans le calendrier.
+     */
+    val followed: Boolean = true,
+) {
     LIGUE_1("Ligue 1", 2015),
     LIGUE_2("Ligue 2", null),
     COUPE_DE_FRANCE("Coupe de France", null),
@@ -14,11 +23,11 @@ enum class Competition(val label: String, val apiId: Int?) {
     LA_LIGA("Liga", 2014),
     SERIE_A("Serie A", 2019),
     BUNDESLIGA("Bundesliga", 2002),
-    SUPER_LIG("Süper Lig", null),
-    LIGA_PORTUGAL("Liga Portugal", null),
+    SUPER_LIG("Süper Lig", null, followed = false),
+    LIGA_PORTUGAL("Liga Portugal", null, followed = false),
     CHAMPIONS_LEAGUE("Ligue des champions", 2001),
-    EUROPA_LEAGUE("Ligue Europa", null),
-    CONFERENCE_LEAGUE("Ligue Conférence", null),
+    EUROPA_LEAGUE("Ligue Europa", null, followed = false),
+    CONFERENCE_LEAGUE("Ligue Conférence", null, followed = false),
     NATIONAL_TEAMS("Équipes nationales", null),
     ;
 

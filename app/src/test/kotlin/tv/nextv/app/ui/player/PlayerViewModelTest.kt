@@ -71,6 +71,45 @@ class PlayerViewModelTest {
         do idle() while (viewModel.state.value.channelName == before && System.nanoTime() < deadline)
     }
 
+    /**
+     * Serveur local qui accepte les connexions sans jamais répondre : un flux qui ne démarre pas, sans erreur (comme
+     * DAZN PPV 1, noire pendant un match). Le port 9 refuse au contraire tout de suite (erreur immédiate).
+     */
+    private val silentServer: java.net.ServerSocket by lazy {
+        java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1")).also { server ->
+            val held = java.util.Collections.synchronizedList(mutableListOf<java.net.Socket>())
+            Thread {
+                while (!server.isClosed) runCatching { held += server.accept() }
+            }.apply { isDaemon = true }.start()
+        }
+    }
+
+    private fun silentUrl(index: Int) = "http://127.0.0.1:${silentServer.localPort}/live/$index.ts"
+
+    /**
+     * Serveur local qui envoie autre chose qu'une vidéo : erreur immédiate, sans nouvelles tentatives du lecteur (un 404,
+     * lui, est redemandé pendant ~15 s avant d'être signalé).
+     */
+    private val garbageServer: java.net.ServerSocket by lazy {
+        java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1")).also { server ->
+            Thread {
+                while (!server.isClosed) {
+                    val client = runCatching { server.accept() }.getOrNull() ?: continue
+                    Thread {
+                        client.use {
+                            runCatching {
+                                it.getInputStream().bufferedReader().readLine()
+                                val body = "ceci n'est pas une vidéo ".repeat(400).toByteArray()
+                                it.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray() + body)
+                                it.getOutputStream().flush()
+                            }
+                        }
+                    }.apply { isDaemon = true }.start()
+                }
+            }.apply { isDaemon = true }.start()
+        }
+    }
+
     private fun open(channelId: Long): Pair<PlayerViewModel, ViewModelStore> {
         val viewModel = PlayerViewModel(container, SavedStateHandle(mapOf(PlayerViewModel.ARG_CHANNEL_ID to channelId)), application)
         // Fermeture de l'écran : comme le fait la navigation.
@@ -878,7 +917,8 @@ class PlayerViewModelTest {
                 listOf(
                     "TF1" to "TNT", "Canal+" to "CANAL+", "Canal+ Sport 2" to "CANAL+", "Canal+ Live 1" to "CANAL+", "DAZN 1" to "SPORT",
                 ).mapIndexed { index, (name, group) ->
-                    Channel(position = index, name = name, stream = StreamDescriptor("http://127.0.0.1:9/live/$index.ts"), groupTitle = group, title = name)
+                    // Flux muets : une erreur ferait passer le lecteur tout seul à la chaîne suivante du match.
+                    Channel(position = index, name = name, stream = StreamDescriptor(silentUrl(index)), groupTitle = group, title = name)
                 },
             )
             id
@@ -920,6 +960,67 @@ class PlayerViewModelTest {
         awaitOtherChannel(viewModel, before)
         assertEquals("TF1", viewModel.state.value.channelName)
         assertEquals(null, viewModel.state.value.matchPosition)
+        store.clear()
+    }
+
+    /** Match sur trois chaînes (la première refuse la connexion, les autres sont muettes) : identifiants et magasin. */
+    private fun matchPlaylist(firstUrl: String): Pair<MenuMatch, Map<String, Long>> {
+        val sourceId = runBlocking {
+            val id = container.sourceRepository.add(SourceInput(name = "Match", location = SourceLocation.Remote("http://127.0.0.1:9/match2.m3u")))
+            container.playlistStore.replaceChannels(
+                id,
+                listOf("DAZN PPV 1", "DAZN LALIGA 2", "ESPN Deportes").mapIndexed { index, name ->
+                    Channel(position = index, name = name, stream = StreamDescriptor(if (index == 0) firstUrl else silentUrl(10 + index)), groupTitle = "SPORT", title = name)
+                },
+            )
+            id
+        }
+        val ids = listOf("live:dazn ppv 1", "live:dazn laliga 2", "live:espn deportes").associateWith { key ->
+            runBlocking { checkNotNull(container.channelDao.primaryIdByKey(sourceId, key)) }
+        }
+        return MenuMatch(Category.Match("LA_LIGA-1-Barcelona – Atlético", "Barcelona – Atlético"), ids.values.toList()) to ids
+    }
+
+    /** Chaîne d'un match illisible avant d'avoir rien montré : la suivante du match s'ouvre tout de suite. */
+    @Test
+    fun aMatchChannelThatFailsOpensTheNextChannelOfTheMatch() {
+        val (match, ids) = matchPlaylist(firstUrl = "http://127.0.0.1:${garbageServer.localPort}/live/dead.ts")
+        container.pendingMatch.value = match
+        val viewModel = PlayerViewModel(container, SavedStateHandle(mapOf(PlayerViewModel.ARG_CHANNEL_ID to ids.getValue("live:dazn ppv 1"))), application)
+        val store = ViewModelStore().apply { put("player", viewModel) }
+        viewModel.onStart()
+        awaitOtherChannel(viewModel, null)
+        // Le lecteur n'avance qu'avec l'horloge : par pas de 200 ms, moins de 10 s en tout (avant le délai sans image).
+        var waited = 0L
+        while (viewModel.state.value.channelName == "DAZN PPV 1" && waited < 6_000) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200))
+            Thread.sleep(30)
+            waited += 200
+        }
+        idle()
+        assertEquals("DAZN LALIGA 2", viewModel.state.value.channelName)
+        assertTrue(viewModel.state.value.qualityNotice.orEmpty(), viewModel.state.value.qualityNotice.orEmpty().contains("DAZN PPV 1"))
+        assertNull(viewModel.state.value.error)
+        store.clear()
+    }
+
+    /** Chaîne d'un match qui ne montre rien, sans erreur : au bout de 10 s, la suivante du match. */
+    @Test
+    fun aMatchChannelThatShowsNothingOpensTheNextChannelAfterAWhile() {
+        val (match, ids) = matchPlaylist(firstUrl = silentUrl(0))
+        container.pendingMatch.value = match
+        val viewModel = PlayerViewModel(container, SavedStateHandle(mapOf(PlayerViewModel.ARG_CHANNEL_ID to ids.getValue("live:dazn ppv 1"))), application)
+        val store = ViewModelStore().apply { put("player", viewModel) }
+        viewModel.onStart()
+        awaitOtherChannel(viewModel, null)
+        assertEquals("DAZN PPV 1", viewModel.state.value.channelName)
+        // Pas encore : un démarrage lent n'est pas un échec.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(7))
+        idle()
+        assertEquals("DAZN PPV 1", viewModel.state.value.channelName)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(4))
+        awaitOtherChannel(viewModel, "DAZN PPV 1")
+        assertEquals("DAZN LALIGA 2", viewModel.state.value.channelName)
         store.clear()
     }
 

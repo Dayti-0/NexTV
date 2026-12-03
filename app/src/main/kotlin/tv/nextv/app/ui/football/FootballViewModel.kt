@@ -360,6 +360,14 @@ internal fun scheduledMatches(
         val guessed = probable[match].orEmpty()
             .map { GuideChannel(it.id, it.title.ifBlank { it.name }, null, it.logoUrl, emptyList()) }
             .filter { channel -> guideChannels.none { it.id == channel.id } }
+        // Liga : les chaînes « DAZN LALIGA … (LIVE MATCH ONLY) » d'abord, annoncées puis probables. Celles que le guide
+        // annonce aussi (DAZN PPV 1…) restaient noires, la bonne était la chaîne événement (vidéo du 3/12/2026).
+        val feeds = if (match.competition == Competition.LA_LIGA) {
+            guideChannels.filter { EventChannels.parse(it.name)?.competition == Competition.LA_LIGA } + guessed
+        } else {
+            emptyList()
+        }
+        val channels = if (feeds.isEmpty()) guideChannels + guessed else feeds + (guideChannels - feeds.toSet())
         val first = shows.firstOrNull()
         val live = match.status == MatchStatus.LIVE
         val finished = match.status == MatchStatus.FINISHED
@@ -379,12 +387,13 @@ internal fun scheduledMatches(
             endMillis = end,
             homeCrest = match.home.crestUrl,
             awayCrest = match.away.crestUrl,
-            // Sans chaîne de la playlist dans le guide : la chaîne événement probable, qui se regarde.
-            channel = first?.let(::channelOf) ?: guessed.firstOrNull(),
+            // Sans chaîne de la playlist dans le guide : la chaîne événement probable, qui se regarde. Liga : la première
+            // chaîne « DAZN LALIGA … (LIVE MATCH ONLY) ».
+            channel = feeds.firstOrNull() ?: first?.let(::channelOf) ?: guessed.firstOrNull(),
             programme = first?.let(::programmeOf),
             guideChannel = first?.takeIf { it.channelId == null && guessed.isEmpty() }?.channelName,
             otherChannels = (shows.size + guessed.size - 1).coerceAtLeast(0),
-            channels = guideChannels + guessed,
+            channels = channels,
             probableChannels = guessed.mapTo(HashSet()) { it.id },
             homeScore = match.homeScore.takeIf { live || finished },
             awayScore = match.awayScore.takeIf { live || finished },

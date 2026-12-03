@@ -143,7 +143,7 @@ fun SourceEditorContent(
         if (!state.imported) return@LaunchedEffect
         // Le bouton peut ne pas être encore placé à la première image.
         repeat(5) {
-            if (runCatching { saveFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+            if (runCatching { saveFocus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
             delay(100)
         }
     }

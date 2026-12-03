@@ -68,6 +68,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -358,11 +359,14 @@ private fun GuideGrid(
     // Haut / bas : la frise horaire reste en place (le programme visé couvre l'heure affichée) ;
     // gauche / droite la font défiler comme avant.
     var timelineLocked by remember { mutableStateOf(false) }
-    val firstLive = state.channels.firstOrNull()?.let { channel -> channel.programmes.firstOrNull { it.isLive(state.now) } }
+    val firstChannel = state.channels.firstOrNull()
+    val firstLive = firstChannel?.let { channel -> channel.programmes.firstOrNull { it.isLive(state.now) } }
     // Guide ouvert en parcourant les onglets du haut : le focus y reste.
     val tabsFocused = LocalTabsFocused.current
-    if (requestInitialFocus && initialScrollDone && !initialFocusDone && firstLive != null && back == null) {
-        LaunchedEffect(firstLive) {
+    // Première chaîne sans programme en cours (guide terminé, pas encore commencé) : son nom prend la sélection (rien
+    // n'était sélectionné, et la première touche partait dans les catégories du haut).
+    if (requestInitialFocus && initialScrollDone && !initialFocusDone && firstChannel != null && back == null) {
+        LaunchedEffect(firstChannel.id, firstLive) {
             // Frise figée sur l'heure actuelle : le programme en cours de la première chaîne a pu commencer des
             // heures plus tôt (TF1 depuis 05:50, vu sur la box à 11:02), le sélectionner faisait défiler la frise
             // jusqu'à son début. Gauche / droite la libèrent comme d'habitude.
@@ -637,6 +641,10 @@ private fun GuideRow(
     // dizaines de cases par chaîne pour une poignée à l'écran. Recalculé seulement quand une case entre dans cette
     // zone ou en sort, pas à chaque pixel de défilement.
     val minutePx = with(LocalDensity.current) { minuteWidth.toPx() }
+    // Heure au bord gauche de la frise à l'écran.
+    val screenStart = { state.windowStart + (scroll.value / minutePx * 60_000).toLong() }
+    val first = shown.firstOrNull()
+    val last = shown.lastOrNull()
     val drawnRange by remember(shown, state.windowStart, minutePx) {
         derivedStateOf {
             val viewportPx = scroll.viewportSize.takeIf { it > 0 } ?: DEFAULT_VIEWPORT_PX
@@ -654,7 +662,23 @@ private fun GuideRow(
     Row(Modifier.fillMaxWidth().height(rowHeight)) {
         FocusSurface(
             onClick = onPlay,
-            modifier = Modifier.width(channelColumnWidth).fillMaxHeight().focusRequester(channelRequester),
+            modifier = Modifier
+                .width(channelColumnWidth)
+                .fillMaxHeight()
+                .focusRequester(channelRequester)
+                .then(if (focusRequester != null && shown.none { it.isLive(state.now) }) Modifier.focusRequester(focusRequester) else Modifier)
+                // → : la première case de cette ligne à l'écran (ou après), même commencée bien avant le bord (programme
+                // de plusieurs jours, que la recherche habituelle ne voyait pas « à droite ») ; rien à l'écran ni après
+                // (guide de la chaîne terminé) : la sélection reste là. Elle sautait sinon sur une autre chaîne.
+                .focusProperties {
+                    val from = screenStart()
+                    val ahead = shown.firstOrNull { it.startMillis >= from } ?: shown.lastOrNull { it.stopMillis > from }
+                    right = when {
+                        ahead == null -> FocusRequester.Cancel
+                        ahead in drawn -> requesters.getValue(ahead)
+                        else -> FocusRequester.Default
+                    }
+                },
             shape = MaterialTheme.shapes.small,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             focusScale = 1f,
@@ -712,7 +736,13 @@ private fun GuideRow(
                                 .fillMaxHeight()
                                 .padding(end = 4.dp)
                                 .focusRequester(requesters.getValue(programme))
-                                .then(if (live && focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
+                                .then(if (live && focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                                // Premier programme connu de la chaîne : ← va sur son nom ; dernier : → ne fait rien. Une case plus
+                                // large que l'écran (programme « non communiqué » de plusieurs jours) sautait sinon sur une autre chaîne.
+                                .focusProperties {
+                                    if (programme == first) left = channelRequester
+                                    if (programme == last) right = FocusRequester.Cancel
+                                },
                             onClick = { onOpen(programme) },
                             onFocus = { onFocus(programme) },
                         )

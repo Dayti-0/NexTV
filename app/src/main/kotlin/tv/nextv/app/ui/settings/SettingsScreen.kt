@@ -12,6 +12,7 @@ import tv.nextv.app.ui.player.detailRes
 import tv.nextv.app.ui.player.labelRes
 import tv.nextv.app.player.AdRecordings
 import androidx.compose.runtime.DisposableEffect
+import tv.nextv.app.ui.components.requestFocusWhenReady
 import tv.nextv.app.ui.components.FadingBottom
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -1338,7 +1339,8 @@ internal fun ChoiceDialog(
     onDismiss: () -> Unit,
 ) {
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
+    // Choix en cours sélectionné (la fenêtre pose sinon la sélection sur son premier choix).
+    LaunchedEffect(Unit) { firstFocus.requestFocusWhenReady() }
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
@@ -1424,7 +1426,7 @@ internal fun AdRecordingsDialog(
         onDispose { share?.close() }
     }
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
+    LaunchedEffect(Unit) { firstFocus.requestFocusWhenReady() }
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,

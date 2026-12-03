@@ -4,6 +4,19 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.20
+- Foot : une chaîne d'un match qui ne marche pas (rien à l'écran au bout de 10 s, ou erreur) laisse place toute seule à la chaîne suivante du match
+- Foot, Liga : la chaîne « DAZN LALIGA … (LIVE MATCH ONLY) » passe en tête des chaînes du match et s'ouvre par défaut (DAZN PPV restait noire)
+- Foot : seulement les championnats (Ligue 1, Ligue 2, Premier League, Liga, Serie A, Bundesliga), la Coupe de France, les équipes nationales et la Ligue des champions
+- Réglages : les fenêtres de choix (qualité, interface, région…) s'ouvrent sur le choix en cours, et non sur le premier ; la mise à jour proposée au lancement s'ouvre sur « Installer »
+- Retour de la lecture dans Foot, MMA et « Ce soir » : le match ou le programme ouvert reprend la sélection ; « Ce soir » sélectionne le premier programme à l'ouverture
+- Menu des chaînes du lecteur : la sélection se pose sur la chaîne en cours même quand la liste met un instant à s'afficher
+- Guide TV : → sur une chaîne dont le guide est terminé, ou sur le dernier programme d'une chaîne, ne fait plus sauter la sélection sur une autre chaîne ; ← et → sur un programme de plusieurs jours restent aussi sur sa chaîne
+- Guide TV : quand la première chaîne n'a pas de programme en cours, son nom est sélectionné à l'ouverture (rien ne l'était)
+- Reprendre la lecture (affiches de Live Center) : l'épisode et le temps restant s'affichent en entier (« S01E08 · » restait seul) ; « À suivre : S02E03 » pour l'épisode suivant
+- Téléphone : l'onglet de la section choisie (Séries, Guide TV, Foot…) n'est plus caché sous l'heure
+- Fiche d'un film : « 1 vote » au singulier, et les milliers séparés (« 1 842 votes »)
+
 ## 3.0.19
 - Analyse des pubs automatique de la nuit retirée (commande du Pi relais) : l'enregistrement d'analyse se lance de nouveau seulement à la main, depuis les options du lecteur
 

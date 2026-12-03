@@ -125,4 +125,16 @@ class FootballMatchesTest {
             of("Football : Ligue Europa", "Crystal Palace / Hoffenheim", description = "En direct. Rediffusion demain à 12h."),
         )
     }
+
+    /** Section Foot : championnats, Coupe de France, sélections et Ligue des champions seulement (demande du 3/12/2026). */
+    @Test
+    fun `only the competitions the user asked for are followed`() {
+        assertEquals(
+            listOf(
+                Competition.LIGUE_1, Competition.LIGUE_2, Competition.COUPE_DE_FRANCE, Competition.PREMIER_LEAGUE, Competition.LA_LIGA,
+                Competition.SERIE_A, Competition.BUNDESLIGA, Competition.CHAMPIONS_LEAGUE, Competition.NATIONAL_TEAMS,
+            ),
+            Competition.entries.filter { it.followed },
+        )
+    }
 }

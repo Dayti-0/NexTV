@@ -171,6 +171,16 @@ class PlayerViewModel(
     /** Direct figé sans erreur (plus d'images ni de position depuis 20 s) : rouvert comme une coupure. */
     private val liveStall = LiveStallWatch()
 
+    /**
+     * Match regardé sur plusieurs chaînes : celles essayées sans qu'aucune image n'arrive, depuis le dernier choix de
+     * l'utilisateur. La suivante du match est ouverte toute seule ([nextMatchChannel]).
+     */
+    private val matchChannelsFailed = HashSet<Long>()
+    private var matchStartJob: Job? = null
+
+    /** Message montré avec la prochaine chaîne ouverte (bascule automatique vers une autre chaîne du match). */
+    private var nextLoadNotice: String? = null
+
     /** Direct fermé en quittant l'écran (veille, autre application) : à rouvrir au retour. */
     private var reopenLiveOnStart = false
 
@@ -1075,7 +1085,11 @@ class PlayerViewModel(
         if (id != session.listed?.id) load(id)
     }
 
-    private fun load(id: Long) {
+    /** @param automatic chaîne ouverte par le lecteur lui-même (bascule vers une autre chaîne du match), pas par l'utilisateur. */
+    private fun load(id: Long, automatic: Boolean = false) {
+        matchStartJob?.cancel()
+        // Choix de l'utilisateur (zapping, menu…) : toutes les chaînes du match peuvent de nouveau être essayées.
+        if (!automatic) matchChannelsFailed.clear()
         // Autre titre (ou nouvel essai) : de nouveau le lecteur de l'appli, VLC seulement s'il le faut.
         releaseVlc()
         vlcTried = false
@@ -1091,6 +1105,15 @@ class PlayerViewModel(
         handle[ARG_CHANNEL_ID] = id
         loadJob?.cancel()
         loadJob = viewModelScope.launch { loadChannel(id) }
+        // Chaîne d'un match qui ne montre toujours rien, sans erreur, quelques secondes après son ouverture (toutes
+        // versions et nouveaux essais compris) : la suivante du match (DAZN PPV 1 restait noire pendant que DAZN LALIGA 2
+        // diffusait le match, vidéo du 3/12/2026).
+        matchStartJob = viewModelScope.launch {
+            delay(MATCH_START_TIMEOUT_MILLIS)
+            if (!liveRetries.hasPlayed && state.value.error == null && started.value) {
+                nextMatchChannel("aucune image après ${MATCH_START_TIMEOUT_MILLIS / 1_000} s")
+            }
+        }
     }
 
     private suspend fun loadChannel(id: Long) {
@@ -1153,7 +1176,7 @@ class PlayerViewModel(
         }
         val firstId = quality.currentChannelId ?: startId
         val variant = if (firstId == requested.id) requested else dao.get(firstId) ?: requested
-        playVariant(variant, notice = null)
+        playVariant(variant, notice = nextLoadNotice.also { nextLoadNotice = null })
     }
 
     /** Lance la lecture d'une version précise de la chaîne. */
@@ -1355,6 +1378,25 @@ class PlayerViewModel(
         }
     }
 
+    /**
+     * Chaîne d'un match qui ne marche pas (erreur, ou aucune image après [MATCH_START_TIMEOUT_MILLIS]) avant d'avoir
+     * joué : la chaîne suivante du match pas encore essayée est ouverte tout de suite, plutôt que des relances ou un
+     * écran noir. @return faux sans autre chaîne (match sur une seule chaîne, toutes essayées, chaîne qui a déjà joué) :
+     * la suite habituelle (autre qualité, message d'erreur) s'applique.
+     */
+    private fun nextMatchChannel(reason: String): Boolean {
+        val current = session.listed ?: return false
+        if (!watchingLive || liveRetries.hasPlayed) return false
+        val ids = activeMatch(current)?.channelIds?.takeIf { it.size > 1 } ?: return false
+        matchChannelsFailed += current.id
+        val index = ids.indexOf(current.id)
+        val next = (1 until ids.size).map { ids[(index + it) % ids.size] }.firstOrNull { it !in matchChannelsFailed } ?: return false
+        container.logger.info(TAG, "Chaîne du match sans image ($reason) : ${state.value.channelName} → chaîne suivante du match")
+        nextLoadNotice = resources.getString(R.string.player_match_next_channel, state.value.channelName)
+        load(next, automatic = true)
+        return true
+    }
+
     private fun handleError(error: PlaybackException) {
         val player = engine.current ?: return
         val playbackRequest = session.request ?: return
@@ -1402,6 +1444,8 @@ class PlayerViewModel(
             return
         }
         if (failure != null && recoverFromCodecFailure(failure, player)) return
+        // Chaîne d'un match qui n'a encore rien montré : la suivante du match, sans attendre (demande de l'utilisateur).
+        if (nextMatchChannel(error.errorCodeName)) return
         // Direct qui jouait, coupé (réseau, serveur) : d'abord rouvert dans la même qualité (deux fois). Une coupure
         // passagère du fournisseur faisait descendre la qualité aussitôt, et elle y restait.
         if (failure == null && error.errorCode in RETRIABLE_LIVE_ERRORS && liveRetries.hasPlayed &&
@@ -1862,6 +1906,13 @@ class PlayerViewModel(
 
         /** Lecture sans coupure pendant ce temps : les relances repartent de zéro. */
         private const val LIVE_STABLE_MILLIS = 30_000L
+
+        /**
+         * Chaîne d'un match qui ne montre toujours rien après ce délai : la chaîne suivante du match (si elle existe). Même
+         * seuil que la qualité automatique pour un chargement trop long ; une connexion refusée n'est signalée en erreur
+         * par le lecteur qu'après ~15 s de nouvelles tentatives.
+         */
+        private const val MATCH_START_TIMEOUT_MILLIS = 10_000L
 
         /** Erreurs d'un direct qu'une réouverture peut régler : réseau, serveur, flux abîmé. Pas le décodage. */
         private val RETRIABLE_LIVE_ERRORS = setOf(

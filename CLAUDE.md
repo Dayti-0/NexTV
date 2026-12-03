@@ -111,6 +111,11 @@ Commandes :
   ailleurs : suivre la sélection image par image (`HomeFocusTest.streamingCategoryPickKeepsTheFocusInTheList`).
 - Le lint ne tourne pas toujours ici (dépôt Maven qui limite les requêtes) : regarder le résultat de la CI après
   chaque envoi (`Android build & lint`), et corriger dans la version suivante.
+- Compose 1.9 : `FocusRequester.requestFocus()` ne lève plus d'exception quand l'élément n'existe pas encore, il rend
+  `false` (et écrit « FocusRequester is not initialized » dans la sortie). Tester son résultat (`getOrDefault(false)`),
+  jamais `runCatching { … }.isSuccess` / `.isFailure`. Contenu d'une fenêtre (`Dialog`, demande faite avant elle) ou élément
+  d'une liste paresseuse : `requestFocusWhenReady()` (`Components.kt`, réessaie à chaque image) ; sinon la fenêtre pose la
+  sélection sur son premier élément (choix des réglages sur le premier choix, mise à jour sur « Plus tard » : 3.0.20).
 - Tests qui lancent la vraie application (`ActivityScenario` / `MainActivity`) : l'API de GitHub répond (ici comme sur la
   CI), et la version de test « 0.2.0 » paraît ancienne. La proposition de mise à jour au lancement s'ouvrait alors au
   milieu du test, dans une seconde fenêtre qui prenait la sélection (échecs au hasard, surtout sur la CI) : elle est
@@ -386,6 +391,13 @@ Commandes :
   d'une catégorie choisie vide moins de 1,5 s (`EMPTY_LIST_CONFIRM_MILLIS`) : pas prise pour une catégorie vide (le volet
   restait ouvert sur la box, cause exacte non reproduite). Rangées de Streaming : `LazyListState` créé sur la rangée de
   `lastOpened` (en plus de `RestoreRow`) ; saut « haut de page → rangée » vu en vidéo sur la box, non reproduit ici.
+- Foot (3.0.20, demandes de l'utilisateur du 3/12/2026) : compétitions suivies seulement (`Competition.followed` : championnats,
+  Coupe de France, sélections, Ligue des champions ; Süper Lig, Liga Portugal, Ligue Europa et Conférence ne sont plus demandées
+  à ESPN ni listées) ; Liga : chaînes « DAZN LALIGA … (LIVE MATCH ONLY) » en tête et ouvertes par défaut (`scheduledMatches`,
+  DAZN PPV restait noire) ; chaîne d'un match qui n'a rien montré (erreur, ou rien après `MATCH_START_TIMEOUT_MILLIS` = 10 s)
+  → chaîne suivante du match pas encore essayée (`PlayerViewModel.nextMatchChannel`, `matchChannelsFailed` remis à zéro à
+  chaque choix de l'utilisateur). Un 404 ou une connexion refusée n'est signalé par ExoPlayer qu'après ~15 s de nouvelles
+  tentatives : c'est le délai qui bascule.
 - Matchs dans le lecteur (0.2.235) : le calcul de la section Foot est partagé (`ui/football/FootballMatchesFeed.kt`, sorti
   de `FootballViewModel`) ; `ChannelMenuController.liveMatches` le suit tant que le menu est ouvert ou qu'un match est
   regardé (`state.match`), un calcul par playlist (`feeds`). Chaque match en direct (`menuMatchesOf` : coup d'envoi passé ou

@@ -1127,15 +1127,18 @@ internal fun ShelfPoster(
     }
 }
 
-/** « S01E08 · reste 12 min », « Épisode suivant : S01E09 » ou « Reste 1 h 15 ». */
+/**
+ * « S01E08 · reste 12 min », « À suivre : S01E09 » ou « Reste 1 h 15 ». Sur deux lignes (affiche étroite), la coupure
+ * ne tombe qu'après « · » ou « : » : « reste 12 min » et « 1 h 15 » restent entiers (espaces insécables).
+ */
 @Composable
 internal fun continueDetail(item: ProgressEntity): String? {
-    val remaining = (item.durationMs - item.positionMs).coerceAtLeast(0)
+    val remaining = formatDuration((item.durationMs - item.positionMs).coerceAtLeast(0)).replace(' ', ' ')
     return when {
         item.episodeLabel != null && item.positionMs <= 0 -> stringResource(R.string.home_continue_next, item.episodeLabel)
-        item.episodeLabel != null && item.durationMs > 0 -> stringResource(R.string.home_continue_episode, item.episodeLabel, formatDuration(remaining))
+        item.episodeLabel != null && item.durationMs > 0 -> stringResource(R.string.home_continue_episode, item.episodeLabel, remaining)
         item.episodeLabel != null -> item.episodeLabel
-        item.durationMs > 0 -> stringResource(R.string.home_continue_remaining, formatDuration(remaining))
+        item.durationMs > 0 -> stringResource(R.string.home_continue_remaining, remaining)
         else -> null
     }
 }

@@ -162,9 +162,9 @@
     <string name="resume_clear_hint">Appui long sur une affiche pour la retirer de la liste</string>
     <string name="home_continue_empty_title">Rien à reprendre</string>
     <string name="home_continue_empty">Aucun film ni épisode en cours.</string>
-    <string name="home_continue_remaining">Reste %1$s</string>
-    <string name="home_continue_episode">%1$s · reste %2$s</string>
-    <string name="home_continue_next">Épisode suivant : %1$s</string>
+    <string name="home_continue_remaining">Reste\u00A0%1$s</string>
+    <string name="home_continue_episode">%1$s\u00A0· reste\u00A0%2$s</string>
+    <string name="home_continue_next">À\u00A0suivre\u00A0: %1$s</string>
     <string name="home_all_movies">Tous les films</string>
     <string name="home_all_series">Toutes les séries</string>
     <string name="home_search_movies">Rechercher un film</string>
@@ -292,7 +292,6 @@
     <string name="detail_version_number">Version %1$d/%2$d</string>
     <string name="detail_favorite">Ajouter aux favoris</string>
     <string name="detail_unfavorite">Retirer des favoris</string>
-    <string name="detail_rating">%1$s/10 (%2$d votes)</string>
     <string name="detail_season">Saison %1$d</string>
     <string name="detail_episodes">Épisodes</string>
     <string name="detail_episode">Épisode %1$d</string>
@@ -375,6 +374,7 @@
     <string name="player_replay">Replay</string>
     <string name="player_rebroadcast">Rediffusion</string>
     <string name="player_replay_unavailable">Ce programme n’est pas disponible en replay.</string>
+    <string name="player_match_next_channel">%1$s ne marchait pas : chaîne suivante du match</string>
     <string name="player_backup_server">Serveur principal injoignable : lecture par un serveur de secours</string>
     <string name="player_channel_list">Chaînes</string>
     <string name="player_paused">En pause</string>
@@ -979,6 +979,10 @@
     <string name="error_out_of_memory">Contenu trop volumineux pour la mémoire de l’appareil : les données précédentes sont conservées.</string>
     <string name="error_unknown">Erreur inattendue.</string>
 
+    <plurals name="detail_rating">
+        <item quantity="one">%1$s/10 (%2$s vote)</item>
+        <item quantity="other">%1$s/10 (%2$s votes)</item>
+    </plurals>
     <plurals name="football_other_channels">
         <item quantity="one">+%d autre chaîne</item>
         <item quantity="other">+%d autres chaînes</item>

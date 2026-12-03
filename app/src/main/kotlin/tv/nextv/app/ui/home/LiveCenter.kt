@@ -150,7 +150,9 @@ internal fun LiveCenterSection(
     val railRight = if (banner != null) {
         Modifier.onKeyEvent { event ->
             if (event.key != Key.DirectionRight) return@onKeyEvent false
-            if (event.type == KeyEventType.KeyDown) runCatching { listFocus.requestFocus() }.isSuccess else true
+            // Touche toujours prise : la mosaïque pas encore prête ne laisse pas la sélection partir vers les onglets.
+            if (event.type == KeyEventType.KeyDown) runCatching { listFocus.requestFocus() }
+            true
         }
     } else {
         Modifier

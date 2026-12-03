@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -493,7 +494,12 @@ private fun Rating(stars: Double, details: MediaDetails) {
         }
         val rating = details.rating ?: 0.0
         Text(
-            stringResource(R.string.detail_rating, NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }.format(rating), details.voteCount),
+            pluralStringResource(
+                R.plurals.detail_rating,
+                details.voteCount,
+                NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }.format(rating),
+                NumberFormat.getIntegerInstance().format(details.voteCount),
+            ),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 8.dp),

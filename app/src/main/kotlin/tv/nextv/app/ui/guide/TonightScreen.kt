@@ -1,5 +1,6 @@
 package tv.nextv.app.ui.guide
 
+import tv.nextv.app.ui.components.requestFocusWhenReady
 import tv.nextv.app.ui.components.startPadding
 import tv.nextv.app.ui.components.FadingBottom
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -89,7 +91,7 @@ internal fun TonightView(
             listState.scrollToItem(back[0])
             initialFocusDone = true
             repeat(8) {
-                if (runCatching { backFocus.requestFocus() }.isSuccess) {
+                if (runCatching { backFocus.requestFocus() }.getOrDefault(false)) {
                     opened = null
                     return@LaunchedEffect
                 }
@@ -100,7 +102,8 @@ internal fun TonightView(
     }
     if (window.isTv && !initialFocusDone && state.rows.isNotEmpty() && back == null) {
         LaunchedEffect(Unit) {
-            if (!tabsFocused()) runCatching { firstBlock.requestFocus() }
+            // Première ligne d'une liste paresseuse : composée une image plus tard.
+            if (!tabsFocused()) firstBlock.requestFocusWhenReady()
             initialFocusDone = true
         }
     }
@@ -216,7 +219,12 @@ private fun TonightLine(
     if (wide) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ChannelCell(channel, numbered, Modifier.width(channelWidth))
-            row.first?.let { ProgrammeCell(it, now, main = true, Modifier.weight(1.15f).then(requesterFor(0)?.let { r -> Modifier.focusRequester(r) } ?: Modifier), onFocus, onOpen) }
+            row.first?.let {
+                val first = Modifier.weight(1.15f).then(requesterFor(0)?.let { r -> Modifier.focusRequester(r) } ?: Modifier)
+                    // Pas de deuxième partie de soirée : → ne saute pas sur celle d'une autre chaîne.
+                    .then(if (row.second == null) Modifier.focusProperties { right = FocusRequester.Cancel } else Modifier)
+                ProgrammeCell(it, now, main = true, first, onFocus, onOpen)
+            }
             if (row.second != null) {
                 ProgrammeCell(row.second, now, main = false, Modifier.weight(1f).then(requesterFor(1)?.let { r -> Modifier.focusRequester(r) } ?: Modifier), onFocus, onOpen)
             } else {

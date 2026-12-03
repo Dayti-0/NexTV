@@ -359,6 +359,23 @@ private object HeldOk {
 private val OK_KEYS = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
 /**
+ * Pose la sélection sur l'élément de ce [androidx.compose.ui.focus.FocusRequester] dès qu'il existe : le contenu d'une
+ * fenêtre (`Dialog`) ou d'une liste paresseuse n'est composé qu'une image plus tard, et une demande faite trop tôt
+ * échoue sans erreur (Compose 1.9 : `requestFocus` rend faux au lieu de lever une exception). Essaie à chaque image,
+ * [frames] au plus. @return vrai si la sélection a été posée.
+ */
+suspend fun androidx.compose.ui.focus.FocusRequester.requestFocusWhenReady(frames: Int = FOCUS_READY_FRAMES): Boolean {
+    repeat(frames) { frame ->
+        if (frame > 0) androidx.compose.runtime.withFrameNanos { }
+        if (runCatching { requestFocus() }.getOrDefault(false)) return true
+    }
+    return false
+}
+
+/** Images attendues au plus pour qu'un élément à sélectionner apparaisse (~200 ms). */
+private const val FOCUS_READY_FRAMES = 12
+
+/**
  * À placer sur le contenu d'une boîte de dialogue ou d'un menu : la touche OK n'y agit qu'après un
  * nouvel appui. La suite de l'appui long qui l'a ouvert (répétitions, relâchement) est ignorée, quel
  * que soit l'ordre dans lequel le système la distribue : il faut relâcher OK, puis appuyer de nouveau.

@@ -17,6 +17,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,6 +41,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -137,7 +141,6 @@ import tv.nextv.app.ui.components.WindowInfo
 import tv.nextv.app.ui.components.rememberWindowInfo
 import tv.nextv.app.ui.football.FootballScreen
 import tv.nextv.app.ui.guide.GuideScreen
-import tv.nextv.app.ui.guide.formatDuration
 import tv.nextv.app.ui.theme.NexTvColors
 import tv.nextv.app.ui.theme.NexTvIcons
 import tv.nextv.core.model.ContentKind
@@ -1033,6 +1036,20 @@ private fun HomeTopBar(
             initialFocusDone = true
         }
     }
+    // Écran étroit (téléphone) : l'onglet choisi, agrandi avec son nom, est ramené dans la rangée défilante (il restait
+    // caché sous l'heure). Position notée à sa mise en place, dans la rangée, marge de l'agrandissement comprise.
+    val tabsScroll = rememberScrollState()
+    var selectedTabSpan by remember { mutableStateOf(IntRange.EMPTY) }
+    LaunchedEffect(selectedTabSpan, tabsScroll.viewportSize) {
+        val viewport = tabsScroll.viewportSize
+        if (selectedTabSpan.isEmpty() || viewport <= 0) return@LaunchedEffect
+        val target = when {
+            selectedTabSpan.first < tabsScroll.value -> selectedTabSpan.first
+            selectedTabSpan.last > tabsScroll.value + viewport -> selectedTabSpan.last - viewport
+            else -> return@LaunchedEffect
+        }
+        tabsScroll.animateScrollTo(target)
+    }
     Row(
         Modifier.fillMaxWidth().padding(start = window.horizontalPadding, end = window.horizontalPadding, top = window.topPadding, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1041,6 +1058,7 @@ private fun HomeTopBar(
         BrandMark(compact = true, showName = window.isWide)
         // Place laissée dans la rangée défilante (ci-dessous) à l'onglet agrandi : retirée ici.
         val tabRoom = if (minimal) PREMIUM_TAB_FOCUS_ROOM else TAB_FOCUS_ROOM
+        val tabRoomPx = with(LocalDensity.current) { tabRoom.roundToPx() }
         Spacer(Modifier.width((if (window.isWide) 32.dp else 12.dp) - tabRoom))
         val tabs = HomeSection.entries.filterNot { it in LocalHiddenSections.current }
         Row(
@@ -1057,7 +1075,7 @@ private fun HomeTopBar(
                 // En remontant vers les onglets : celui de la section affichée (pas le plus proche, qui en changerait).
                 .focusProperties { onEnter = { runCatching { initialFocus.requestFocus() } } }
                 .focusGroup()
-                .horizontalScroll(rememberScrollState())
+                .horizontalScroll(tabsScroll)
                 // Le premier et le dernier onglet, agrandis au focus, ne sont pas coupés par le bord de la rangée.
                 .padding(horizontal = tabRoom),
             horizontalArrangement = Arrangement.spacedBy(if (tabs.size > 5) 2.dp else 6.dp),
@@ -1074,7 +1092,14 @@ private fun HomeTopBar(
                     onClick = { actions.onSection(target) },
                     // Télécommande : la section s'affiche dès que l'onglet est sélectionné, sans OK ni attente.
                     onFocused = { actions.onSection(target) },
-                    modifier = if (target == section) Modifier.focusRequester(initialFocus) else Modifier,
+                    modifier = if (target == section) {
+                        Modifier.focusRequester(initialFocus).onPlaced { tab ->
+                            val start = tab.positionInParent().x.roundToInt()
+                            selectedTabSpan = start..(start + tab.size.width + 2 * tabRoomPx)
+                        }
+                    } else {
+                        Modifier
+                    },
                 )
             }
         }
@@ -1989,15 +2014,7 @@ private fun ContinueBody(
         ) {
             items(items.size, key = { items[it].itemKey }) { index ->
                 val item = items[index]
-                val remaining = (item.durationMs - item.positionMs).coerceAtLeast(0)
-                val subtitle = when {
-                    item.episodeLabel != null && item.positionMs <= 0 -> stringResource(R.string.home_continue_next, item.episodeLabel)
-                    item.episodeLabel != null && item.durationMs > 0 ->
-                        stringResource(R.string.home_continue_episode, item.episodeLabel, formatDuration(remaining))
-                    item.episodeLabel != null -> item.episodeLabel
-                    item.durationMs > 0 -> stringResource(R.string.home_continue_remaining, formatDuration(remaining))
-                    else -> null
-                }
+                val subtitle = continueDetail(item)
                 PosterCard(
                     title = item.title,
                     subtitle = subtitle,

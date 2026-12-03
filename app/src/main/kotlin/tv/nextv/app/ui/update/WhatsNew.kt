@@ -35,6 +35,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import tv.nextv.app.BuildConfig
 import tv.nextv.app.R
+import tv.nextv.app.ui.components.requestFocusWhenReady
 import tv.nextv.app.ui.components.BrandMark
 import tv.nextv.app.ui.components.PillButton
 import tv.nextv.app.ui.components.PillStyle
@@ -74,7 +75,7 @@ private fun prefs(context: Context) = context.getSharedPreferences("whats_new", 
 fun WhatsNewDialog(onDismiss: () -> Unit) {
     val okFocus = remember { FocusRequester() }
     val preview = LocalInspectionMode.current
-    LaunchedEffect(Unit) { if (!preview) runCatching { okFocus.requestFocus() } }
+    LaunchedEffect(Unit) { if (!preview) okFocus.requestFocusWhenReady() }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
