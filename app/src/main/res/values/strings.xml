@@ -892,6 +892,7 @@
     <string name="settings_update_server">Réponse inattendue de GitHub. Réessayez dans quelques minutes.</string>
     <string name="settings_update_corrupted">Fichier téléchargé incorrect (empreinte différente de celle publiée). Réessayez.</string>
     <string name="settings_update_install_failed">L’installation n’a pas abouti.</string>
+    <string name="settings_update_storage">Pas assez de place libre sur l’appareil pour installer la mise à jour. Libérez de la place (applications inutilisées, par exemple), puis réessayez.</string>
     <string name="update_prompt_title">Mise à jour disponible</string>
     <string name="update_prompt_message">La version %1$s de NixTV est disponible (version installée : %2$s). Voulez-vous l’installer maintenant ? Playlists et réglages sont conservés.</string>
     <string name="update_prompt_permission">Pour installer la mise à jour, NixTV doit être autorisée à installer des applications. Choisissez « Autoriser », activez NixTV, puis revenez : l’installation reprendra.</string>

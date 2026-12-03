@@ -108,6 +108,14 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun `a full device is told apart from a network failure`() {
+        assertTrue(UpdateChecker.storageFull(java.io.IOException("write failed: ENOSPC (No space left on device)")))
+        assertTrue(UpdateChecker.storageFull(java.io.IOException("Échec", java.io.IOException("No space left on device"))))
+        assertFalse(UpdateChecker.storageFull(java.net.SocketTimeoutException("timeout")))
+        assertFalse(UpdateChecker.storageFull(java.io.IOException("unexpected end of stream")))
+    }
+
+    @Test
     fun `versions compare numerically`() {
         assertTrue(UpdateChecker.compareVersions("0.2.10", "0.2.9") > 0)
         assertTrue(UpdateChecker.compareVersions("1.0", "0.9.9") > 0)

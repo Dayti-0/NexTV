@@ -43,6 +43,9 @@ enum class UpdateError {
 
     /** Fichier téléchargé différent de celui publié (empreinte SHA-256). */
     CORRUPTED,
+
+    /** Plus de place sur l'appareil pour le fichier téléchargé. */
+    STORAGE,
 }
 
 sealed interface UpdateCheck {
@@ -143,8 +146,12 @@ class UpdateChecker(
             target.delete()
             throw e
         } catch (e: IOException) {
-            logger.warn(TAG, "Téléchargement de la mise à jour interrompu", e)
             target.delete()
+            if (storageFull(e)) {
+                logger.warn(TAG, "Plus de place pour la mise à jour", e)
+                return UpdateError.STORAGE
+            }
+            logger.warn(TAG, "Téléchargement de la mise à jour interrompu", e)
             return UpdateError.NETWORK
         }
     }
@@ -160,6 +167,12 @@ class UpdateChecker(
     companion object {
         private const val TAG = "Update"
         private const val BUFFER_SIZE = 64 * 1024
+
+        /** Écriture refusée faute de place (« write failed: ENOSPC (No space left on device) »), pas une coupure du réseau. */
+        fun storageFull(error: Throwable): Boolean = generateSequence(error) { it.cause }.take(5).any { cause ->
+            val message = cause.message.orEmpty()
+            "ENOSPC" in message || message.contains("No space left", ignoreCase = true)
+        }
 
         /**
          * APK publié pour un processeur : « NexTV-v0.2.103.arm64-v8a.apk ». Ce nom se range après celui de l'APK

@@ -1118,6 +1118,7 @@ private fun UpdateSection(
                     UpdateFailure.SERVER -> R.string.settings_update_server
                     UpdateFailure.CORRUPTED -> R.string.settings_update_corrupted
                     UpdateFailure.INSTALL -> R.string.settings_update_install_failed
+                    UpdateFailure.STORAGE -> R.string.settings_update_storage
                 },
             ),
         )

@@ -95,3 +95,11 @@ Sources : code, tests (Robolectric), captures de la CI (`screenshots`) et rappor
   Foot / MMA / « Ce soir » sans la reprise prévue, menu des chaînes sans repli. → `requestFocusWhenReady()`.
 - ☑ (3.0.20, demandes de l'utilisateur, vidéo du 3/12) Foot : chaîne d'un match noire sans erreur (DAZN PPV 1) → chaîne
   suivante du match au bout de 10 s ; Liga : DAZN LALIGA (LIVE MATCH) en tête ; compétitions réduites.
+- ☑ (3.0.21) Configuration rapide, étape « Couleurs » : aucune palette sélectionnée à l'ouverture de l'étape.
+- ☑ (3.0.22) Foot : chaîne d'un match lue par le moteur VLC quittée au bout de 10 s alors qu'elle marchait (une lecture par
+  VLC ne comptait pas comme « a joué ») ; VLC en échec sur une chaîne de match → chaîne suivante du match.
+- ☑ (3.0.23) Mise à jour sur un appareil plein : « serveur injoignable » (l'écriture refusée passait pour une coupure du
+  réseau) → message « pas assez de place », vérifié avant le téléchargement (2 × la taille de l'APK) et à l'installation.
+- Vérifié sans défaut (tests ajoutés) : section MMA à la télécommande (liste des galas, fiche parcourue combat par combat,
+  retour), Foot sur une semaine de matchs, → au bout d'une rangée courte de Streaming (« Reprendre la lecture »).
+- Calendrier ESPN vérifié d'ici le 3/12 : Coupe de France (`fra.coupe_de_france`) et Ligue 1 répondent, jour par jour.

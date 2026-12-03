@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
+import android.os.storage.StorageManager
 import android.provider.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +41,7 @@ sealed interface UpdateState {
     data class Failed(val error: UpdateFailure, val release: AppRelease?) : UpdateState
 }
 
-enum class UpdateFailure { NOT_PUBLISHED, NETWORK, SERVER, CORRUPTED, INSTALL }
+enum class UpdateFailure { NOT_PUBLISHED, NETWORK, SERVER, CORRUPTED, INSTALL, STORAGE }
 
 /**
  * Mise à jour depuis l'application : dernière version publiée sur GitHub, téléchargée puis
@@ -79,6 +80,12 @@ class AppUpdater(
         job = scope.launch(Dispatchers.IO) {
             val apk = File(context.cacheDir, "$DOWNLOAD_FOLDER/NexTV-${release.version}.apk")
             apk.parentFile?.listFiles()?.forEach { it.delete() }
+            // Place pour le fichier téléchargé puis pour sa copie par l'installateur du système : sinon le téléchargement
+            // échouait au milieu (« serveur injoignable ») sur une Fire TV presque pleine.
+            if (!roomFor(release.apkSize * 2)) {
+                mutableState.value = UpdateState.Failed(UpdateFailure.STORAGE, release)
+                return@launch
+            }
             mutableState.value = UpdateState.Downloading(release, 0, release.apkSize)
             var shown = 0L
             val error = checker.download(release, apk) { downloaded, total ->
@@ -97,6 +104,31 @@ class AppUpdater(
                 mutableState.value = UpdateState.Failed(UpdateFailure.INSTALL, release)
             }
         }
+    }
+
+    /**
+     * Vrai s'il y a [bytes] octets de libres pour l'appli, ou s'il ne le sait pas. Android 8 et plus : place demandée au
+     * système, qui vide au besoin les caches des autres applis (la place « libre » seule ne les compte pas).
+     */
+    private fun roomFor(bytes: Long): Boolean {
+        if (bytes <= 0) return true
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val storage = context.getSystemService(StorageManager::class.java) ?: return true
+                val volume = storage.getUuidForPath(context.cacheDir)
+                val available = storage.getAllocatableBytes(volume)
+                if (available < bytes) {
+                    logger.warn(TAG, "Place insuffisante pour la mise à jour (${available / 1_000_000} Mo)")
+                    return false
+                }
+                storage.allocateBytes(volume, bytes)
+                true
+            } else {
+                val free = context.cacheDir.usableSpace
+                if (free in 1 until bytes) logger.warn(TAG, "Place insuffisante pour la mise à jour (${free / 1_000_000} Mo)")
+                free !in 1 until bytes
+            }
+        }.getOrDefault(true)
     }
 
     fun canInstall(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
@@ -136,6 +168,11 @@ class AppUpdater(
                 confirmation?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             // L'application est remplacée par la nouvelle version.
             PackageInstaller.STATUS_SUCCESS -> Unit
+            // Plus de place pour installer : le dire, plutôt qu'un échec sans raison.
+            PackageInstaller.STATUS_FAILURE_STORAGE -> mutableState.update { current ->
+                logger.warn(TAG, "Installation refusée par le système : plus de place")
+                UpdateState.Failed(UpdateFailure.STORAGE, (current as? UpdateState.Installing)?.release)
+            }
             // Installation refusée par l'utilisateur : la mise à jour reste proposée.
             PackageInstaller.STATUS_FAILURE_ABORTED -> mutableState.update { current ->
                 (current as? UpdateState.Installing)?.let { UpdateState.Available(it.release) } ?: current
@@ -152,6 +189,7 @@ class AppUpdater(
         UpdateError.NETWORK -> UpdateFailure.NETWORK
         UpdateError.SERVER -> UpdateFailure.SERVER
         UpdateError.CORRUPTED -> UpdateFailure.CORRUPTED
+        UpdateError.STORAGE -> UpdateFailure.STORAGE
     }
 
     companion object {

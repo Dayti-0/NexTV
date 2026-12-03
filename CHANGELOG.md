@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.23
+- Mise à jour : quand l'appareil n'a plus assez de place libre, l'appli le dit (au lieu de « serveur injoignable ») et ne télécharge pas le fichier pour rien
+
 ## 3.0.22
 - Foot : une chaîne de match lue par le moteur VLC n'est plus quittée au bout de 10 s alors qu'elle marche ; illisible même avec VLC, elle laisse place à la chaîne suivante du match
 
