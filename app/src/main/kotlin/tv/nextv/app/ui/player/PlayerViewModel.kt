@@ -603,6 +603,8 @@ class PlayerViewModel(
     private val vlcListener = object : VlcPlayback.Listener {
         override fun onPlaying() {
             mutableState.update { it.copy(buffering = false, error = null) }
+            // Le direct joue (dans VLC) : il n'est plus « une chaîne de match qui ne montre rien ».
+            liveIsPlaying()
         }
 
         override fun onBuffering(buffering: Boolean) {
@@ -613,6 +615,8 @@ class PlayerViewModel(
 
         override fun onError() {
             container.logger.warn(TAG, "Moteur VLC : lecture impossible")
+            // Chaîne d'un match illisible même avec VLC : la suivante du match plutôt que le message d'erreur.
+            if (nextMatchChannel("moteur VLC")) return
             mutableState.update { it.copy(buffering = false, error = resources.getString(R.string.player_error_vlc)) }
         }
 
@@ -1110,7 +1114,8 @@ class PlayerViewModel(
         // diffusait le match, vidéo du 3/12/2026).
         matchStartJob = viewModelScope.launch {
             delay(MATCH_START_TIMEOUT_MILLIS)
-            if (!liveRetries.hasPlayed && state.value.error == null && started.value) {
+            // Moteur VLC en cours (pris pour un format que le lecteur de l'appli ne lit pas) : il a ses propres erreurs.
+            if (vlc == null && !liveRetries.hasPlayed && state.value.error == null && started.value) {
                 nextMatchChannel("aucune image après ${MATCH_START_TIMEOUT_MILLIS / 1_000} s")
             }
         }
