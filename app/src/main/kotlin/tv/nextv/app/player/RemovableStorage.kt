@@ -29,17 +29,13 @@ fun removableRecordingPlaces(context: Context): List<AdRecordings.Location> {
     }
     val places = ArrayList<AdRecordings.Location>()
     val storage = context.getSystemService(Context.STORAGE_SERVICE) as? StorageManager
-    val volumes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-        try {
-            storage?.storageVolumes.orEmpty()
-        } catch (e: RuntimeException) {
-            emptyList()
-        }
-    } else {
+    val volumes = try {
+        storage?.storageVolumes.orEmpty()
+    } catch (e: RuntimeException) {
         emptyList()
     }
     for (volume in volumes) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || !volume.isRemovable) continue
+        if (!volume.isRemovable) continue
         val root = rootOf(volume)
         val key = volume.uuid ?: root?.path ?: continue
         val label = volume.getDescription(context) ?: root?.name ?: key
@@ -75,7 +71,6 @@ fun removableRecordingPlaces(context: Context): List<AdRecordings.Location> {
 
 /** Dossiers « NixTV/musique » des clés USB branchées, quand l'appli peut les lire (musique jouée pendant les pubs). */
 fun removableMusicFolders(context: Context): List<File> {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return emptyList()
     val storage = context.getSystemService(Context.STORAGE_SERVICE) as? StorageManager ?: return emptyList()
     return try {
         storage.storageVolumes.filter { it.isRemovable && it.state == Environment.MEDIA_MOUNTED }
@@ -100,7 +95,6 @@ fun allFilesAccessIntent(context: Context): Intent? {
  * proposée, la photo de cette ligne dit pourquoi.
  */
 fun describeStorage(context: Context): String {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return ""
     val storage = context.getSystemService(Context.STORAGE_SERVICE) as? StorageManager ?: return ""
     return try {
         storage.storageVolumes.joinToString("  ·  ") { volume ->
