@@ -1278,8 +1278,7 @@ internal fun MetaLine(spotlight: Spotlight, color: Color = MaterialTheme.colorSc
     }
 }
 
-/** Fondu léger autour de la bande-annonce : bord gauche et bas seulement, la vidéo reste visible. */
-/** Fondu du visuel vers le fond, à gauche et en bas. */
+/** Fondu du visuel (ou de la bande-annonce) vers le fond, à gauche et en bas : la vidéo reste visible. */
 @Composable
 internal fun BillboardFade(background: Color) {
     Box(
@@ -1317,7 +1316,6 @@ private const val ROW_REFRESH_MILLIS = 5 * 60_000L
 /** Tendances nécessaires pour un Top 10 (sinon une rangée ordinaire). */
 private const val TOP10_MIN = 5
 
-/** Place du rang à gauche de chaque affiche du Top 10. */
 /** Streaming : sous la rangée choisie, juste la place du titre de la suivante. */
 private val STREAMING_NEXT_ROW_PEEK = 46.dp
 
@@ -1331,4 +1329,5 @@ private const val PREFETCH_FIRST_POSTERS = 7
 /** Vignettes restantes avant le bout de la rangée quand la suite est demandée. */
 private const val NEAR_END_ITEMS = 6
 
+/** Place du rang à gauche de chaque affiche du Top 10. */
 private val TOP10_NUMBER_WIDTH = 84.dp

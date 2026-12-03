@@ -641,10 +641,6 @@ internal class PlayerEngine(
     }
 
     /**
-     * « Baisser le son des pubs » pour le flux qui s'ouvre : en service pour un direct ou un replay seulement, avec
-     * ce qui a déjà été appris de cette chaîne (logo, carton entre deux pubs).
-     */
-    /**
      * Radio (son sans image) : pas de pages de pubs à reconnaître. Sans image, la détection prenait le silence entre
      * deux morceaux pour une coupure et baissait la musique ; rien n'est appris ni enregistré pour l'analyse sur ce flux
      * (l'enregistrement reprend sur la prochaine chaîne de télé).
@@ -661,6 +657,10 @@ internal class PlayerEngine(
         adVolume.newStream(null)
     }
 
+    /**
+     * « Baisser le son des pubs » pour le flux qui s'ouvre : en service pour un direct ou un replay seulement, avec
+     * ce qui a déjà été appris de cette chaîne (logo, carton entre deux pubs).
+     */
     private fun startAdWatch() {
         val enabled = adVolumeEnabled && adBreaks
         val continuing = adContinuing

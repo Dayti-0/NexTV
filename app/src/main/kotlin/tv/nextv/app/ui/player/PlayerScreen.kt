@@ -1812,7 +1812,6 @@ private fun MenuChannelRow(
 
 private const val BANNER_DURATION_MILLIS = 5_000L
 
-/** Rythme des images lues pour suivre le logo de la chaîne (« baisser le son des pubs »). */
 /** « Baisser le son des pubs » : une image par seconde, et une tous les dixièmes de seconde pendant un silence. */
 private const val AD_IDLE_FRAME_MILLIS = 1_000L
 private const val AD_FRAME_MILLIS = 100L

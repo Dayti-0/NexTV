@@ -1239,6 +1239,26 @@ class HomeFocusTest {
     }
 
     /** ← jusqu'à l'ouverture du volet des catégories (bord gauche de la rangée ou de la liste). */
+    /** Streaming : → au bout d'une rangée courte (« Reprendre la lecture », deux affiches) ne saute pas sur la rangée voisine. */
+    @Test
+    fun streamingRightAtTheEndOfAShortRowStaysInIt() {
+        val focused = mutableListOf<String>()
+        val resume = listOf(
+            SampleData.movieProgress,
+            SampleData.movieProgress.copy(itemKey = "movie:un autre film", channelId = 1_001, title = "Un autre film"),
+        )
+        compose.setContent { Home(HomeLayout.STREAMING, HomeActions(onPosterFocus = { focused += it.title }), HomeSection.MOVIES, continueMovies = resume) }
+        compose.waitForIdle()
+        // Entrée dans le contenu : la rangée « Reprendre la lecture », jusqu'à sa dernière affiche.
+        enterStreamingContent()
+        repeat(3) { if (focused.lastOrNull() != "Un autre film") press(Key.DirectionRight) }
+        assertEquals(focused.takeLast(3).toString(), "Un autre film", focused.last())
+        val before = focusedText()
+        repeat(2) { press(Key.DirectionRight) }
+        assertEquals("→ au bout de « Reprendre la lecture » : ${focused.takeLast(3)}", "Un autre film", focused.last())
+        assertEquals("sélection partie de la dernière affiche", before, focusedText())
+    }
+
     private fun openDrawerWithLeft() {
         repeat(10) {
             if (compose.onAllNodesWithTag(CATEGORY_DRAWER_TAG).fetchSemanticsNodes().isNotEmpty()) return
@@ -1323,6 +1343,7 @@ class HomeFocusTest {
         grid: GridColumns = GridColumns(),
         category: Category = Category.All,
         discover: Discover = Discover(),
+        continueMovies: List<tv.nextv.app.data.progress.ProgressEntity> = emptyList(),
     ) {
         NexTvTheme(ThemeStyle.NIGHT) {
 
@@ -1353,6 +1374,7 @@ class HomeFocusTest {
                 spotlight = spotlight,
                 gridColumns = grid,
                 discover = discover,
+                continueMovies = continueMovies,
             )
         }
     }

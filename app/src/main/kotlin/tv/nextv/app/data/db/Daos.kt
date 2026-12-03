@@ -23,18 +23,18 @@ import tv.nextv.core.model.ContentKind
  * version hors catégories masquées. Fragments SQL partagés, la ligne examinée étant `c`.
  */
 
-/*
- * Filtres des réglages, rangés avec les catégories masquées (sans nouvelle table) :
- * - [HIDDEN_ITEM] : chaîne masquée avec toutes ses versions (France 3 des autres régions), par sa clé ;
- * - [HIDDEN_UHD] : versions 4K masquées (rang de qualité 5, voir StreamQuality.UHD) ;
- * - [HIDDEN_FOREIGN] : chaînes des autres pays masquées (réglage « Chaînes françaises seulement », colonne `french`).
- */
 /** Films et séries déjà vus (et pas en cours) en fin de liste : clé de tri à mettre avant l'ordre de la playlist. */
 private const val SEEN_LAST = "EXISTS (SELECT 1 FROM seen_titles s WHERE s.sourceId = c.sourceId AND s.itemKey = c.itemKey)"
 
 /** Même chose pour les requêtes de séries écrites sans alias (`channels`). */
 private const val SERIES_SEEN_LAST = "EXISTS (SELECT 1 FROM seen_titles s WHERE s.sourceId = channels.sourceId AND s.itemKey = channels.itemKey)"
 
+/*
+ * Filtres des réglages, rangés avec les catégories masquées (sans nouvelle table) :
+ * - [HIDDEN_ITEM] : chaîne masquée avec toutes ses versions (France 3 des autres régions), par sa clé ;
+ * - [HIDDEN_UHD] : versions 4K masquées (rang de qualité 5, voir StreamQuality.UHD) ;
+ * - [HIDDEN_FOREIGN] : chaînes des autres pays masquées (réglage « Chaînes françaises seulement », colonne `french`).
+ */
 internal const val HIDDEN_ITEM = "LIVE_ITEM"
 internal const val HIDDEN_UHD = "LIVE_UHD"
 internal const val HIDDEN_FOREIGN = "LIVE_FOREIGN"
@@ -424,7 +424,6 @@ data class FootballProgrammeRow(
     val stopMillis: Long,
 )
 
-/** Chaîne visible associée au guide (section Foot). */
 /** Chaîne en direct enregistrée, telle que ChannelLineup.arrange la range (voir ChannelDao.rearrange). */
 data class LineupRow(
     val position: Int,
@@ -436,6 +435,7 @@ data class LineupRow(
     val itemKey: String,
 )
 
+/** Chaîne visible associée au guide (section Foot). */
 data class EpgChannelRow(val epgChannelId: String?, val id: Long, val name: String, val title: String, val logoUrl: String?)
 
 /** Chaîne qui peut être une chaîne « événement » (section Foot) ; [hasGuide] : elle a des programmes dans le guide. */
@@ -449,7 +449,6 @@ data class EventChannelRow(
     val streamUrl: String = "",
 )
 
-/** Version (qualité) d'une chaîne. */
 /** Version d'une chaîne : qualité, et son annoncé par le nom ([audio] : 2 double audio, 1 Dolby Digital, 0 sinon). */
 data class VariantRow(val id: Long, val quality: String?, val position: Int, val streamSupport: String, val audio: Int = 0)
 

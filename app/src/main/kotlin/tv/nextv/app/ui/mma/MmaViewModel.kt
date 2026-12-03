@@ -184,10 +184,10 @@ class MmaViewModel(private val container: AppContainer, private val sourceId: Lo
 /** Marge avant le début d'un gala où un programme du guide peut encore être sa diffusion (avant-programme). */
 private const val EARLY_MILLIS = 60 * 60_000L
 
-/** Gala dont seul le jour est connu : programmes du guide cherchés de 6 h (UTC) ce jour-là à 8 h le lendemain. */
 /** Dernier calendrier des galas, dans le dossier de l'appli. */
 private const val SAVED_SCHEDULE_FILE = "mma_schedule.json"
 
+/** Gala dont seul le jour est connu : programmes du guide cherchés de 6 h (UTC) ce jour-là à 8 h le lendemain. */
 private const val UNKNOWN_TIME_BEFORE_MILLIS = 14 * 60 * 60_000L
 private const val UNKNOWN_TIME_AFTER_MILLIS = 12 * 60 * 60_000L
 

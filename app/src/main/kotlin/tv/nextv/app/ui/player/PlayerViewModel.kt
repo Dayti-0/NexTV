@@ -487,7 +487,6 @@ class PlayerViewModel(
 
     // --- Moteur VLC ---------------------------------------------------------------------------------
 
-    /** « Lire avec le moteur VLC » (options du lecteur). */
     /** Vidéo du direct d'une radio affichée (avec son propre son) : la radio, cachée dessous, est en sourdine. */
     private var radioVideoOn = false
 
@@ -517,7 +516,8 @@ class PlayerViewModel(
         if (label != state.value.radioVideoQuality) mutableState.update { it.copy(radioVideoQuality = label) }
     }
 
-        fun useVlc() {
+    /** « Lire avec le moteur VLC » (options du lecteur). */
+    fun useVlc() {
         vlcTried = false
         switchToVlc()
     }

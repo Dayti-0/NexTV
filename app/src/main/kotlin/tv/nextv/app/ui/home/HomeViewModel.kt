@@ -692,7 +692,6 @@ class HomeViewModel(
         if (spotlightTarget.value?.itemKey != item.itemKey) spotlightTarget.value = item
     }
 
-    /** Retour aux rangées (interface « Streaming ») : catégorie « Toutes » et recherche vidée. */
     /** Catégories et recherches des sections avant la recherche de partout, rendues à sa fermeture. */
     private var beforeSearch: Pair<Map<HomeSection, Category>, Map<HomeSection, String>>? = null
 
@@ -711,6 +710,7 @@ class HomeViewModel(
         queries.value = savedQueries
     }
 
+    /** Retour aux rangées (interface « Streaming ») : catégorie « Toutes » et recherche vidée. */
     fun showRows() {
         categories.update { it + (section.value to Category.All) }
         queries.update { it + (section.value to "") }
@@ -853,8 +853,7 @@ class HomeViewModel(
         reorder.value = ReorderState()
     }
 
-    /** Masque une catégorie de chaînes ([title] vide : chaînes sans groupe). */
-    /** Masque la catégorie [title] de la section affichée (chaînes, films ou séries). */
+    /** Masque la catégorie [title] de la section affichée (chaînes, films ou séries ; [title] vide : sans catégorie). */
     fun hideGroup(title: String) {
         val id = sourceId.value ?: return
         val kind = section.value.kind() ?: return

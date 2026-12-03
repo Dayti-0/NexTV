@@ -516,16 +516,15 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { settings.setDnsProvider(next) }
     }
 
-    /** Contenu du fichier de sauvegarde. */
     /** Page « Télés reliées ». */
     val tvLink = TvLinkController(viewModelScope, container.tvSync)
 
+    /** Contenu du fichier de sauvegarde. */
     suspend fun exportBackup(): String = container.backup.export()
 
     /** @throws tv.nextv.core.backup.BackupFormatException si ce n'est pas une sauvegarde NexTV. */
     suspend fun restoreBackup(text: String): RestoreResult = container.backup.restore(text)
 
-    /** Qualité visée suivante : meilleure, HD maximum, économie. */
     /** Son de l'aperçu suivant : coupé, faible, moyen. */
     fun cyclePreviewVolume() {
         val values = PreviewVolume.entries
