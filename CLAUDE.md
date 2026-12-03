@@ -402,7 +402,8 @@ Commandes :
   → chaîne suivante du match pas encore essayée (`PlayerViewModel.nextMatchChannel`, `matchChannelsFailed` remis à zéro à
   chaque choix de l'utilisateur). Un 404 ou une connexion refusée n'est signalé par ExoPlayer qu'après ~15 s de nouvelles
   tentatives : c'est le délai qui bascule. Lecture par VLC : compte comme « a joué » (`vlcListener.onPlaying` →
-  `liveIsPlaying`, sinon la chaîne était quittée au bout de 10 s), VLC en échec → chaîne suivante du match (3.0.22).
+  `liveIsPlaying`, sinon la chaîne était quittée au bout de 10 s), VLC en échec → chaîne suivante du match (3.0.22). Carte d'un
+  match du lanceur (cible = sa première chaîne) : `launcherRoute` donne le match au lecteur (`pendingMatch`, 3.0.26).
 - Matchs dans le lecteur (0.2.235) : le calcul de la section Foot est partagé (`ui/football/FootballMatchesFeed.kt`, sorti
   de `FootballViewModel`) ; `ChannelMenuController.liveMatches` le suit tant que le menu est ouvert ou qu'un match est
   regardé (`state.match`), un calcul par playlist (`feeds`). Chaque match en direct (`menuMatchesOf` : coup d'envoi passé ou

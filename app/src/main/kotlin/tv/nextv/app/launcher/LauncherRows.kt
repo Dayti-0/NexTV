@@ -59,6 +59,12 @@ class LauncherRows(private val container: AppContainer) {
     private val matches = MutableStateFlow<List<FootballMatch>>(emptyList())
     val liveMatches: StateFlow<List<FootballMatch>> get() = matches
 
+    /** Matchs donnés tels quels, sans calcul (tests). */
+    @androidx.annotation.VisibleForTesting
+    internal fun showMatches(list: List<FootballMatch>) {
+        matches.value = list
+    }
+
     @Volatile private var askedAt = 0L
     private var liveJob: Job? = null
 

@@ -122,6 +122,7 @@ import tv.nextv.app.ui.home.HomeLayout
 import tv.nextv.app.ui.theme.NexTvColors
 import tv.nextv.app.ui.theme.NexTvIcons
 import tv.nextv.app.ui.theme.ThemeStyle
+import tv.nextv.core.backup.BackupCodec
 import tv.nextv.core.backup.BackupFormatException
 import tv.nextv.core.catalog.FranceRegions
 import tv.nextv.core.epg.HttpEpgFeedProvider
@@ -221,7 +222,7 @@ fun SettingsScreen(
     }
     val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            restoreBackup { context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } ?: throw IOException("Fichier inaccessible") }
+            restoreBackup { context.contentResolver.openInputStream(uri)?.use(BackupCodec::read) ?: throw IOException("Fichier inaccessible") }
         }
     }
 
@@ -280,7 +281,7 @@ fun SettingsScreen(
                 openDocument.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
             } catch (e: ActivityNotFoundException) {
                 if (backupFile.exists()) {
-                    restoreBackup { backupFile.readText() }
+                    restoreBackup { backupFile.inputStream().use(BackupCodec::read) }
                 } else {
                     scope.launch { snackbar.showSnackbar(resources.getString(R.string.settings_restore_missing, backupFile.path)) }
                 }

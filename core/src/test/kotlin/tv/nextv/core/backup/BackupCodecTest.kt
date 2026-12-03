@@ -73,4 +73,23 @@ class BackupCodecTest {
         assertThrows(BackupFormatException::class.java) { BackupCodec.decode("""{"format":"autre"}""") }
         assertThrows(BackupFormatException::class.java) { BackupCodec.decode("""{"format":"nextv-backup","version":99}""") }
     }
+
+    @Test
+    fun `a big file chosen by mistake is refused without being read whole`() {
+        val text = BackupCodec.encode(Backup(1, listOf(PlaylistBackup(name = "Été", url = "https://example.com/liste.m3u")), emptyList()))
+        assertEquals(text, BackupCodec.read(text.byteInputStream()))
+        // Vidéo de plusieurs centaines de Mo : refusée dès les 16 premiers Mo, le reste n'est jamais lu.
+        var read = 0L
+        val video = object : java.io.InputStream() {
+            override fun read(): Int = if (read++ < 500_000_000L) 0 else -1
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                val n = minOf(len.toLong(), 500_000_000L - read).toInt()
+                if (n <= 0) return -1
+                read += n
+                return n
+            }
+        }
+        assertThrows(BackupFormatException::class.java) { BackupCodec.read(video) }
+        assertEquals(true, read <= BackupCodec.MAX_BYTES + 8 * 1024)
+    }
 }

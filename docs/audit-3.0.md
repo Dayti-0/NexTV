@@ -118,3 +118,8 @@ Sources : code, tests (Robolectric), captures de la CI (`screenshots`) et rappor
   que le fil d'écriture l'ait écrit (attente ajoutée) ; `AdRecorderTest` : deux enregistrements d'analyse commencés dans la
   même seconde avaient le même dossier, et la fin du premier emportait celui du second (arrêté, « place ») → nom suivi d'un
   numéro (`AdRecordings.start`, sans accès à la clé USB).
+- ☑ (3.0.26) Carte d'un match du lanceur : elle ouvre sa première chaîne (« chaine:<id> ») sans le reste du match ; la chaîne
+  suivante n'était trouvée qu'une fois les matchs du menu calculés (plusieurs secondes, parfois après les 10 s d'attente)
+  → `launcherRoute` donne le match au lecteur (`pendingMatch`), comme la section Foot.
+- ☑ (3.0.26) Restauration d'une sauvegarde : le fichier choisi était lu en entier (`readBytes`, puis texte) → au plus
+  16 Mo (`BackupCodec.read`), au-delà « restauration impossible ».

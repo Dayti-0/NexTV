@@ -1,5 +1,7 @@
 package tv.nextv.core.backup
 
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -71,6 +73,26 @@ object BackupCodec {
         .put("playlists", JSONArray(backup.playlists.map(::playlist)))
         .put("settings", JSONArray(backup.settings.mapNotNull(::setting)))
         .toString(2)
+
+    /** Au-delà, ce n'est pas une sauvegarde (quelques centaines de Ko d'habitude). */
+    const val MAX_BYTES = 16 * 1024 * 1024
+
+    /**
+     * Texte d'un fichier de sauvegarde. Un gros fichier choisi par erreur (une vidéo…) était lu en entier, et fermait
+     * l'appli faute de mémoire sur une petite Fire TV.
+     * @throws BackupFormatException au-delà de [MAX_BYTES].
+     */
+    fun read(input: InputStream): String {
+        val bytes = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            bytes.write(buffer, 0, n)
+            if (bytes.size() > MAX_BYTES) throw BackupFormatException("Fichier trop gros pour une sauvegarde")
+        }
+        return bytes.toString(Charsets.UTF_8.name())
+    }
 
     /** @throws BackupFormatException si le texte n'est pas une sauvegarde NexTV lisible. */
     fun decode(text: String): Backup {

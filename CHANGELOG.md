@@ -4,6 +4,10 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.26
+- Lanceur NixTV Home : un match ouvert depuis sa carte passe lui aussi tout seul à la chaîne suivante du match quand la première ne montre rien, et ▲ ▼ font le tour de ses chaînes
+- Restaurer une sauvegarde : un gros fichier choisi par erreur (une vidéo…) est refusé au lieu de fermer l'appli
+
 ## 3.0.25
 - Playlists : la playlist active est sélectionnée dès l'ouverture de l'écran (il fallait d'abord appuyer sur une flèche) ; au retour de la modification d'une playlist, la sélection revient sur elle, et après une suppression, sur la playlist active
 - Appli rouverte par Android après une fermeture en arrière-plan (manque de mémoire, fréquent sur la Fire TV) : l'écran qui revient a de nouveau un élément sélectionné (bienvenue, configuration depuis le téléphone ou à distance, reprise d'un film, fiche d'un programme, recherche…)

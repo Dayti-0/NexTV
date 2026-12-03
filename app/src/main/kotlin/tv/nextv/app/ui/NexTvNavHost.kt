@@ -384,6 +384,11 @@ internal suspend fun launcherRoute(container: tv.nextv.app.AppContainer, open: t
     return when (open.kind) {
         tv.nextv.app.launcher.LauncherRows.KIND_CHANNEL -> {
             if (channel.kind != ContentKind.LIVE.name) return null
+            // Carte d'un match (même cible que sa première chaîne) : le lecteur reçoit toutes ses chaînes, comme depuis la
+            // section Foot (▲ ▼ de l'une à l'autre, et la suivante tout de suite si celle-ci ne montre rien).
+            container.pendingMatch.value = container.launcherRows.liveMatches.value
+                .firstOrNull { it.channels.firstOrNull()?.id == channel.id && it.channels.size > 1 }
+                ?.let { tv.nextv.app.ui.player.menuMatchesOf(listOf(it), it.kickoffMillis).firstOrNull() }
             val favorite = runCatching { container.favoriteDao.list(sourceId, ContentKind.LIVE.name) }.getOrDefault(emptyList())
                 .any { it.itemKey == channel.itemKey }
             if (favorite) Routes.favoritePlayer(channel.id) else Routes.player(channel.id)
