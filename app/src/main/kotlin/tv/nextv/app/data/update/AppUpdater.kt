@@ -80,13 +80,14 @@ class AppUpdater(
         job = scope.launch(Dispatchers.IO) {
             val apk = File(context.cacheDir, "$DOWNLOAD_FOLDER/NexTV-${release.version}.apk")
             apk.parentFile?.listFiles()?.forEach { it.delete() }
+            // Affiché tout de suite : la place demandée au système peut prendre quelques secondes.
+            mutableState.value = UpdateState.Downloading(release, 0, release.apkSize)
             // Place pour le fichier téléchargé puis pour sa copie par l'installateur du système : sinon le téléchargement
             // échouait au milieu (« serveur injoignable ») sur une Fire TV presque pleine.
             if (!roomFor(release.apkSize * 2)) {
                 mutableState.value = UpdateState.Failed(UpdateFailure.STORAGE, release)
                 return@launch
             }
-            mutableState.value = UpdateState.Downloading(release, 0, release.apkSize)
             var shown = 0L
             val error = checker.download(release, apk) { downloaded, total ->
                 if (downloaded - shown >= PROGRESS_STEP_BYTES || downloaded == total) {
