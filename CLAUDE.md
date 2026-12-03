@@ -137,6 +137,8 @@ Commandes :
   processeur (`NexTV-vX.Y.Z.arm64-v8a.apk`, `NexTV-vX.Y.Z.armeabi-v7a.apk`), chacun avec son `.sha256`. Garder ces
   noms : GitHub trie les fichiers par nom, et les versions 0.2.102 et avant prennent le premier `.apk` de la liste
   (il doit rester l'universel). La mise à jour intégrée (0.2.103 et après) prend celui du processeur de l'appareil.
+  Place demandée au système avant le téléchargement (`AppUpdater.roomFor` : 2 × l'APK, `StorageManager.allocateBytes`
+  dès Android 8, qui vide au besoin les caches des autres applis) ; appareil plein → `UpdateFailure.STORAGE` (3.0.23).
 - L'utilisateur a demandé que chaque correction validée soit publiée sans attendre son accord, et le plus vite
   possible : dès que les tests locaux passent, pousser `main` et la branche `release/vX.Y.Z` en même temps, sans
   attendre la CI (elle ne fait que compiler, le lint et les captures ; la publication prend ~10 min). Si la CI
@@ -397,7 +399,8 @@ Commandes :
   DAZN PPV restait noire) ; chaîne d'un match qui n'a rien montré (erreur, ou rien après `MATCH_START_TIMEOUT_MILLIS` = 10 s)
   → chaîne suivante du match pas encore essayée (`PlayerViewModel.nextMatchChannel`, `matchChannelsFailed` remis à zéro à
   chaque choix de l'utilisateur). Un 404 ou une connexion refusée n'est signalé par ExoPlayer qu'après ~15 s de nouvelles
-  tentatives : c'est le délai qui bascule.
+  tentatives : c'est le délai qui bascule. Lecture par VLC : compte comme « a joué » (`vlcListener.onPlaying` →
+  `liveIsPlaying`, sinon la chaîne était quittée au bout de 10 s), VLC en échec → chaîne suivante du match (3.0.22).
 - Matchs dans le lecteur (0.2.235) : le calcul de la section Foot est partagé (`ui/football/FootballMatchesFeed.kt`, sorti
   de `FootballViewModel`) ; `ChannelMenuController.liveMatches` le suit tant que le menu est ouvert ou qu'un match est
   regardé (`state.match`), un calcul par playlist (`feeds`). Chaque match en direct (`menuMatchesOf` : coup d'envoi passé ou
