@@ -57,6 +57,7 @@ import kotlinx.coroutines.launch
 import tv.nextv.app.R
 import tv.nextv.app.AppContainer
 import tv.nextv.app.ui.common.appViewModel
+import tv.nextv.app.ui.components.requestFocusWhenReady
 import tv.nextv.app.ui.components.BrandMark
 import tv.nextv.app.ui.components.FadingBottom
 import tv.nextv.app.ui.components.FadingRow
@@ -181,7 +182,8 @@ fun QuickSetupContent(
     val toNext = { runCatching { nextFocus.requestFocus() } }
     // Interface en démonstration (OK sur sa carte) : le vrai accueil, avec un contenu inventé, en plein écran.
     var demo by rememberSaveable { mutableStateOf<HomeLayout?>(null) }
-    LaunchedEffect(step, demo) { if (demo == null) runCatching { main.requestFocus() } }
+    // Palette en cours dans une rangée paresseuse (étape des couleurs) : composée une image plus tard.
+    LaunchedEffect(step, demo) { if (demo == null) main.requestFocusWhenReady() }
     demo?.let { tried ->
         LayoutDemo(
             layout = tried,

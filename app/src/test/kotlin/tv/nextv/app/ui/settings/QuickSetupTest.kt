@@ -163,4 +163,35 @@ class QuickSetupTest {
         press(Key.DirectionCenter)
         assertTrue(done)
     }
+
+    /** Étape des couleurs : la palette en cours (loin dans la rangée) a la sélection dès l'ouverture de l'étape. */
+    @Test
+    fun `the colours step opens on the current palette`() {
+        compose.setContent {
+            CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides backOwner(LocalLifecycleOwner.current)) {
+                NexTvTheme(ThemeStyle.NIGHT) {
+                    QuickSetupContent(
+                        step = QuickSetupStep.COLORS,
+                        onStep = {},
+                        onDone = {},
+                        layout = HomeLayout.LIVE_CENTER,
+                        onLayout = {},
+                        theme = ThemeStyle.BORDEAUX,
+                        onTheme = {},
+                        quality = QualityTarget.BEST,
+                        onQuality = {},
+                        preview = true,
+                        onPreview = {},
+                        trailer = true,
+                        onTrailer = {},
+                        lastChannel = false,
+                        onLastChannel = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        val focused = compose.onAllNodes(isFocused(), useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue("sélection : ${focused.map { texts(it) }}", focused.any { node -> texts(node).any { it.contains("Bordeaux") } })
+    }
 }

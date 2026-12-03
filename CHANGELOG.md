@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.21
+- Configuration rapide, étape « Couleurs » : la palette en cours est sélectionnée dès l'ouverture de l'étape (rien ne l'était)
+
 ## 3.0.20
 - Foot : une chaîne d'un match qui ne marche pas (rien à l'écran au bout de 10 s, ou erreur) laisse place toute seule à la chaîne suivante du match
 - Foot, Liga : la chaîne « DAZN LALIGA … (LIVE MATCH ONLY) » passe en tête des chaînes du match et s'ouvre par défaut (DAZN PPV restait noire)
