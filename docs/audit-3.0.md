@@ -108,3 +108,13 @@ Sources : code, tests (Robolectric), captures de la CI (`screenshots`) et rappor
   deux fois par un calendrier : une seule ligne (`scheduledMatches`, `mmaCards` : `distinctBy { it.key }`).
 - Vérifié sans défaut : arrêt des tâches de fond (aucune boucle ne retient l'annulation), autres listes à clés (radios des
   pubs : clés uniques, test ajouté ; régions de France 3, équipes suivies, épisodes, titres similaires : déjà sans doublon).
+- ☑ (3.0.25) Écran des playlists : rien de sélectionné à l'ouverture (aucune demande) ; au retour de la modification, la
+  playlist modifiée reprend la sélection (`rememberSaveable`), après une suppression la playlist active.
+- ☑ (3.0.25) Sélection posée une seule fois à l'ouverture d'un écran (`runCatching { requestFocus() }`) : à la première
+  image de l'appli (réouverte par Android après une fermeture en arrière-plan, l'écran où l'on était revient seul), elle
+  échoue sans bruit → rien de sélectionné. Reproduit par `OpeningFocusTest` (bienvenue, téléphone, configuration à
+  distance) ; → `requestFocusWhenReady()` partout où la sélection est posée à l'ouverture.
+- ☑ (3.0.25) Échecs au hasard de la CI : `AdPrintStoreTest` lisait le fichier de version de la bibliothèque fournie avant
+  que le fil d'écriture l'ait écrit (attente ajoutée) ; `AdRecorderTest` : deux enregistrements d'analyse commencés dans la
+  même seconde avaient le même dossier, et la fin du premier emportait celui du second (arrêté, « place ») → nom suivi d'un
+  numéro (`AdRecordings.start`, sans accès à la clé USB).

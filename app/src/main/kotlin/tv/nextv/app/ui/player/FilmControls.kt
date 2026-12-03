@@ -73,6 +73,7 @@ import kotlinx.coroutines.delay
 import tv.nextv.app.R
 import tv.nextv.app.ui.components.FocusSurface
 import tv.nextv.app.ui.components.rememberWindowInfo
+import tv.nextv.app.ui.components.requestFocusWhenReady
 import tv.nextv.app.ui.theme.NexTvIcons
 import java.text.DateFormat
 import java.util.Date
@@ -113,7 +114,7 @@ fun FilmControls(
         }
     }
     val playFocus = remember { FocusRequester() }
-    LaunchedEffect(visible) { if (visible) runCatching { playFocus.requestFocus() } }
+    LaunchedEffect(visible) { if (visible) playFocus.requestFocusWhenReady() }
     val vod = state.vod
     val window = rememberWindowInfo()
     val side = if (window.isWide) 48.dp else window.horizontalPadding
@@ -365,7 +366,7 @@ fun UpNextCard(
     }
     val seconds = remainingSeconds ?: countdown
     val playFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
+    LaunchedEffect(Unit) { playFocus.requestFocusWhenReady() }
     Row(
         modifier
             .widthIn(max = 620.dp)

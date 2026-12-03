@@ -34,6 +34,7 @@ import tv.nextv.app.ui.components.FadingBottom
 import tv.nextv.app.ui.components.PillButton
 import tv.nextv.app.ui.components.PillStyle
 import tv.nextv.app.ui.components.rememberWindowInfo
+import tv.nextv.app.ui.components.requestFocusWhenReady
 
 /**
  * Recherche de partout : un champ, puis les chaînes, les films et les séries qui correspondent, une
@@ -59,7 +60,7 @@ internal fun GlobalSearch(
     rememberHomeVisit()
     val returning = lastOpened.value?.pending() == true
     val fieldFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (!returning) runCatching { fieldFocus.requestFocus() } }
+    LaunchedEffect(Unit) { if (!returning) fieldFocus.requestFocusWhenReady() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(top = window.topPadding)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = padding),

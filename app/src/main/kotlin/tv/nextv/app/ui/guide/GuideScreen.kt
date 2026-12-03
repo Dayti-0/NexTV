@@ -109,6 +109,7 @@ import tv.nextv.app.ui.components.PillButton
 import tv.nextv.app.ui.components.PillStyle
 import tv.nextv.app.ui.components.ignoreHeldOk
 import tv.nextv.app.ui.components.rememberWindowInfo
+import tv.nextv.app.ui.components.requestFocusWhenReady
 import tv.nextv.app.ui.theme.NexTvColors
 import tv.nextv.app.ui.theme.NexTvIcons
 import tv.nextv.core.source.Catchup
@@ -874,7 +875,7 @@ fun ProgrammeSheetContent(
     val watchFocus = remember { FocusRequester() }
     // Programme terminé : « Revoir » passe en premier.
     val replayFirst = onReplay != null && programme != null && programme.stopMillis <= now
-    LaunchedEffect(Unit) { runCatching { watchFocus.requestFocus() } }
+    LaunchedEffect(Unit) { watchFocus.requestFocusWhenReady() }
     val wide = rememberWindowInfo().isWide
     // Description trop longue pour l'écran : « haut » depuis les boutons y entre, haut / bas la font défiler.
     val detailsScroll = rememberScrollState()

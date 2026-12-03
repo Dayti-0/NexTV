@@ -327,6 +327,23 @@ class AdRecorderTest {
         recordings.stop()
     }
 
+    /**
+     * Enregistrement arrêté puis relancé dans la même seconde : chacun a son dossier. Avant, les deux avaient le même nom ;
+     * la fin du premier emportait le dossier du second, qui s'arrêtait (« place » : dossier introuvable).
+     */
+    @Test
+    fun `two recordings started in the same second keep their own folders`() {
+        val recordings = AdRecordings(folder.newFolder("recordings"), "0.0.0-test", minMillis = 0)
+        recordings.start("TF1", control)
+        play(2.0)
+        val second = recordings.start("TF1", control)!!
+        play(2.0)
+        assertTrue("le second s'est arrêté : ${second.stopReason}", second.active)
+        recordings.stop()
+        waitFor { recordings.files.value.size == 2 }
+        assertEquals(2, recordings.files.value.size)
+    }
+
     @Test
     fun `less than a minute is not kept`() {
         val recordings = AdRecordings(folder.newFolder("recordings"), "0.0.0-test", minMillis = 60_000)

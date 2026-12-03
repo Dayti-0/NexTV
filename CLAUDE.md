@@ -115,7 +115,9 @@ Commandes :
   `false` (et écrit « FocusRequester is not initialized » dans la sortie). Tester son résultat (`getOrDefault(false)`),
   jamais `runCatching { … }.isSuccess` / `.isFailure`. Contenu d'une fenêtre (`Dialog`, demande faite avant elle) ou élément
   d'une liste paresseuse : `requestFocusWhenReady()` (`Components.kt`, réessaie à chaque image) ; sinon la fenêtre pose la
-  sélection sur son premier élément (choix des réglages sur le premier choix, mise à jour sur « Plus tard » : 3.0.20).
+  sélection sur son premier élément (choix des réglages sur le premier choix, mise à jour sur « Plus tard » : 3.0.20). Toute
+  sélection posée à l'ouverture d'un écran aussi : à la première image de l'appli (rouverte par Android après une fermeture
+  en arrière-plan, l'écran où l'on était revient seul), une seule demande échoue sans bruit (`OpeningFocusTest`, 3.0.25).
 - Tests qui lancent la vraie application (`ActivityScenario` / `MainActivity`) : l'API de GitHub répond (ici comme sur la
   CI), et la version de test « 0.2.0 » paraît ancienne. La proposition de mise à jour au lancement s'ouvrait alors au
   milieu du test, dans une seconde fenêtre qui prenait la sélection (échecs au hasard, surtout sur la CI) : elle est

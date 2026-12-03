@@ -76,6 +76,7 @@ import tv.nextv.app.ui.components.PillButton
 import tv.nextv.app.ui.components.PillStyle
 import tv.nextv.app.ui.components.ScreenHeader
 import tv.nextv.app.ui.components.rememberWindowInfo
+import tv.nextv.app.ui.components.requestFocusWhenReady
 import tv.nextv.app.ui.editor.NexTvTextField
 import tv.nextv.app.ui.editor.SectionCard
 import tv.nextv.app.ui.editor.ToggleRow
@@ -160,7 +161,7 @@ fun RemoteReceiveScreen(onBack: () -> Unit) {
 fun RemoteReceiveContent(state: RemoteReceiveState, onBack: () -> Unit, now: Long = System.currentTimeMillis()) {
     val window = rememberWindowInfo()
     val back = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { back.requestFocus() } }
+    LaunchedEffect(Unit) { back.requestFocusWhenReady() }
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             ScreenHeader(

@@ -40,6 +40,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -64,6 +67,7 @@ import tv.nextv.app.ui.components.StatusPill
 import tv.nextv.app.ui.components.contentPadding
 import tv.nextv.app.ui.components.monogram
 import tv.nextv.app.ui.components.rememberWindowInfo
+import tv.nextv.app.ui.components.requestFocusWhenReady
 import tv.nextv.app.ui.theme.NexTvColors
 import tv.nextv.app.ui.theme.NexTvIcons
 import tv.nextv.core.log.Redactor
@@ -120,24 +124,35 @@ fun SourcesScreen(
     )
 
     pendingDelete?.let { id ->
-        val name = viewModel.sourceName(id).orEmpty()
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text(stringResource(R.string.delete_title)) },
-            text = { Text(stringResource(R.string.delete_message, name)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.delete(id)
-                    pendingDelete = null
-                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
+        DeletePlaylistDialog(
+            name = viewModel.sourceName(id).orEmpty(),
+            onConfirm = {
+                viewModel.delete(id)
+                pendingDelete = null
             },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.action_cancel)) }
-            },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.ignoreHeldOk(),
+            onDismiss = { pendingDelete = null },
         )
     }
+}
+
+/** Suppression d'une playlist : « Annuler » sélectionné à l'ouverture (un OK de trop ne supprime rien). */
+@Composable
+internal fun DeletePlaylistDialog(name: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val cancel = remember { FocusRequester() }
+    LaunchedEffect(Unit) { cancel.requestFocusWhenReady() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.delete_title)) },
+        text = { Text(stringResource(R.string.delete_message, name)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.focusRequester(cancel)) { Text(stringResource(R.string.action_cancel)) }
+        },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.ignoreHeldOk(),
+    )
 }
 
 /**
@@ -187,12 +202,27 @@ fun SourcesContent(
                 },
             )
 
+            // Sélection à l'ouverture : la playlist d'où l'on revient (modification), sinon l'active, sinon la première ;
+            // sans playlist, « Ajouter ». Reposée quand la liste change (playlist supprimée : sa carte n'existe plus).
+            var lastFocused by rememberSaveable { mutableStateOf<Long?>(null) }
+            val ids = state.items.map { it.source.id }
+            val target = lastFocused?.takeIf { it in ids } ?: state.activeId?.takeIf { it in ids } ?: ids.firstOrNull()
+            val opening = remember { FocusRequester() }
+            LaunchedEffect(state.loaded, ids) { if (state.loaded) opening.requestFocusWhenReady() }
             if (state.loaded && state.items.isEmpty()) {
                 EmptyState(
                     icon = NexTvIcons.Tv,
                     title = stringResource(R.string.sources_empty_title),
                     message = stringResource(R.string.sources_empty_message),
-                    action = { PillButton(stringResource(R.string.action_add_first_source), onAdd, icon = Icons.Filled.Add, style = PillStyle.Primary) },
+                    action = {
+                        PillButton(
+                            stringResource(R.string.action_add_first_source),
+                            onAdd,
+                            modifier = Modifier.focusRequester(opening),
+                            icon = Icons.Filled.Add,
+                            style = PillStyle.Primary,
+                        )
+                    },
                 )
             } else {
                 LazyVerticalGrid(
@@ -212,6 +242,9 @@ fun SourcesContent(
                             onRefresh = { onRefresh(item.source.id) },
                             onEdit = { onEdit(item.source.id) },
                             onDelete = { onDelete(item.source.id) },
+                            modifier = Modifier
+                                .then(if (item.source.id == target) Modifier.focusRequester(opening) else Modifier)
+                                .onFocusChanged { if (it.hasFocus) lastFocused = item.source.id },
                         )
                     }
                 }
@@ -230,6 +263,8 @@ private fun PlaylistCard(
     onRefresh: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    /** Posé sur la partie principale de la carte : sélection à l'ouverture, dernière carte sélectionnée. */
+    modifier: Modifier = Modifier,
 ) {
     val source = item.source
     val resources = LocalContext.current.resources
@@ -241,6 +276,7 @@ private fun PlaylistCard(
     ) {
         Column {
             FocusSurface(
+                modifier = modifier,
                 onClick = onOpen,
                 shape = MaterialTheme.shapes.large,
                 color = Color.Transparent,

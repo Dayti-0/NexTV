@@ -2083,7 +2083,7 @@ fun formatClock(millis: Long): String {
 @Composable
 fun ResumePromptCard(prompt: ResumePrompt, onAnswer: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val resumeFocus = remember { FocusRequester() }
-    LaunchedEffect(prompt) { runCatching { resumeFocus.requestFocus() } }
+    LaunchedEffect(prompt) { resumeFocus.requestFocusWhenReady() }
     val resumeText = when {
         prompt.resumeLabel == null -> stringResource(R.string.player_resume_at, formatClock(prompt.positionMs))
         prompt.positionMs > 0 -> stringResource(R.string.player_resume_episode_at, prompt.resumeLabel, formatClock(prompt.positionMs))

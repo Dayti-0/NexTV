@@ -51,6 +51,7 @@ import tv.nextv.app.ui.components.NixTvLogo
 import tv.nextv.app.ui.components.PillButton
 import tv.nextv.app.ui.components.PillStyle
 import tv.nextv.app.ui.components.rememberWindowInfo
+import tv.nextv.app.ui.components.requestFocusWhenReady
 import tv.nextv.app.ui.settings.remoteCodeStatus
 import tv.nextv.app.ui.theme.NexTvColors
 import tv.nextv.core.sync.SyncPairing
@@ -73,7 +74,7 @@ fun WelcomeScreen(
 ) {
     val window = rememberWindowInfo()
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    LaunchedEffect(Unit) { first.requestFocusWhenReady() }
     Box(Modifier.fillMaxSize().background(screenBackground())) {
         Column(
             Modifier

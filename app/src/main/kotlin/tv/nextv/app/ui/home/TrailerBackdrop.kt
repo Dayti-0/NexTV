@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import tv.nextv.app.ui.components.requestFocusWhenReady
 
 /**
  * Bande-annonce YouTube ([key]) dans le bandeau, sans les commandes, après [delayMillis] sur le même contenu
@@ -152,7 +153,7 @@ internal fun TrailerFullScreen(
     }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val focus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+        LaunchedEffect(Unit) { focus.requestFocusWhenReady() }
         Box(
             Modifier
                 .fillMaxSize()

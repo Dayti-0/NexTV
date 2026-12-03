@@ -802,7 +802,7 @@ private fun TeamSheet(state: TeamMatchesState, now: Long, followed: Boolean, onT
 fun TeamSheetContent(state: TeamMatchesState, now: Long, followed: Boolean, onToggleTeam: () -> Unit, onDismiss: () -> Unit) {
     val window = rememberWindowInfo()
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
+    LaunchedEffect(Unit) { firstFocus.requestFocusWhenReady() }
     val team = state.team
     Surface(
         shape = MaterialTheme.shapes.extraLarge,

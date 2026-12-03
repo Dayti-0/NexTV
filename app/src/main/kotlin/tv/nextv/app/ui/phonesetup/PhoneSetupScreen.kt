@@ -36,6 +36,7 @@ import tv.nextv.app.ui.components.PillButton
 import tv.nextv.app.ui.components.QrCode
 import tv.nextv.app.ui.components.PillStyle
 import tv.nextv.app.ui.components.rememberWindowInfo
+import tv.nextv.app.ui.components.requestFocusWhenReady
 
 /**
  * Configurer la playlist depuis le téléphone : la télé affiche un QR code ; le téléphone (même Wi-Fi) ouvre
@@ -69,7 +70,7 @@ fun PhoneSetupContent(address: String?, noNetwork: Boolean, onBack: () -> Unit) 
     val window = rememberWindowInfo()
     val colors = MaterialTheme.colorScheme
     val backFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { backFocus.requestFocus() } }
+    LaunchedEffect(Unit) { backFocus.requestFocusWhenReady() }
     Box(Modifier.fillMaxSize().background(colors.background).padding(horizontal = window.horizontalPadding, vertical = window.topPadding)) {
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {

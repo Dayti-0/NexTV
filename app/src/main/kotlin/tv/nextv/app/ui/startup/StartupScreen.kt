@@ -64,6 +64,7 @@ import tv.nextv.app.R
 import tv.nextv.app.ui.common.appViewModel
 import tv.nextv.app.ui.components.PillButton
 import tv.nextv.app.ui.components.PillStyle
+import tv.nextv.app.ui.components.requestFocusWhenReady
 import tv.nextv.app.ui.theme.NexTvColors
 import tv.nextv.app.ui.theme.NexTvIcons
 
@@ -320,7 +321,7 @@ private fun StartupErrorPanel(
     onChoosePlaylist: () -> Unit,
 ) {
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(error) { runCatching { focusRequester.requestFocus() } }
+    LaunchedEffect(error) { focusRequester.requestFocusWhenReady() }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(Icons.Filled.Warning, contentDescription = null, tint = NexTvColors.Warning)

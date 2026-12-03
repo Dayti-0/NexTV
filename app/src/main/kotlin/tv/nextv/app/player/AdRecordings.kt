@@ -132,6 +132,10 @@ class AdRecordings(
     var current: AdRecorder? = null
         private set
 
+    /** Nom du dernier enregistrement commencé (chaîne et seconde), et combien l'ont été sous ce nom. */
+    private var lastStamp: String? = null
+    private var sameStamp = 0
+
     /** Pourquoi le dernier enregistrement n'a pas pu commencer : « usb » (clé débranchée) ou « place ». */
     @Volatile
     var refusal: String? = null
@@ -143,6 +147,7 @@ class AdRecordings(
      * L'enregistrement en cours, s'il y en a un, est d'abord arrêté. `null` s'il ne peut pas commencer ([refusal]).
      * @param onStopped appelé quand l'enregistrement s'arrête, avec la raison s'il s'est arrêté tout seul (place).
      */
+    @Synchronized
     fun start(channel: String, control: AdVolumeControl, onStopped: (reason: String?) -> Unit = {}): AdRecorder? {
         stop()
         val location = target()
@@ -158,7 +163,13 @@ class AdRecordings(
         val directory = location.directory
         // À la seconde près : un fichier coupé au bout d'une heure et le suivant ne portent jamais le même nom.
         val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.FRANCE).format(Date())
-        val name = "pubs_${safe(channel)}_$stamp"
+        val stamped = "pubs_${safe(channel)}_$stamp"
+        // Même seconde que le précédent (arrêté puis relancé aussitôt) : nom distinct, sans accès à la clé. Sinon les deux
+        // partageaient le même dossier, et la fin du premier (renommé, puis effacé s'il était trop court) emportait celui du
+        // second, qui s'arrêtait.
+        sameStamp = if (stamped == lastStamp) sameStamp + 1 else 1
+        lastStamp = stamped
+        val name = if (sameStamp == 1) stamped else "$stamped-$sameStamp"
         val info = linkedMapOf(
             "format" to "3",
             "chaine" to channel,

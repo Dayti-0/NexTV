@@ -4,6 +4,10 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.25
+- Playlists : la playlist active est sélectionnée dès l'ouverture de l'écran (il fallait d'abord appuyer sur une flèche) ; au retour de la modification d'une playlist, la sélection revient sur elle, et après une suppression, sur la playlist active
+- Appli rouverte par Android après une fermeture en arrière-plan (manque de mémoire, fréquent sur la Fire TV) : l'écran qui revient a de nouveau un élément sélectionné (bienvenue, configuration depuis le téléphone ou à distance, reprise d'un film, fiche d'un programme, recherche…)
+
 ## 3.0.24
 - MMA : la fiche d'un gala dont plusieurs combats ne sont pas encore annoncés (« TBA – TBA ») s'ouvre sans fermer l'appli
 - Foot et MMA : un match ou un gala donné deux fois par le calendrier n'apparaît qu'une fois (l'appli pouvait se fermer)
