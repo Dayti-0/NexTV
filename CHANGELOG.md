@@ -4,6 +4,11 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.24
+- MMA : la fiche d'un gala dont plusieurs combats ne sont pas encore annoncés (« TBA – TBA ») s'ouvre sans fermer l'appli
+- Foot et MMA : un match ou un gala donné deux fois par le calendrier n'apparaît qu'une fois (l'appli pouvait se fermer)
+- Mise à jour : après « Installer », le téléchargement s'affiche aussitôt (l'écran restait un instant sans réaction)
+
 ## 3.0.23
 - Mise à jour : quand l'appareil n'a plus assez de place libre, l'appli le dit (au lieu de « serveur injoignable ») et ne télécharge pas le fichier pour rien
 

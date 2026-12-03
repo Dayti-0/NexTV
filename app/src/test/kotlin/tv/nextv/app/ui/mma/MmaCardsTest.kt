@@ -43,6 +43,14 @@ class MmaCardsTest {
     }
 
     @Test
+    fun theSameEventGivenTwiceIsListedOnce() {
+        // Deux lignes de même clé dans la liste des galas fermaient l'appli.
+        val ufc = MmaEvent("1", MmaPromotion.UFC, "UFC Fight Night: A vs. B", now + 2 * hour, now + 5 * hour, emptyList())
+        val cards = mmaCards(listOf(ufc, ufc.copy(id = "1b")), listOf(row(rmc, "MMA : UFC", now + 2 * hour)), now)
+        assertEquals(listOf("UFC Fight Night: A vs. B"), cards.map { it.name })
+    }
+
+    @Test
     fun aDistantEventGetsTheUsualChannelOfItsPromotion() {
         val far = MmaEvent("2", MmaPromotion.UFC, "UFC 335: Oliveira vs. Lopes", now + 22 * 24 * hour, now + 22 * 24 * hour + 2 * hour, emptyList())
         val rmc = tv.nextv.app.ui.guide.GuideChannel(7, "RMC Sport 1", null, null, emptyList())

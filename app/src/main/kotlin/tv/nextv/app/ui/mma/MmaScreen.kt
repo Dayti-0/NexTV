@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -487,10 +488,13 @@ private fun EventSheet(card: MmaCard, now: Long, onWatch: (Long) -> Unit, onDism
                     contentPadding = PaddingValues(vertical = 4.dp),
                 ) {
                     if (prelims.isNotEmpty()) item(key = "main-title") { SheetHeading(stringResource(R.string.mma_main_card)) }
-                    items(main, key = { "main-" + it.label }) { FaceOffRow(it, highlighted = it === fights.first(), compact = !window.isWide) }
+                    // Clés par rang : deux combats aux mêmes noms (« TBA – TBA », combat recasé) fermeraient l'appli.
+                    itemsIndexed(main, key = { index, _ -> "main-$index" }) { _, fight ->
+                        FaceOffRow(fight, highlighted = fight === fights.first(), compact = !window.isWide)
+                    }
                     if (prelims.isNotEmpty()) {
                         item(key = "prelims-title") { SheetHeading(stringResource(R.string.mma_prelims)) }
-                        items(prelims, key = { "prelim-" + it.label }) { FaceOffRow(it, highlighted = false, compact = !window.isWide) }
+                        itemsIndexed(prelims, key = { index, _ -> "prelim-$index" }) { _, fight -> FaceOffRow(fight, highlighted = false, compact = !window.isWide) }
                     }
                 }
             }

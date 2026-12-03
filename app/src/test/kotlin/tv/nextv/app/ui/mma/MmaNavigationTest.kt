@@ -127,4 +127,26 @@ class MmaNavigationTest {
         press(Key.Back)
         assertTrue("sélection perdue après la fiche : ${focused()}", focusedCard() != null)
     }
+
+    @Test
+    fun aCardWithFightsOfTheSameNamesOpens() {
+        // Combats pas encore annoncés (« TBA – TBA ») : deux lignes de même clé fermaient l'appli à l'ouverture de la fiche.
+        val tba = MmaFight("Poids moyens", listOf(MmaFighter("TBA"), MmaFighter("TBA")), noon, mainCard = true)
+        val event = MmaEvent("tba", MmaPromotion.UFC, "Gala TBA", noon + hour, noon + 3 * hour, listOf(tba, tba, tba.copy(mainCard = false), tba.copy(mainCard = false)))
+        val card = MmaCard(
+            MmaPromotion.UFC, "Gala TBA", noon + hour, noon + 3 * hour, noon + 6 * hour, event = event,
+            channels = listOf(GuideChannel(7, "Chaîne TBA", null, null, emptyList())),
+        )
+        compose.setContent {
+            NexTvTheme(ThemeStyle.NIGHT) {
+                MmaContent(MmaUiState(loading = false, now = noon, cards = listOf(card)), promotion = null, onPromotion = {}, onPlay = {})
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Gala TBA").performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertTrue("fiche ouverte sans sélection sur sa chaîne : ${focused()}", "Chaîne TBA" in focused())
+        repeat(4) { press(Key.DirectionDown) }
+        assertTrue("sélection perdue dans la fiche : ${focused()}", "TBA" in focused())
+    }
 }

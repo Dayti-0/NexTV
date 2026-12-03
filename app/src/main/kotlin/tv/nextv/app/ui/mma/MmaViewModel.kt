@@ -255,6 +255,8 @@ internal fun mmaCards(
         cards[index] = card.copy(channels = listOf(channel), guideChannel = null, usualChannel = true)
     }
     return cards.filter { it.endMillis > now - MmaViewModel.HISTORY_MILLIS && (it.event == null || !it.finished || it.endMillis > now - MmaViewModel.HISTORY_MILLIS) }
+        // Même gala donné deux fois par un calendrier : une seule ligne (deux lignes de même clé fermeraient l'appli).
+        .distinctBy { it.key }
         .sortedWith(compareBy({ it.startMillis }, { it.promotion.ordinal }))
 }
 

@@ -67,4 +67,11 @@ class AdMusicPlayerTest {
         assertEquals("FIP", AdRadios.of(null).name)
         assertEquals("FIP", AdRadios.of("inconnue").name)
     }
+
+    @Test
+    fun `every ad radio has its own key`() {
+        // Deux radios de même clé fermaient la fenêtre du choix de la radio (Réglages › Son).
+        val keys = AdRadios.all.map { it.key }
+        assertEquals(keys.groupBy { it }.filterValues { it.size > 1 }.keys.toString(), keys.size, keys.toSet().size)
+    }
 }

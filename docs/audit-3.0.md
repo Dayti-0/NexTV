@@ -103,3 +103,8 @@ Sources : code, tests (Robolectric), captures de la CI (`screenshots`) et rappor
 - Vérifié sans défaut (tests ajoutés) : section MMA à la télécommande (liste des galas, fiche parcourue combat par combat,
   retour), Foot sur une semaine de matchs, → au bout d'une rangée courte de Streaming (« Reprendre la lecture »).
 - Calendrier ESPN vérifié d'ici le 3/12 : Coupe de France (`fra.coupe_de_france`) et Ligue 1 répondent, jour par jour.
+- ☑ (3.0.24) MMA : fiche d'un gala aux combats de mêmes noms (« TBA – TBA », combat recasé) → l'appli se fermait (clés en
+  double dans la liste, `Key … was already used`, reproduit par `MmaNavigationTest`) ; clés par rang. Match ou gala donné
+  deux fois par un calendrier : une seule ligne (`scheduledMatches`, `mmaCards` : `distinctBy { it.key }`).
+- Vérifié sans défaut : arrêt des tâches de fond (aucune boucle ne retient l'annulation), autres listes à clés (radios des
+  pubs : clés uniques, test ajouté ; régions de France 3, équipes suivies, épisodes, titres similaires : déjà sans doublon).

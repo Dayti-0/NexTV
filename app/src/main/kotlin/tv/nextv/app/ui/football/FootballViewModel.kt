@@ -404,6 +404,9 @@ internal fun scheduledMatches(
             awayTeam = if (national) away else match.away.name,
         )
     }
+        // Même match sous deux identifiants (deux calendriers d'ESPN) : une seule ligne. Deux lignes de même clé
+        // fermeraient l'appli (listes de la section Foot et du menu du lecteur).
+        .distinctBy { it.key }
 }
 
 /**

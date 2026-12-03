@@ -61,6 +61,18 @@ class FootballScheduleTest {
     }
 
     @Test
+    fun `the same match under two ids is listed once`() {
+        // Deux calendriers d'ESPN qui donnent le même match sous deux identifiants : deux lignes de même clé fermaient l'appli.
+        val kickoff = fridayNoon + 8 * hour + 12 * 60_000L
+        val twice = listOf(
+            match(3, Competition.BUNDESLIGA, "Hamburg SV", "Gladbach", kickoff),
+            match(30, Competition.BUNDESLIGA, "Hamburg SV", "Gladbach", kickoff),
+        )
+        val shown = scheduledMatches(twice, rows, now)
+        assertEquals(listOf("Hamburg SV – Gladbach"), shown.map { it.label })
+    }
+
+    @Test
     fun `live match stays listed with its score`() {
         val live = match(6, Competition.LIGUE_1, "Lens", "Lille", now - 2 * hour - 20 * 60_000L, MatchStatus.LIVE)
             .copy(homeScore = 1, awayScore = 1, clock = "120+2'")
