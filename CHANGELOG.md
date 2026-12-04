@@ -4,6 +4,10 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.28
+- Zapping : plusieurs appuis rapides sur haut ou bas avancent bien d'autant de chaînes (avant, deux appuis rouvraient la même chaîne voisine)
+- Rappels du guide : deux programmes rappelés à la même heure sont annoncés l'un après l'autre (avant, seul le second) ; la fenêtre d'un programme déjà terminé se ferme seule
+
 ## 3.0.27
 - Accueil : la liste des chaînes prend la sélection même quand elle met du temps à arriver (démarrage de la Fire TV) ; le premier appui n'ouvre plus le menu de gauche de Streaming
 - Appli rouverte par Android après une fermeture en arrière-plan : sur l'accueil, la sélection revient sur la liste (Streaming, Classique), les films, les favoris et la reprise de lecture

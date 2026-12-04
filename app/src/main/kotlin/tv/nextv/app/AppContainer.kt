@@ -425,9 +425,13 @@ class AppContainer(context: Context) {
     /** Arrêt programmé (options du lecteur) : heure de l'arrêt, `null` sans arrêt. Gardé d'une chaîne à l'autre. */
     val sleepAt = kotlinx.coroutines.flow.MutableStateFlow<Long?>(null)
 
-    /** Rappels des programmes du guide (« Me rappeler »), et celui qui arrive (fenêtre « C'est l'heure ! »). */
+    /** Rappels des programmes du guide (« Me rappeler »), et ceux qui arrivent (fenêtre « C'est l'heure ! », une à la fois). */
     val reminders = tv.nextv.app.data.reminders.ProgrammeReminders(appContext.getSharedPreferences("reminders", Context.MODE_PRIVATE))
-    val dueReminder = kotlinx.coroutines.flow.MutableStateFlow<tv.nextv.app.data.reminders.ProgrammeReminder?>(null)
+    val dueReminders = MutableStateFlow<List<tv.nextv.app.data.reminders.ProgrammeReminder>>(emptyList())
+
+    /** Rappel fermé (« Regarder » ou « Fermer ») : le suivant s'affiche. */
+    fun closeReminder(reminder: tv.nextv.app.data.reminders.ProgrammeReminder) =
+        dueReminders.update { list -> list.filterNot { it.key == reminder.key } }
 
     /** Galas de la section MMA (calendrier public d'ESPN : UFC, PFL, Cage Warriors). */
     val mmaSchedule = tv.nextv.core.mma.MmaScheduleClient(httpClients, logger = logger)
@@ -581,10 +585,13 @@ class AppContainer(context: Context) {
         tvSync.start()
         // Lanceur NixTV Home : prévenu quand ses rangées changent (favoris, reprises, guide, matchs).
         launcherRows.start()
-        // Rappels des programmes : vérifiés toutes les 15 s tant que l'appli tourne.
+        // Rappels des programmes : vérifiés toutes les 15 s tant que l'appli tourne ; plusieurs à la même heure
+        // s'affichent l'un après l'autre.
         applicationScope.launch {
             while (true) {
-                reminders.takeDue(System.currentTimeMillis()).lastOrNull()?.let { dueReminder.value = it }
+                val now = System.currentTimeMillis()
+                val arrived = reminders.takeDue(now)
+                dueReminders.update { tv.nextv.app.data.reminders.queueReminders(it, arrived, now) }
                 kotlinx.coroutines.delay(REMINDER_CHECK_MILLIS)
             }
         }

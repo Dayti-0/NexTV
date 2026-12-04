@@ -78,3 +78,11 @@ class ProgrammeReminders(private val prefs: SharedPreferences) {
         private const val KEY = "reminders"
     }
 }
+
+/**
+ * Rappels à montrer l'un après l'autre (le premier à l'écran) : ceux qui viennent d'arriver ([arrived]) passent après
+ * ceux qui attendent, sans doublon ; celui d'un programme fini est retiré (fenêtre restée ouverte pendant une absence).
+ * Avant, deux programmes à la même heure : seul le second était annoncé.
+ */
+fun queueReminders(waiting: List<ProgrammeReminder>, arrived: List<ProgrammeReminder>, now: Long): List<ProgrammeReminder> =
+    (waiting + arrived).filter { it.stopMillis > now }.distinctBy { it.key }

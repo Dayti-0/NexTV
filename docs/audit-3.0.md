@@ -131,3 +131,12 @@ Sources : code, tests (Robolectric), captures de la CI (`screenshots`) et rappor
   Essais : `HomeFocusTest` (`…WhenItArrivesLate`, `…AfterAKey`, `…WhenAndroidReopensTheApp`), `HomeRestoreFocusTest`
   (vraie appli : ouverture et recréation). Une activité construite à la main dans un essai (`Robolectric.buildActivity`)
   laisse vides les listes de Streaming des essais suivants, même d'autres classes : ne pas s'en servir avant eux.
+- ☑ (3.0.28) Zapping rapide : chaque appui sur haut / bas partait de la chaîne qui jouait (`session.listed`, mise à jour
+  seulement après la lecture de la base) ; deux appuis rapprochés rouvraient la même voisine (reproduit par
+  `PlayerViewModelTest.quickZapsMoveOneChannelEach`) → un zapping à la fois (`zapLock`), depuis la chaîne demandée
+  (`channelId`).
+- ☑ (3.0.28) Rappels du guide : deux programmes à la même heure, seul le dernier était annoncé, l'autre perdu ; une fenêtre
+  restée ouverte annonçait encore un programme fini → file `AppContainer.dueReminders` (`queueReminders`).
+- Vérifié sans défaut : avertissements du lint de la CI (pluriels sans cas « 1 » visible, accès aux réglages du système,
+  `usableSpace`), assertions `!!` du code (toutes gardées), identifiants des chaînes gardés d'une actualisation à l'autre
+  (rappels et reprises restent valables), heures du guide (décalage horaire, changement d'heure).

@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import tv.nextv.app.player.AdTestedChannels
@@ -82,6 +83,9 @@ class PlayerViewModel(
     private val context: Context = context.applicationContext
 
     private var channelId: Long = checkNotNull(handle.get<Long>(ARG_CHANNEL_ID))
+
+    /** Un zapping à la fois (voir [zap]). Déclaré avant `init`. */
+    private val zapLock = kotlinx.coroutines.sync.Mutex()
 
     /**
      * Chaîne ouverte depuis les favoris (accueil, guide ou menu des chaînes) : « Retour » ouvre le menu sur les
@@ -987,7 +991,16 @@ class PlayerViewModel(
      * catégorie (depuis la première chaîne, « bas » va à la dernière de la catégorie), sinon toutes les chaînes.
      */
     fun zap(direction: Int) {
-        val current = session.listed ?: return
+        val listed = session.listed ?: return
+        if (listed.kind != ContentKind.LIVE.name) return
+        // Appuis rapides (ou touche maintenue) : traités l'un après l'autre, chacun depuis la chaîne demandée par le
+        // précédent, même pas encore chargée (avant, ils partaient tous de celle qui jouait : la même voisine rouverte).
+        viewModelScope.launch { zapLock.withLock { zapFrom(listed, direction) } }
+    }
+
+    private suspend fun zapFrom(listed: ChannelEntity, direction: Int) {
+        val dao = container.channelDao
+        val current = session.listed?.takeIf { it.id == channelId } ?: listed.takeIf { it.id == channelId } ?: dao.get(channelId) ?: return
         if (current.kind != ContentKind.LIVE.name) return
         // Match regardé sur plusieurs chaînes : ▲ ▼ passent de l'une à l'autre (la première n'est pas toujours la bonne).
         activeMatch(current)?.takeIf { it.channelIds.size > 1 }?.let { match ->
@@ -996,22 +1009,19 @@ class PlayerViewModel(
             if (target != current.id) load(target)
             return
         }
-        viewModelScope.launch {
-            val dao = container.channelDao
-            if (fromFavorites) {
-                val favorites = dao.observeFavoriteChannels(current.sourceId, System.currentTimeMillis()).first()
-                val target = FavoriteZapping.next(favorites, current.itemKey, direction)
-                if (target != null) {
-                    if (target.id != current.id) load(target.id)
-                    return@launch
-                }
-                // Chaîne retirée des favoris entre-temps : zapping dans toute la playlist.
+        if (fromFavorites) {
+            val favorites = dao.observeFavoriteChannels(current.sourceId, System.currentTimeMillis()).first()
+            val target = FavoriteZapping.next(favorites, current.itemKey, direction)
+            if (target != null) {
+                if (target.id != current.id) load(target.id)
+                return
             }
-            // Catégorie sans autre chaîne lisible (vide entre-temps) : zapping dans toute la playlist.
-            val target = zapGroup?.let { neighbourChannel(current, filterGroup = 1, group = it, direction) }
-                ?: neighbourChannel(current, filterGroup = 0, group = "", direction)
-            if (target != null && target != current.id) load(target)
+            // Chaîne retirée des favoris entre-temps : zapping dans toute la playlist.
         }
+        // Catégorie sans autre chaîne lisible (vide entre-temps) : zapping dans toute la playlist.
+        val target = zapGroup?.let { neighbourChannel(current, filterGroup = 1, group = it, direction) }
+            ?: neighbourChannel(current, filterGroup = 0, group = "", direction)
+        if (target != null && target != current.id) load(target)
     }
 
     /**

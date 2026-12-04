@@ -904,6 +904,53 @@ class PlayerViewModelTest {
     }
 
     /**
+     * Appuis rapides sur haut/bas (ou touche maintenue) : chacun avance d'une chaîne, depuis celle que l'appui précédent a
+     * demandée, même pas encore chargée. Avant, ils partaient tous de la chaîne qui jouait : deux appuis rouvraient la
+     * même voisine.
+     */
+    @Test
+    fun quickZapsMoveOneChannelEach() {
+        val sourceId = runBlocking {
+            val id = container.sourceRepository.add(SourceInput(name = "Zapping", location = SourceLocation.Remote("http://127.0.0.1:9/zap.m3u")))
+            container.playlistStore.replaceChannels(
+                id,
+                listOf("TF1", "France 2", "France 3", "France 4", "France 5", "M6").mapIndexed { index, name ->
+                    Channel(position = index, name = name, stream = StreamDescriptor("http://127.0.0.1:9/live/$index.ts"), groupTitle = "TNT", title = name)
+                },
+            )
+            id
+        }
+        fun idOf(key: String) = runBlocking { checkNotNull(container.channelDao.primaryIdByKey(sourceId, key)) }
+        val viewModel = PlayerViewModel(container, SavedStateHandle(mapOf(PlayerViewModel.ARG_CHANNEL_ID to idOf("live:tf1"))), application)
+        val store = ViewModelStore().apply { put("player", viewModel) }
+        viewModel.onStart()
+        idle()
+        assertEquals("TF1", viewModel.state.value.channelName)
+        fun settle(expected: String) {
+            val deadline = System.nanoTime() + 8_000_000_000L
+            do idle() while (viewModel.state.value.channelName != expected && System.nanoTime() < deadline)
+            assertEquals(expected, viewModel.state.value.channelName)
+        }
+        viewModel.zap(1)
+        viewModel.zap(1)
+        settle("France 3")
+        viewModel.zap(1)
+        viewModel.zap(1)
+        viewModel.zap(1)
+        settle("M6")
+        // En arrière, en passant le début de la liste (en boucle).
+        viewModel.zap(-1)
+        viewModel.zap(-1)
+        viewModel.zap(-1)
+        viewModel.zap(-1)
+        viewModel.zap(-1)
+        viewModel.zap(-1)
+        viewModel.zap(-1)
+        settle("France 5")
+        store.clear()
+    }
+
+    /**
      * Match choisi dans la section Foot : haut/bas passent d'une de ses chaînes à l'autre (dans l'ordre du match, en
      * boucle), « Retour » ouvre le menu sur sa catégorie, et une chaîne choisie ailleurs dans le menu rend le zapping
      * habituel.
