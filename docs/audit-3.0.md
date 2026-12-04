@@ -166,6 +166,11 @@ Sources : code, tests (Robolectric), captures de la CI (`screenshots`) et rappor
   la saison choisie (S2 E1), et depuis 3.0.30 la fiche s'ouvre sur la saison en cours → « Lire S2 E1 », comme Streaming.
 - ☑ (3.0.34) Aperçus du lanceur (`LauncherPreview`) : refus répétés de connexion (trop de fichiers ouverts) → boucle sans
   pause qui prenait tout le processeur ; demande jamais envoyée → fil bloqué pour toujours (délai de 15 s ajouté).
+- ☑ (3.0.35) Radios (lint `UseOfNonLambdaOffsetOverload`) : le glissement du texte, relu chaque seconde dans la composition,
+  recalculait tout l'écran de la radio → lu au placement seulement (`drifting`).
+- ☑ (3.0.35) « Autoriser l'accès à la clé USB » : `resolveActivity` décidait si l'écran du système existait ; depuis
+  Android 11 il répond « aucun » pour une appli de réglages que NixTV ne voit pas (réglages d'Android TV) → écrans essayés
+  dans l'ordre (`allFilesAccessIntents`). Captures : nouvel essai quand Roborazzi ne trouve pas encore une fenêtre.
 - Vérifié sans défaut : guide et « Ce soir » (soirées, doublons, retour sur le programme ouvert), recherche (accents,
   `LIKE` échappé), replay (adresses Xtream, HLS puis flux continu), lecture des playlists M3U (options VLC, Kodi, BOM),
   démarrage (relecture de la playlist notée seulement une fois réussie).

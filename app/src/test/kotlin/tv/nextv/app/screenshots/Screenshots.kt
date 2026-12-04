@@ -99,8 +99,14 @@ abstract class ScreenshotSuite(private val device: String) {
     }
 
     private fun capture(name: String, theme: ThemeStyle = ThemeStyle.NIGHT, content: @Composable () -> Unit) {
-        captureRoboImage("build/screenshots/${device}_$name.png") {
-            NexTvTheme(theme) { content() }
+        val path = "build/screenshots/${device}_$name.png"
+        try {
+            captureRoboImage(path) { NexTvTheme(theme) { content() } }
+        } catch (e: IllegalStateException) {
+            // Fenêtre (`Dialog`) pas encore trouvée par Roborazzi (« Unable to find the image of the target root
+            // component », CI du 3/12/2026 sur « Nouveautés ») : un second essai la trouve.
+            if (e.message?.contains("target root component") != true) throw e
+            captureRoboImage(path) { NexTvTheme(theme) { content() } }
         }
     }
 

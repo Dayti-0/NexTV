@@ -3,7 +3,7 @@ package tv.nextv.app.ui.settings
 import tv.nextv.app.player.AdUploads
 import tv.nextv.app.player.AdRadios
 import tv.nextv.app.data.settings.AdSound
-import tv.nextv.app.player.allFilesAccessIntent
+import tv.nextv.app.player.allFilesAccessIntents
 import tv.nextv.app.player.describeStorage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -652,7 +652,7 @@ data class AdPlace(
 )
 
 /** Écran du système qui accorde l'accès aux clés USB (« Accès à tous les fichiers »), s'il existe. */
-fun SettingsViewModel.allFilesAccess(context: android.content.Context): android.content.Intent? = allFilesAccessIntent(context)
+fun SettingsViewModel.allFilesAccess(context: android.content.Context): List<android.content.Intent> = allFilesAccessIntents(context)
 
 /**
  * Pendant les pubs (Réglages › Son) : son baissé, radio ou musique de l'appareil.

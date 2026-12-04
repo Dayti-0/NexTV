@@ -324,7 +324,7 @@ fun SettingsScreen(
         onRadioVisual = viewModel::setRadioVisual,
         onDeleteAdMusic = viewModel::deleteAdMusic,
         onAllowUsb = {
-            val opened = viewModel.allFilesAccess(context)?.let { intent -> runCatching { context.startActivity(intent) }.isSuccess } ?: false
+            val opened = viewModel.allFilesAccess(context).any { intent -> runCatching { context.startActivity(intent) }.isSuccess }
             if (!opened) scope.launch { snackbar.showSnackbar(resources.getString(R.string.settings_ad_recordings_allow_manual)) }
         },
         onShareAdMusic = viewModel::shareAdMusic,

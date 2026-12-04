@@ -293,7 +293,7 @@ fun RadioVisualizer(
                 Column(
                     Modifier
                         .align(Alignment.CenterStart)
-                        .offset(drift.value.x.dp, drift.value.y.dp)
+                        .drifting(drift)
                         .padding(start = maxWidth * VINYL_TEXT_START, end = 48.dp),
                 ) {
                     if (cover != null) {
@@ -306,7 +306,7 @@ fun RadioVisualizer(
                 Row(
                     Modifier
                         .align(Alignment.BottomStart)
-                        .offset(drift.value.x.dp, drift.value.y.dp)
+                        .drifting(drift)
                         .padding(horizontal = 28.dp, vertical = 40.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -320,7 +320,7 @@ fun RadioVisualizer(
             Row(
                 Modifier
                     .align(Alignment.BottomStart)
-                    .offset(drift.value.x.dp, drift.value.y.dp)
+                    .drifting(drift)
                     .padding(horizontal = if (wide) 56.dp else 28.dp, vertical = if (wide) 48.dp else 40.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (wide) 28.dp else 18.dp),
@@ -360,13 +360,20 @@ fun RadioVisualizer(
                 palette = palette,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .offset(drift.value.x.dp, drift.value.y.dp)
+                    .drifting(drift)
                     .padding(horizontal = if (wide) 48.dp else 24.dp, vertical = if (wide) 36.dp else 28.dp)
                     .widthIn(max = if (wide) 520.dp else 320.dp),
             )
         }
     }
 }
+
+/**
+ * Glissement lent du texte, lu au placement seulement : le déplacer ne recompose pas l'écran (une fois par seconde,
+ * tout l'écran de la radio était recalculé, lourd sur une petite Fire TV).
+ */
+private fun Modifier.drifting(drift: androidx.compose.runtime.State<Offset>): Modifier =
+    offset { androidx.compose.ui.unit.IntOffset(drift.value.x.dp.roundToPx(), drift.value.y.dp.roundToPx()) }
 
 /** Palette qui passe en douceur d'une pochette à la suivante. */
 @Composable

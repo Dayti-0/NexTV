@@ -4,6 +4,10 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.35
+- Radios : animation plus légère pour les petites Fire TV (le texte qui glisse lentement ne fait plus recalculer tout l'écran chaque seconde)
+- Réglages › Son, « Autoriser l'accès à la clé USB » : ouvre l'écran « Accès à tous les fichiers » du système sur plus d'appareils, au lieu de dire de le faire à la main
+
 ## 3.0.34
 - Fiche d'une série (interface Classique) : le bouton de lecture dit quel épisode il lance (« Lire S2 E1 », le premier de la saison choisie) au lieu de « Lire le premier épisode », comme la fiche Streaming
 

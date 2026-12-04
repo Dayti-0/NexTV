@@ -16,7 +16,7 @@ import java.io.File
  * Deux façons d'y écrire :
  * - le dossier propre à l'application sur la clé (`Android/data/…`), quand le système le donne (sans autorisation) ;
  * - sinon, à partir d'Android 11, un dossier « NixTV » à la racine de la clé, avec l'autorisation « Accès à tous les
- *   fichiers » ([allFilesAccessIntent]) : certains systèmes (box sous LineageOS…) ne donnent pas le premier.
+ *   fichiers » ([allFilesAccessIntents]) : certains systèmes (box sous LineageOS…) ne donnent pas le premier.
  *
  * Une clé vue mais où l'on ne peut pas écrire est rendue quand même ([AdRecordings.Location.access]), pour que Réglages
  * dise quoi faire.
@@ -81,13 +81,17 @@ fun removableMusicFolders(context: Context): List<File> {
     }
 }
 
-/** Écran des réglages du système pour accorder « Accès à tous les fichiers » à l'application (Android 11 et plus). */
-fun allFilesAccessIntent(context: Context): Intent? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-    val own = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))
-    if (own.resolveActivity(context.packageManager) != null) return own
-    val all = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-    return all.takeIf { it.resolveActivity(context.packageManager) != null }
+/**
+ * Écrans des réglages du système pour accorder « Accès à tous les fichiers » à l'application (Android 11 et plus), du
+ * plus précis au plus général : les ouvrir dans l'ordre jusqu'au premier qui existe. Pas de `resolveActivity` : depuis
+ * Android 11, il répond « aucun » pour une appli de réglages que NixTV ne voit pas (réglages d'Android TV), même présente.
+ */
+fun allFilesAccessIntents(context: Context): List<Intent> {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
+    return listOf(
+        Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}")),
+        Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
+    )
 }
 
 /**
