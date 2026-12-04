@@ -11,7 +11,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.platform.app.InstrumentationRegistry
@@ -60,6 +62,39 @@ class PremiumDetailFocusTest {
     private fun focusedText() = runCatching {
         compose.onNode(isFocused()).fetchSemanticsNode().config.toString().let { Regex("Text : \\[[^]]*]").find(it)?.value }
     }.getOrNull()
+
+    /** Épisodes de la fiche Classique : « Déjà vu » sur ceux qu'on a vus, « En cours » sur celui à reprendre. */
+    @Test
+    fun watchedAndCurrentEpisodesAreMarked() {
+        val base = SampleData.seriesDetail.copy(selectedSeason = 0)
+        val episodes = base.seasons.first().episodes
+        val watched = episodes.first()
+        val series = base.copy(
+            progress = SampleData.continueSeries.first().copy(channelId = episodes[2].id),
+            watched = setOf(tv.nextv.app.data.progress.WatchedRepository.episodeKey(base.item!!.itemKey, watched.season, watched.episode, watched.name)),
+        )
+        compose.setContent {
+            NexTvTheme(ThemeStyle.NIGHT) {
+                DetailContent(
+                    state = series,
+                    kind = ContentKind.SERIES,
+                    snackbarHostState = remember { SnackbarHostState() },
+                    onPlay = {},
+                    onTrailer = {},
+                    onToggleFavorite = {},
+                    onSelectSeason = {},
+                    onBack = {},
+                )
+            }
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        // Épisodes sous le haut de la fiche : la liste défile jusqu'à eux.
+        compose.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Épisode 3", substring = true))
+        compose.waitForIdle()
+        assertEquals(1, compose.onAllNodes(hasText("Épisode 3  ·  En cours"), useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(1, compose.onAllNodes(hasText("Déjà vu"), useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
 
     @Test
     fun buttonsOnOneLineAndNoJump() {

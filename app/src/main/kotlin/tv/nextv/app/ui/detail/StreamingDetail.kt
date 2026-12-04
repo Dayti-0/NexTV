@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -241,7 +242,10 @@ internal fun StreamingDetailContent(
                 item(key = "seasons") {
                     // En arrivant sur les saisons : sur celle affichée, pas sur la plus proche.
                     val selectedFocus = remember { FocusRequester() }
+                    val seasonRow = rememberLazyListState()
+                    ShowSelected(seasonRow, state.selectedSeason)
                     LazyRow(
+                        state = seasonRow,
                         modifier = Modifier.focusRestorer(selectedFocus),
                         contentPadding = PaddingValues(horizontal = padding, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -255,7 +259,14 @@ internal fun StreamingDetailContent(
                 item(key = "episodes") {
                     val episodes = state.seasons.getOrNull(state.selectedSeason)?.episodes.orEmpty()
                     val seriesKey = item?.itemKey.orEmpty()
+                    // L'épisode en cours (ou le suivant) est à l'écran, précédé du précédent, et choisi en arrivant
+                    // sur la rangée : avant, elle montrait toujours le début de la saison (12 appuis pour l'épisode 13).
+                    val currentIndex = episodes.indexOfFirst { it.id == state.progress?.channelId }
+                    val currentFocus = remember { FocusRequester() }
+                    val rowState = remember(state.selectedSeason, currentIndex) { LazyListState((currentIndex - 1).coerceAtLeast(0)) }
                     LazyRow(
+                        state = rowState,
+                        modifier = Modifier.focusRestorer(currentFocus),
                         contentPadding = PaddingValues(horizontal = padding, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
@@ -269,6 +280,7 @@ internal fun StreamingDetailContent(
                                 minutes = state.episodeMinutes(episode),
                                 current = current,
                                 onClick = { if (current) onResume(episode.id) else onPlay(episode.id) },
+                                focusModifier = if (current) Modifier.focusRequester(currentFocus) else Modifier,
                             )
                         }
                     }
@@ -498,12 +510,13 @@ private fun EpisodeCard(
     minutes: Int?,
     current: Boolean,
     onClick: () -> Unit,
+    focusModifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.width(EPISODE_WIDTH), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         FocusSurface(
             onClick = onClick,
-            modifier = Modifier.width(EPISODE_WIDTH).aspectRatio(16f / 9f),
+            modifier = focusModifier.width(EPISODE_WIDTH).aspectRatio(16f / 9f),
             shape = RoundedCornerShape(10.dp),
             color = colors.surfaceContainer,
             focusScale = 1.06f,

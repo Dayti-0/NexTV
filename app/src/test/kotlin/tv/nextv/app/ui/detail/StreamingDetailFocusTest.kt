@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -74,6 +75,14 @@ class StreamingDetailFocusTest {
         compose.onNode(isFocused()).fetchSemanticsNode().config.toString().let { Regex("Text : \\[[^]]*]").find(it)?.value }
     }.getOrNull()
 
+    /** Épisode choisi : son numéro, écrit sous sa vignette (la vignette elle-même n'a que sa durée). */
+    private fun focusedEpisode(): String? {
+        val card = runCatching { compose.onNode(isFocused()).fetchSemanticsNode().boundsInRoot }.getOrNull() ?: return null
+        return compose.onAllNodes(androidx.compose.ui.test.hasText("Épisode", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+            .firstOrNull { node -> node.boundsInRoot.left in (card.left - 2f)..card.center.x && node.boundsInRoot.top > card.top }
+            ?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString { it.text }
+    }
+
     @Test
     fun seriesSheetWithTheRemote() {
         val played = mutableListOf<Long>()
@@ -99,14 +108,13 @@ class StreamingDetailFocusTest {
         compose.waitForIdle()
         println("Départ : ${focusedText()}")
         assertTrue("Départ : ${focusedText()}", focusedText()?.contains("Reprendre") == true)
-        // ↓ : saisons ; ↓ : épisodes ; → : l'épisode en cours (2e) ; OK : il reprend.
+        // ↓ : saisons ; ↓ : épisodes, sur celui en cours (2e) ; OK : il reprend.
         press(Key.DirectionDown)
         println("↓ : ${focusedText()}")
         assertTrue("↓ : ${focusedText()}", focusedText()?.contains("Saison 1") == true)
         press(Key.DirectionDown)
-        println("↓↓ : ${focusedText()}")
-        press(Key.DirectionRight)
-        println("→ : ${focusedText()}")
+        println("↓↓ : ${focusedEpisode()}")
+        assertTrue("↓↓ : ${focusedEpisode()}", focusedEpisode()?.startsWith("Épisode 2 ") == true)
         press(Key.DirectionCenter)
         println("OK : reprise $resumed, lecture $played")
         assertEquals(listOf(progress.channelId), resumed)
@@ -115,6 +123,44 @@ class StreamingDetailFocusTest {
         press(Key.DirectionUp)
         println("↑↑ : ${focusedText()}")
         assertTrue("↑↑ : ${focusedText()}", focusedText()?.contains("Reprendre") == true || focusedText()?.contains("Lire") == true)
+    }
+
+    /**
+     * Épisode en cours loin dans la saison (7e sur 8) : la rangée des épisodes s'ouvre sur lui, et ↓ le choisit
+     * directement (avant : la rangée montrait le début de la saison, six appuis sur → pour l'atteindre).
+     */
+    @Test
+    fun episodeRowStartsOnTheEpisodeBeingWatched() {
+        val resumed = mutableListOf<Long>()
+        val series = SampleData.seriesDetail.copy(selectedSeason = 0)
+        val episode = series.seasons.first().episodes[6]
+        val progress = SampleData.continueSeries.first().copy(channelId = episode.id)
+        compose.setContent {
+            NexTvTheme(ThemeStyle.NIGHT) {
+                StreamingDetailContent(
+                    state = series.copy(progress = progress),
+                    kind = ContentKind.SERIES,
+                    window = rememberWindowInfo(),
+                    onPlay = {},
+                    onResume = { resumed += it },
+                    onRestart = {},
+                    onToggleFavorite = {},
+                    onSelectSeason = {},
+                    onOpenItem = {},
+                )
+            }
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        println("↓↓ : ${focusedEpisode()}")
+        assertTrue("↓↓ : ${focusedEpisode()}", focusedEpisode()?.startsWith("Épisode 7 ") == true)
+        press(Key.DirectionCenter)
+        assertEquals(listOf(episode.id), resumed)
+        // ← : l'épisode d'avant, juste à côté.
+        press(Key.DirectionLeft)
+        assertEquals("Épisode 6", focusedEpisode())
     }
 
     @Test

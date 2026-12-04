@@ -68,6 +68,10 @@ internal fun distinctEpisodes(rows: List<EpisodeRow>): List<EpisodeRow> {
     return copies.filter { row -> row.episode == null || best[row.season to row.episode] === row }
 }
 
+/** Rang de la saison qui contient l'épisode [episodeId] ; -1 si aucune. */
+internal fun seasonIndexOf(seasons: List<Season>, episodeId: Long?): Int =
+    if (episodeId == null) -1 else seasons.indexOfFirst { season -> season.episodes.any { it.id == episodeId } }
+
 /**
  * Version d'un film : une de ses copies dans la playlist (« Truefrench », « FR », « VOSTFR », 4K…).
  *
@@ -176,6 +180,9 @@ class DetailViewModel(
     /** Vrai dès qu'une version a été choisie sur la fiche : la reprise en cours ne la change plus. */
     private var versionChosen = false
 
+    /** Vrai dès qu'une saison a été choisie sur la fiche : l'épisode en cours ne la change plus. */
+    private var seasonChosen = false
+
     /** Série retrouvée sur le serveur Xtream (durées des épisodes, identifiant TMDB) ; `null` pour un film. */
     private var serverSeries: Deferred<ServerSeries?>? = null
 
@@ -234,12 +241,16 @@ class DetailViewModel(
 
         viewModelScope.launch {
             container.progress.observe(entity.sourceId, entity.itemKey).collect { progress ->
+                val shownSeason = state.value.selectedSeason
                 mutableState.update { state ->
                     // Film commencé dans une autre version : c'est elle que la fiche propose, tant qu'aucune n'a été choisie.
                     val watching = state.versions.indexOfFirst { it.id == progress?.channelId }
-                    val current = state.copy(progress = progress)
+                    // Série : la saison de l'épisode en cours (ou du suivant), tant qu'aucune n'a été choisie.
+                    val season = if (seasonChosen) -1 else seasonIndexOf(state.seasons, progress?.channelId)
+                    val current = state.copy(progress = progress, selectedSeason = if (season >= 0) season else state.selectedSeason)
                     if (watching >= 0 && !versionChosen) current.withVersion(watching) else current
                 }
+                if (state.value.selectedSeason != shownSeason) loadSeasonTrailer(state.value.selectedSeason)
             }
         }
         viewModelScope.launch {
@@ -324,6 +335,7 @@ class DetailViewModel(
     }
 
     fun selectSeason(index: Int) {
+        seasonChosen = true
         mutableState.update { it.copy(selectedSeason = index) }
         loadSeasonTrailer(index)
     }

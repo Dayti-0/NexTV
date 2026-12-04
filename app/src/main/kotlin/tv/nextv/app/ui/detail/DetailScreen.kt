@@ -317,7 +317,10 @@ fun DetailContent(
                 }
                 if (kind == ContentKind.SERIES && state.seasons.isNotEmpty()) {
                     item {
+                        val seasonRow = rememberLazyListState()
+                        ShowSelected(seasonRow, state.selectedSeason)
                         LazyRow(
+                            state = seasonRow,
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = window.horizontalPadding, vertical = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -329,12 +332,19 @@ fun DetailContent(
                         }
                     }
                     val episodes = state.seasons.getOrNull(state.selectedSeason)?.episodes.orEmpty()
+                    val seriesKey = item?.itemKey.orEmpty()
                     items(episodes.size, key = { episodes[it].id }) { index ->
+                        val episode = episodes[index]
+                        val current = state.progress?.channelId == episode.id
                         EpisodeItem(
-                            episode = episodes[index],
-                            minutes = state.episodeMinutes(episodes[index]),
+                            episode = episode,
+                            minutes = state.episodeMinutes(episode),
+                            // Épisodes déjà vus et épisode en cours, comme sur la fiche Streaming.
+                            watched = tv.nextv.app.data.progress.WatchedRepository.episodeKey(seriesKey, episode.season, episode.episode, episode.name) in state.watched,
+                            current = current,
+                            progress = state.progress?.takeIf { current && it.durationMs > 0 }?.let { it.positionMs.toFloat() / it.durationMs },
                             modifier = Modifier.padding(horizontal = window.horizontalPadding, vertical = 3.dp),
-                            onClick = { onPlay(episodes[index].id) },
+                            onClick = { onPlay(episode.id) },
                         )
                     }
                 }
@@ -534,29 +544,63 @@ private fun SeasonChip(season: Season, selected: Boolean, modifier: Modifier = M
     }
 }
 
+/**
+ * Saison [selected] montrée dans sa rangée ([row]) quand la fiche la choisit elle-même (celle de l'épisode en cours) :
+ * une saison loin dans la rangée n'était pas à l'écran, ni choisie en y arrivant.
+ */
 @Composable
-private fun EpisodeItem(episode: EpisodeRow, minutes: Int?, modifier: Modifier, onClick: () -> Unit) {
+internal fun ShowSelected(row: androidx.compose.foundation.lazy.LazyListState, selected: Int) {
+    LaunchedEffect(row, selected) {
+        if (selected > 0 && row.layoutInfo.visibleItemsInfo.none { it.index == selected }) row.scrollToItem(selected)
+    }
+}
+
+/**
+ * Ligne d'un épisode : numéro et titre, « En cours » et sa progression ([progress]) pour l'épisode à reprendre, « Déjà
+ * vu » ([watched]), durée ([minutes]) à droite.
+ */
+@Composable
+private fun EpisodeItem(
+    episode: EpisodeRow,
+    minutes: Int?,
+    modifier: Modifier,
+    watched: Boolean = false,
+    current: Boolean = false,
+    progress: Float? = null,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
     FocusSurface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, focusScale = 1.01f) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(
-                Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    episode.episode?.let { stringResource(R.string.detail_episode, it) } ?: episode.name,
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                // Titre propre à l'épisode seulement (pas le nom brut de la playlist : série, « (MULTI) FHD S01 E01 »).
-                (if (episode.episode != null) ContentClassifier.episodeTitle(episode.name) else null)?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(colors.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = colors.primary)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        listOfNotNull(episode.episode?.let { stringResource(R.string.detail_episode, it) }, if (current) stringResource(R.string.detail_episode_current) else null)
+                            .joinToString("  ·  ").ifEmpty { episode.name },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (current) colors.primary else androidx.compose.ui.graphics.Color.Unspecified,
+                    )
+                    // Titre propre à l'épisode seulement (pas le nom brut de la playlist : série, « (MULTI) FHD S01 E01 »).
+                    (if (episode.episode != null) ContentClassifier.episodeTitle(episode.name) else null)?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (watched) tv.nextv.app.ui.home.WatchedBadge()
+                // Durée de l'épisode, à droite.
+                if (minutes != null) {
+                    Text(formatDuration(minutes * 60_000L), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant, maxLines = 1)
                 }
             }
-            // Durée de l'épisode, à droite.
-            if (minutes != null) {
-                Text(formatDuration(minutes * 60_000L), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            if (progress != null) {
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(colors.onSurface.copy(alpha = 0.15f))) {
+                    Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp).background(colors.primary))
+                }
             }
         }
     }

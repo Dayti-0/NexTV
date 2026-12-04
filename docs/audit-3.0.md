@@ -146,3 +146,6 @@ Sources : code, tests (Robolectric), captures de la CI (`screenshots`) et rappor
 - ☑ (3.0.29) Film lu par VLC : sa position reste l'ancienne un moment après un déplacement ; des appuis rapides sur
   ◀ ▶ partaient tous d'elle (un seul déplacement) et la barre revenait en arrière → `SeekMask` (position demandée
   montrée jusqu'à l'arrivée de VLC, 4 s au plus).
+- ☑ (3.0.30) Fiche d'une série commencée : toujours ouverte sur la saison 1, rangée des épisodes au début de la saison
+  (12 appuis pour l'épisode 13) → saison de l'épisode en cours (`seasonIndexOf`, jusqu'à un choix à la main), rangée
+  Streaming ouverte sur lui ; Classique : « Déjà vu » et « En cours » (progression) sur les épisodes, comme Streaming.

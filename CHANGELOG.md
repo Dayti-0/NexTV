@@ -4,6 +4,10 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.30
+- Fiche d'une série commencée : elle s'ouvre sur la saison de l'épisode en cours (avant, toujours la saison 1), et la rangée des épisodes (interface Streaming) démarre sur lui
+- Fiche d'une série (interface Classique) : les épisodes déjà vus sont marqués « Déjà vu », et l'épisode en cours « En cours » avec sa progression
+
 ## 3.0.29
 - Zapping avec la touche haut ou bas maintenue : les chaînes s'arrêtent dès qu'on la relâche (sur un appareil lent, elles continuaient de défiler)
 - Films lus par le moteur VLC (son DTS…) : plusieurs appuis rapides sur ◀ ou ▶ s'additionnent (avant, un seul déplacement de 10 s), et la barre de progression ne revient plus en arrière
