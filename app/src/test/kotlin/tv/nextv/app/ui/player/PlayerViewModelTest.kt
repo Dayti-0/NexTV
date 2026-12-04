@@ -1308,6 +1308,45 @@ class PlayerViewModelTest {
         store.clear()
     }
 
+    /**
+     * Série dont le fournisseur a deux copies de chaque épisode (« Épisode 1, Épisode 1, Épisode 2… », vu sur la box) :
+     * l'épisode suivant est le vrai suivant (épisode 2), pas l'autre copie de celui qu'on vient de voir, dans la copie
+     * que la fiche propose (version française).
+     */
+    @Test
+    fun theNextEpisodeIsNotAnotherCopyOfTheSameOne() {
+        val ids = runBlocking {
+            val sourceId = container.sourceRepository.add(SourceInput(name = "Séries", location = SourceLocation.Remote("http://127.0.0.1:9/series.m3u")))
+            container.playlistStore.replaceChannels(
+                sourceId,
+                listOf(1, 2).flatMap { number -> listOf("", " (VOSTFR)").map { number to it } }.mapIndexed { position, (number, version) ->
+                    Channel(
+                        position = position,
+                        name = "Lupin$version S01 E0$number",
+                        stream = StreamDescriptor("http://127.0.0.1:9/series/$position.mkv"),
+                        kind = ContentKind.SERIES,
+                        title = "Lupin",
+                        episode = tv.nextv.core.model.EpisodeInfo("Lupin", 1, number),
+                    )
+                },
+            )
+            container.channelDao.episodes(sourceId, "series:lupin").map { it.id to it.name }
+        }
+        fun id(episode: String, vostfr: Boolean) = ids.first { (_, name) -> ("VOSTFR" in name) == vostfr && episode in name }.first
+        // Lecture de l'épisode 1 (version française) : le suivant est l'épisode 2, pas la copie VOSTFR de l'épisode 1.
+        val (viewModel, store) = open(id("E01", vostfr = false))
+        viewModel.onStart()
+        idle()
+        assertEquals(id("E02", vostfr = false), viewModel.state.value.vod?.next?.id)
+        store.clear()
+        // Copie VOSTFR : l'épisode 2, dans la version de la fiche.
+        val rows = runBlocking { container.channelDao.episodes(checkNotNull(container.channelDao.get(id("E01", vostfr = true))).sourceId, "series:lupin") }
+        assertEquals(id("E02", vostfr = false), nextEpisode(rows, id("E01", vostfr = true))?.id)
+        // Dernier épisode : aucun suivant.
+        assertNull(nextEpisode(rows, id("E02", vostfr = false)))
+        assertNull(nextEpisode(rows, id("E02", vostfr = true)))
+    }
+
     @Test
     fun aMissingChannelShowsAMessage() {
         val (viewModel, store) = open(987_654L)

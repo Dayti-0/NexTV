@@ -79,6 +79,28 @@ class SeriesSheetSeasonTest {
         assertEquals(0, viewModel.state.value.selectedSeason)
     }
 
+    /**
+     * Reprise notée sur une copie que la fiche ne montre pas (deux copies d'un épisode, la fiche en garde une) : la
+     * copie montrée est « En cours », et sa saison est ouverte.
+     */
+    @Test
+    fun anotherCopyOfTheEpisodeBeingWatchedIsShownAsCurrent() {
+        fun row(id: Long, name: String, season: Int, episode: Int) =
+            tv.nextv.app.data.db.EpisodeRow(id = id, name = name, season = season, episode = episode, logoUrl = null, streamSupport = "SUPPORTED", streamUrl = "http://example.com/$id.mkv")
+        val all = listOf(
+            row(1, "Lupin S01 E01", 1, 1),
+            row(2, "Lupin S02 E01", 2, 1), row(3, "Lupin (VOSTFR) S02 E01", 2, 1),
+            row(4, "Lupin S02 E02", 2, 2),
+        )
+        val seasons = distinctEpisodes(all).groupBy { it.season }.map { (number, episodes) -> Season(number, episodes) }
+        assertEquals(listOf(1L, 2L, 4L), seasons.flatMap { it.episodes }.map { it.id })
+        assertEquals(2L, shownEpisode(seasons, all, 3L)?.id)
+        assertEquals(1, seasonIndexOf(seasons, shownEpisode(seasons, all, 3L)?.id))
+        assertEquals(4L, shownEpisode(seasons, all, 4L)?.id)
+        assertEquals(null, shownEpisode(seasons, all, 99L))
+        assertEquals(null, shownEpisode(seasons, all, null))
+    }
+
     @Test
     fun aSeriesNotStartedOpensOnTheFirstSeason() {
         val (_, seasons) = series()

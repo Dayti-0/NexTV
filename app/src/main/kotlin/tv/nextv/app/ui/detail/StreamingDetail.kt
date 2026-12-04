@@ -261,7 +261,7 @@ internal fun StreamingDetailContent(
                     val seriesKey = item?.itemKey.orEmpty()
                     // L'épisode en cours (ou le suivant) est à l'écran, précédé du précédent, et choisi en arrivant
                     // sur la rangée : avant, elle montrait toujours le début de la saison (12 appuis pour l'épisode 13).
-                    val currentIndex = episodes.indexOfFirst { it.id == state.progress?.channelId }
+                    val currentIndex = episodes.indexOfFirst { it.id == state.currentEpisode }
                     val currentFocus = remember { FocusRequester() }
                     val rowState = remember(state.selectedSeason, currentIndex) { LazyListState((currentIndex - 1).coerceAtLeast(0)) }
                     LazyRow(
@@ -271,7 +271,7 @@ internal fun StreamingDetailContent(
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         itemsIndexed(episodes, key = { _, it -> it.id }) { _, episode ->
-                            val current = state.progress?.channelId == episode.id
+                            val current = state.currentEpisode == episode.id
                             EpisodeCard(
                                 episode = episode,
                                 fallbackImage = details?.backdropUrl,

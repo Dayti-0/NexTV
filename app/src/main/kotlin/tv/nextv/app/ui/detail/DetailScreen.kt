@@ -335,7 +335,7 @@ fun DetailContent(
                     val seriesKey = item?.itemKey.orEmpty()
                     items(episodes.size, key = { episodes[it].id }) { index ->
                         val episode = episodes[index]
-                        val current = state.progress?.channelId == episode.id
+                        val current = state.currentEpisode == episode.id
                         EpisodeItem(
                             episode = episode,
                             minutes = state.episodeMinutes(episode),

@@ -73,6 +73,18 @@ internal fun seasonIndexOf(seasons: List<Season>, episodeId: Long?): Int =
     if (episodeId == null) -1 else seasons.indexOfFirst { season -> season.episodes.any { it.id == episodeId } }
 
 /**
+ * Épisode de la fiche à reprendre : celui de la reprise ([episodeId]), ou, si c'est une autre copie que celle que la
+ * fiche montre ([distinctEpisodes]), la copie montrée (même saison, même numéro) ; [all] : tous les épisodes.
+ */
+internal fun shownEpisode(seasons: List<Season>, all: List<EpisodeRow>, episodeId: Long?): EpisodeRow? {
+    if (episodeId == null) return null
+    val shown = seasons.flatMap { it.episodes }
+    shown.firstOrNull { it.id == episodeId }?.let { return it }
+    val row = all.firstOrNull { it.id == episodeId }?.takeIf { it.episode != null } ?: return null
+    return shown.firstOrNull { it.season == row.season && it.episode == row.episode }
+}
+
+/**
  * Version d'un film : une de ses copies dans la playlist (« Truefrench », « FR », « VOSTFR », 4K…).
  *
  * @property label ce qui la distingue des autres (« TRUEFRENCH », « VOSTFR · 4K », sinon son titre quand le film est
@@ -122,6 +134,8 @@ data class DetailUiState(
     val missing: Boolean = false,
     /** Lecture en cours (film commencé, épisode en cours de la série). */
     val progress: ProgressEntity? = null,
+    /** Épisode de la fiche qui correspond à la reprise (voir [currentEpisode]). */
+    val currentEpisodeId: Long? = null,
     /** Films et épisodes déjà vus (clés, voir [tv.nextv.app.data.progress.WatchedRepository]). */
     val watched: Set<String> = emptySet(),
     /** Titres de la même catégorie (fiche Streaming). */
@@ -153,6 +167,9 @@ data class DetailUiState(
         return episode.episode?.let { runtimes[it] } ?: average
     }
 
+    /** Épisode marqué « En cours » : celui de la reprise, ou sa copie montrée par la fiche. */
+    val currentEpisode: Long? get() = currentEpisodeId ?: progress?.channelId
+
     /** Bande-annonce du bouton : celle de la saison choisie si TMDB en a une, sinon celle du film ou de la série. */
     val trailer: Pair<String, String?>?
         get() {
@@ -183,6 +200,9 @@ class DetailViewModel(
     /** Vrai dès qu'une saison a été choisie sur la fiche : l'épisode en cours ne la change plus. */
     private var seasonChosen = false
 
+    /** Tous les épisodes de la série, copies comprises (la fiche n'en montre qu'une par numéro). */
+    private var allEpisodes: List<EpisodeRow> = emptyList()
+
     /** Série retrouvée sur le serveur Xtream (durées des épisodes, identifiant TMDB) ; `null` pour un film. */
     private var serverSeries: Deferred<ServerSeries?>? = null
 
@@ -210,7 +230,8 @@ class DetailViewModel(
         }
 
         if (kind == ContentKind.SERIES) {
-            val seasons = distinctEpisodes(container.channelDao.episodes(entity.sourceId, entity.itemKey))
+            allEpisodes = container.channelDao.episodes(entity.sourceId, entity.itemKey)
+            val seasons = distinctEpisodes(allEpisodes)
                 .groupBy { it.season }
                 .map { (number, episodes) -> Season(number, episodes) }
                 .sortedBy { it.number ?: 0 }
@@ -246,8 +267,13 @@ class DetailViewModel(
                     // Film commencé dans une autre version : c'est elle que la fiche propose, tant qu'aucune n'a été choisie.
                     val watching = state.versions.indexOfFirst { it.id == progress?.channelId }
                     // Série : la saison de l'épisode en cours (ou du suivant), tant qu'aucune n'a été choisie.
-                    val season = if (seasonChosen) -1 else seasonIndexOf(state.seasons, progress?.channelId)
-                    val current = state.copy(progress = progress, selectedSeason = if (season >= 0) season else state.selectedSeason)
+                    val episode = shownEpisode(state.seasons, allEpisodes, progress?.channelId)
+                    val season = if (seasonChosen) -1 else seasonIndexOf(state.seasons, episode?.id)
+                    val current = state.copy(
+                        progress = progress,
+                        currentEpisodeId = episode?.id,
+                        selectedSeason = if (season >= 0) season else state.selectedSeason,
+                    )
                     if (watching >= 0 && !versionChosen) current.withVersion(watching) else current
                 }
                 if (state.value.selectedSeason != shownSeason) loadSeasonTrailer(state.value.selectedSeason)

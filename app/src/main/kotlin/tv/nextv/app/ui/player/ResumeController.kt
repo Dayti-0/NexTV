@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tv.nextv.app.AppContainer
 import tv.nextv.app.data.db.ChannelEntity
+import tv.nextv.app.data.db.EpisodeRow
+import tv.nextv.app.ui.detail.distinctEpisodes
 import tv.nextv.app.data.progress.ProgressEntity
 import tv.nextv.app.data.progress.ProgressRepository
 import tv.nextv.app.data.progress.WatchedRepository
@@ -149,8 +151,7 @@ internal class ResumeController(
         }
         if (finished && item.kind == ContentKind.SERIES.name) {
             // Épisode terminé : la série reprendra à l'épisode suivant.
-            val episodes = container.channelDao.episodes(item.sourceId, item.itemKey)
-            val next = episodes.getOrNull(episodes.indexOfFirst { it.id == item.id } + 1)
+            val next = nextEpisode(container.channelDao.episodes(item.sourceId, item.itemKey), item.id)
             if (next != null) {
                 val nextEntity = container.channelDao.get(next.id)
                 container.progress.saveNext(entity.copy(channelId = next.id, episodeLabel = nextEntity?.let(::episodeLabel)))
@@ -217,8 +218,7 @@ internal class ResumeController(
         if (item.kind != ContentKind.SERIES.name) {
             return VodInfo(item.title.ifBlank { item.name }, null, item.year, item.logoUrl, next = null)
         }
-        val episodes = container.channelDao.episodes(item.sourceId, item.itemKey)
-        val next = episodes.getOrNull(episodes.indexOfFirst { it.id == item.id } + 1)?.let { row ->
+        val next = nextEpisode(container.channelDao.episodes(item.sourceId, item.itemKey), item.id)?.let { row ->
             val label = when {
                 row.season != null && row.episode != null -> "S%02dE%02d".format(row.season, row.episode)
                 row.episode != null -> "E%02d".format(row.episode)
@@ -262,4 +262,21 @@ internal class ResumeController(
             else -> null
         }
     }
+}
+
+/**
+ * Épisode qui suit [currentId] dans [rows] (ordre de la série) : le premier d'un autre numéro, dans la copie que la
+ * fiche de la série propose ([distinctEpisodes]). Le fournisseur a parfois deux copies de chaque épisode, rangées côte
+ * à côte : « le suivant dans la liste » était l'autre copie du même épisode.
+ */
+internal fun nextEpisode(rows: List<EpisodeRow>, currentId: Long): EpisodeRow? {
+    val index = rows.indexOfFirst { it.id == currentId }
+    if (index < 0) return null
+    val current = rows[index]
+    val after = rows.subList(index + 1, rows.size)
+    // Épisode sans numéro : le suivant de la liste (autre que la même copie rangée deux fois).
+    if (current.episode == null) return after.firstOrNull { it.streamUrl != current.streamUrl }
+    fun number(row: EpisodeRow) = row.season to row.episode
+    val first = after.firstOrNull { number(it) != number(current) } ?: return null
+    return distinctEpisodes(after.filter { number(it) == number(first) }).first()
 }
