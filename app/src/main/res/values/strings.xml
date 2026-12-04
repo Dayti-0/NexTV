@@ -553,6 +553,9 @@
     <string name="player_error_forbidden">Accès au flux refusé (abonnement, nombre de connexions, zone géographique…).</string>
     <string name="player_error_not_found">Flux introuvable sur le serveur.</string>
     <string name="player_error_http">Le serveur du flux a répondu par une erreur HTTP %1$d.</string>
+    <string name="player_error_too_many_requests">Le serveur du flux reçoit trop de demandes (erreur 429) : attendez quelques secondes, puis réessayez.</string>
+    <string name="player_error_network_refused">Le fournisseur refuse la lecture depuis cette connexion (erreur 511) : réseau à l’étranger, VPN ou adresse bloquée.</string>
+    <string name="player_error_server">Le serveur du flux est en difficulté (erreur %1$d) : réessayez dans un moment ou changez de chaîne.</string>
     <string name="player_error_http_unknown">Le serveur du flux a répondu par une erreur HTTP.</string>
     <string name="player_error_content_type">Le serveur n’a pas renvoyé un flux vidéo.</string>
     <string name="player_error_format_unsupported">Format de flux non pris en charge.</string>

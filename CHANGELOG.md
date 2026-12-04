@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.37
+- Lecture impossible : messages plus clairs quand le fournisseur refuse la connexion utilisée (erreur 511 : réseau à l'étranger, VPN…), reçoit trop de demandes (erreur 429) ou a une panne de serveur (erreurs 500 à 599)
+
 ## 3.0.36
 - Abonnement saisi sur la télé, le téléphone ou par la configuration à distance : un espace ou un retour à la ligne en trop autour du mot de passe collé n'empêche plus la connexion
 - Mise à jour de l'appli : le fichier téléchargé est effacé dès qu'Android l'a reçu, ce qui laisse plus de place pour l'installation sur une Fire TV presque pleine

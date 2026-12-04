@@ -83,6 +83,13 @@ jobs:
         with:
           # Cache enregistré aussi depuis les branches de travail (pas seulement la branche principale).
           cache-read-only: false
+      # Android de Robolectric (téléchargé par les essais, hors du cache de Gradle) gardé d'une exécution à l'autre.
+      - name: Cache Robolectric Android
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
       - name: Render screenshots
         run: ./gradlew :app:recordRoborazziDebug --stacktrace
       - name: Upload screenshots

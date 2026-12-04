@@ -176,6 +176,11 @@ Sources : code, tests (Robolectric), captures de la CI (`screenshots`) et rappor
   du téléphone et la configuration à distance.
 - ☑ (3.0.36) Mise à jour : l'APK téléchargé restait dans le cache jusqu'au lancement suivant, pendant l'installation →
   effacé dès qu'il est copié dans la session de l'installateur (`AppUpdaterTest`).
+- ☑ (3.0.37) Lecture refusée par le fournisseur : « erreur HTTP 511 » seulement (réponse vue depuis une machine hors de
+  France), 429 et 5xx de même → messages qui disent la cause et quoi faire (`describePlaybackError`, `PlaybackErrorsTest`).
+- ☑ (3.0.37) CI : tous les essais des captures en échec le 4/12 (3.0.35), Maven Central refusant le téléchargement de
+  l'Android de Robolectric (429) → gardé en cache entre deux exécutions et pris sur le miroir de Google
+  (`robolectric.dependency.repo.url`).
 - Vérifié sans défaut : guide et « Ce soir » (soirées, doublons, retour sur le programme ouvert), recherche (accents,
   `LIKE` échappé), replay (adresses Xtream, HLS puis flux continu), lecture des playlists M3U (options VLC, Kodi, BOM),
   démarrage (relecture de la playlist notée seulement une fois réussie).

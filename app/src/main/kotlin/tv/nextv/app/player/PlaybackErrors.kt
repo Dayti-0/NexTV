@@ -23,6 +23,10 @@ fun Resources.describePlaybackError(error: PlaybackException, viaProxy: Boolean)
                 403 -> getString(R.string.player_error_forbidden)
                 404, 410 -> getString(R.string.player_error_not_found)
                 407 -> getString(R.string.error_proxy_auth_required)
+                429 -> getString(R.string.player_error_too_many_requests)
+                // Réponse du fournisseur à une connexion qu'il refuse (vu depuis une machine hors de France).
+                511 -> getString(R.string.player_error_network_refused)
+                in 500..599 -> getString(R.string.player_error_server, status)
                 null -> getString(R.string.player_error_http_unknown)
                 else -> getString(R.string.player_error_http, status)
             }

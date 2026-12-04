@@ -91,7 +91,12 @@ android {
             // Robolectric rend les écrans avec les vraies ressources (captures d'écran Roborazzi).
             isIncludeAndroidResources = true
             // Captures en 1920 × 1080 : la mémoire par défaut (512 Mo) ne suffit plus.
-            all { it.maxHeapSize = "2g" }
+            all {
+                it.maxHeapSize = "2g"
+                // Android de Robolectric (~200 Mo par version) pris sur le miroir de Maven Central chez Google :
+                // Maven Central refuse souvent les machines de la CI (erreur 429, tous les essais en échec le 4/12/2026).
+                it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+            }
         }
     }
 
