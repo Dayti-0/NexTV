@@ -69,14 +69,15 @@ class KingAccountTest {
     fun `a King account is saved with the built-in servers and reopens in the King tab`() {
         val container = AppContainer(RuntimeEnvironment.getApplication())
         val editor = SourceEditorViewModel(container, SavedStateHandle())
-        editor.edit { it.withMode(LocationMode.KING).copy(xtreamUsername = " moi ", xtreamPassword = "secret") }
+        // Identifiant et mot de passe collés avec des espaces en trop : le compte tel quel.
+        editor.edit { it.withMode(LocationMode.KING).copy(xtreamUsername = " moi ", xtreamPassword = "secret ") }
         editor.save()
         idleUntil { editor.state.value.saved != null }
 
         val source = runBlocking { container.playlistStore.getSources() }.single()
         assertEquals(King.DEFAULT_NAME, source.name)
         val url = (source.location as SourceLocation.Remote).url
-        assertTrue(url, url.startsWith("http://king-a.test:80/get.php?username=moi&password=secret"))
+        assertTrue(url, url.startsWith("http://king-a.test:80/get.php?username=moi&password=secret&"))
         assertEquals(listOf("http://king-b.test:80", "http://king-c.test"), source.mirrors)
 
         val reopened = SourceEditorViewModel(container, SavedStateHandle(mapOf(SourceEditorViewModel.ARG_SOURCE_ID to source.id)))

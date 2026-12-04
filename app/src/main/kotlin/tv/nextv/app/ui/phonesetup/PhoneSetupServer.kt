@@ -198,7 +198,7 @@ fun phoneImport(form: Map<String, String>): PhoneImportResult {
         // Compte King : les serveurs sont dans l'application.
         "king" -> {
             val username = form["username"]?.trim().orEmpty()
-            val password = form["password"].orEmpty()
+            val password = form["password"]?.trim().orEmpty()
             when {
                 username.isEmpty() || password.isEmpty() -> PhoneImportResult.Error("Remplissez l'identifiant et le mot de passe.")
                 else -> King.playlistUrl(username, password)
@@ -209,7 +209,7 @@ fun phoneImport(form: Map<String, String>): PhoneImportResult {
         else -> {
             val server = form["server"]?.trim().orEmpty()
             val username = form["username"]?.trim().orEmpty()
-            val password = form["password"].orEmpty()
+            val password = form["password"]?.trim().orEmpty()
             when {
                 server.isEmpty() || username.isEmpty() || password.isEmpty() ->
                     PhoneImportResult.Error("Remplissez le serveur, l'identifiant et le mot de passe.")

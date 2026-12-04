@@ -88,9 +88,9 @@ fun EditorState.withMode(target: LocationMode): EditorState = when {
         XtreamAccount.parse(url)?.let { copy(mode = target, xtreamUsername = it.username, xtreamPassword = it.password) }
             ?: copy(mode = target)
     target == LocationMode.URL && url.isBlank() && mode == LocationMode.KING && xtreamUsername.isNotBlank() ->
-        copy(mode = target, url = King.playlistUrl(xtreamUsername.trim(), xtreamPassword).orEmpty())
+        copy(mode = target, url = King.playlistUrl(xtreamUsername.trim(), xtreamPassword.trim()).orEmpty())
     target == LocationMode.URL && url.isBlank() && !serverMissing ->
-        copy(mode = target, url = XtreamAccount(server, xtreamUsername.trim(), xtreamPassword).playlistUrl().orEmpty())
+        copy(mode = target, url = XtreamAccount(server, xtreamUsername.trim(), xtreamPassword.trim()).playlistUrl().orEmpty())
     else -> copy(mode = target)
 }
 
@@ -197,7 +197,7 @@ class SourceEditorViewModel(
                     mutableState.update { it.copy(errors = problems) }
                     return
                 }
-                val link = XtreamAccount(current.server, current.xtreamUsername.trim(), current.xtreamPassword).playlistUrl().orEmpty()
+                val link = XtreamAccount(current.server, current.xtreamUsername.trim(), current.xtreamPassword.trim()).playlistUrl().orEmpty()
                 // Compte inchangé : lien d'origine conservé (pas de rechargement inutile).
                 SourceLocation.Remote(current.url.takeIf { XtreamAccount.parse(it) == XtreamAccount.parse(link) } ?: link)
             }
@@ -206,7 +206,7 @@ class SourceEditorViewModel(
                     mutableState.update { it.copy(errors = mapOf(SourceInputField.USERNAME to SourceError.InvalidUrl(InvalidUrlReason.EMPTY))) }
                     return
                 }
-                val link = King.playlistUrl(current.xtreamUsername.trim(), current.xtreamPassword).orEmpty()
+                val link = King.playlistUrl(current.xtreamUsername.trim(), current.xtreamPassword.trim()).orEmpty()
                 // Compte inchangé : lien d'origine conservé (il peut être sur un serveur de secours qui marche).
                 SourceLocation.Remote(current.url.takeIf { King.isKing(it) && XtreamAccount.parse(it)?.let { a -> a.username to a.password } == XtreamAccount.parse(link)?.let { a -> a.username to a.password } } ?: link)
             }

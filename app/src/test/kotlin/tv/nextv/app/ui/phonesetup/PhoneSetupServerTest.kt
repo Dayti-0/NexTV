@@ -107,6 +107,10 @@ class PhoneSetupServerTest {
     fun formParsing() {
         assertEquals(mapOf("a" to "b c", "d" to "é&"), parseForm("a=b+c&d=%C3%A9%26"))
         assertTrue(phoneImport(mapOf("mode" to "xtream", "server" to "", "username" to "u", "password" to "p")) is PhoneImportResult.Error)
+        // Identifiant et mot de passe collés avec des espaces en trop (SMS, e-mail) : le compte tel quel.
+        val pasted = phoneImport(mapOf("mode" to "xtream", "server" to " http://s.example:8080 ", "username" to " u ", "password" to " p\n")) as PhoneImportResult.Ok
+        assertEquals("http://s.example:8080/get.php?username=u&password=p&type=m3u_plus&output=ts", pasted.import.url)
+        assertTrue(phoneImport(mapOf("mode" to "xtream", "server" to "http://s.example:8080", "username" to "u", "password" to " ")) is PhoneImportResult.Error)
         val m3u = phoneImport(mapOf("mode" to "m3u", "url" to " https://x.example/l.m3u ")) as PhoneImportResult.Ok
         assertEquals("https://x.example/l.m3u", m3u.import.url)
         assertNull(m3u.import.name)

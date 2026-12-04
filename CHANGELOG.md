@@ -4,6 +4,10 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.36
+- Abonnement saisi sur la télé, le téléphone ou par la configuration à distance : un espace ou un retour à la ligne en trop autour du mot de passe collé n'empêche plus la connexion
+- Mise à jour de l'appli : le fichier téléchargé est effacé dès qu'Android l'a reçu, ce qui laisse plus de place pour l'installation sur une Fire TV presque pleine
+
 ## 3.0.35
 - Radios : animation plus légère pour les petites Fire TV (le texte qui glisse lentement ne fait plus recalculer tout l'écran chaque seconde)
 - Réglages › Son, « Autoriser l'accès à la clé USB » : ouvre l'écran « Accès à tous les fichiers » du système sur plus d'appareils, au lieu de dire de le faire à la main

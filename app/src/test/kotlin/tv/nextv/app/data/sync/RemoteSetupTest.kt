@@ -207,11 +207,18 @@ class RemoteSetupTest {
         try {
             val form = RemoteSendForm(server = "King 365", username = "paul", password = "secret")
             assertEquals("http://king.example:8080/get.php?username=paul&password=secret&type=m3u_plus&output=ts", RemoteSendViewModel.playlistUrl(form))
+            // Mot de passe collé avec un espace ou un retour à la ligne en trop : le même compte.
+            assertEquals(RemoteSendViewModel.playlistUrl(form), RemoteSendViewModel.playlistUrl(form.copy(password = " secret\n")))
+            assertEquals(
+                "http://serveur.example:8080/get.php?username=paul&password=secret&type=m3u_plus&output=ts",
+                RemoteSendViewModel.playlistUrl(form.copy(server = "http://serveur.example:8080", password = "secret ")),
+            )
             assertTrue(RemoteSendViewModel.isKing(" king365 "))
             // Sans mot de passe : le compte est signalé, pas le serveur.
             val missing = form.copy(password = "")
             assertEquals(null, RemoteSendViewModel.playlistUrl(missing))
             assertEquals(tv.nextv.app.ui.settings.RemoteSendField.USERNAME, RemoteSendViewModel.accountProblem(missing))
+            assertEquals(tv.nextv.app.ui.settings.RemoteSendField.USERNAME, RemoteSendViewModel.accountProblem(form.copy(password = "  ")))
             // Version sans serveurs King : « king365 » n'est qu'une adresse invalide.
             tv.nextv.app.King.servers = emptyList()
             assertEquals(null, RemoteSendViewModel.playlistUrl(form))

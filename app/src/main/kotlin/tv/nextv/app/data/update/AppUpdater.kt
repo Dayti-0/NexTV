@@ -154,6 +154,9 @@ class AppUpdater(
                 apk.inputStream().use { it.copyTo(output) }
                 session.fsync(output)
             }
+            // Copié dans la session de l'installateur : le fichier téléchargé ne sert plus (un nouvel essai le
+            // retélécharge). Sa place revient à l'installation, sur une Fire TV presque pleine.
+            apk.delete()
             // Modifiable : l'installateur y ajoute le résultat.
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                 (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)

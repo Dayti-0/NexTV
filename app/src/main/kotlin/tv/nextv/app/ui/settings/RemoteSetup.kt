@@ -395,9 +395,11 @@ class RemoteSendViewModel(private val container: AppContainer, private val link:
         fun playlistUrl(form: RemoteSendForm): String? {
             val user = form.username.trim()
             val server = form.server.trim()
+            // Espace en trop au bout du mot de passe collé (SMS, e-mail) : compte refusé sans raison visible.
+            val password = form.password.trim()
             val url = when {
-                isKing(server) -> if (user.isEmpty() || form.password.isEmpty()) null else King.playlistUrl(user, form.password)
-                user.isNotEmpty() -> XtreamAccount(server, user, form.password).playlistUrl()
+                isKing(server) -> if (user.isEmpty() || password.isEmpty()) null else King.playlistUrl(user, password)
+                user.isNotEmpty() -> XtreamAccount(server, user, password).playlistUrl()
                 else -> server.takeIf { it.isNotEmpty() }
             } ?: return null
             val valid = SourceInputValidator.validate(SourceInput(name = "", location = SourceLocation.Remote(url)))
@@ -406,7 +408,7 @@ class RemoteSendViewModel(private val container: AppContainer, private val link:
 
         /** Champ à signaler quand [playlistUrl] refuse le compte. */
         fun accountProblem(form: RemoteSendForm): RemoteSendField =
-            if (isKing(form.server) && (form.username.isBlank() || form.password.isEmpty())) RemoteSendField.USERNAME else RemoteSendField.SERVER
+            if (isKing(form.server) && (form.username.isBlank() || form.password.isBlank())) RemoteSendField.USERNAME else RemoteSendField.SERVER
     }
 }
 
