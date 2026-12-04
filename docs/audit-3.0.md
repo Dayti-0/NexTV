@@ -153,3 +153,5 @@ Sources : code, tests (Robolectric), captures de la CI (`screenshots`) et rappor
   du même épisode quand le fournisseur en a deux (rangées côte à côte) ; reproduit par
   `PlayerViewModelTest.theNextEpisodeIsNotAnotherCopyOfTheSameOne` → `nextEpisode` (autre numéro, copie de la fiche) ;
   reprise notée sur une copie que la fiche ne montre pas : sa copie montrée est « En cours » (`shownEpisode`).
+- ☑ (3.0.32) Radios HOTMIXRADIO de la playlist : drapeau en guise de logo → image de la radio sur le site de Hotmix
+  (`InternetRadios.HOTMIX_LOGOS`, 70 radios, par nom affiché ou nom du flux ; noms exacts de la playlist inconnus ici).

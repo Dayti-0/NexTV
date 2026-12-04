@@ -155,7 +155,8 @@ class M3uPlaylistLoader(
             // playlist (souvent un simple drapeau : SkyRock FM). Les autres chaînes sans image le reçoivent aussi.
             val radios = channels.filter { channel ->
                 channel.kind == ModelContentKind.LIVE &&
-                    (channel.groupTitle.isNullOrBlank() || channel.groupTitle!!.contains("radio", ignoreCase = true) || RADIO_NAME.containsMatchIn(channel.name))
+                    (channel.groupTitle.isNullOrBlank() || channel.groupTitle!!.contains("radio", ignoreCase = true) || RADIO_NAME.containsMatchIn(channel.name) ||
+                        channel.name.contains("hotmix", ignoreCase = true))
             }
             val radioSet = radios.toHashSet()
             for (index in channels.indices) {

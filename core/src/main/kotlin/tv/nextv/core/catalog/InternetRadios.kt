@@ -209,8 +209,49 @@ object InternetRadios {
         "europe1" to "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Europe1_FLAT.png/330px-Europe1_FLAT.png",
         "europe2" to "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Europe_2_noir_2024.png/330px-Europe_2_noir_2024.png",
         "vibration" to "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e0/Logo_Vibration2018.png/330px-Logo_Vibration2018.png",
-        ) + (all + french).mapNotNull { radio -> radio.logo?.let { logoKey(radio.name) to it } }
+        ) + (all + french).mapNotNull { radio -> radio.logo?.let { logoKey(radio.name) to it } } + HOTMIX_LOGOS
     }
+
+    /**
+     * Radios Hotmix de la playlist (« HOTMIXRADIO HITS », « HOTMIXRADIO Dance ») : image de chaque radio sur le site
+     * officiel (hotmixradio.com, relevé le 4/12/2026 : nom affiché | nom du flux « hotmix-<nom>-en-mp3 » → numéro de
+     * l'image), retrouvée par l'un ou l'autre nom ; la playlist leur donnait un drapeau.
+     */
+    private val HOTMIX_LOGOS: Map<String, String> by lazy {
+        val images = mapOf(
+            "2000|2000" to 159, "2010|2010" to 160, "80|80" to 161, "90|90" to 162, "Acoustic Chill|acoustic" to 163,
+            "Afro Beats|afro" to 164, "BBQ|bbq" to 165, "Baby|baby" to 166, "Ibiza Sunset|balear-vibes" to 167,
+            "Blues|blues" to 169, "China|china" to 170, "Christmas|christmas" to 171,
+            "Classic House|classic-house" to 172, "Classic Rap|classic-rap" to 173, "Classic Rock|classic-rock" to 174,
+            "Classic Soul|classic-soul" to 175, "Classical|classical" to 176, "Cocktail Groove|cocktail-groove" to 177,
+            "Cocktail Jazz|cocktail-jazz" to 178, "Cocktail Trendy|cocktail-trendy" to 179,
+            "Country Hits|country-hits" to 182, "Dance|dance" to 184, "Deep House|deep" to 185,
+            "Dinner Groove|dinner-groove" to 186, "Dinner Lounge|dinner-lounge" to 187, "Disco Fever|disco-fever" to 188,
+            "Disco Funk|disco-funk" to 189, "Electro Dance|electro-dance" to 190, "Focus|focus" to 191,
+            "Frenchy|frenchy" to 192, "Funk|funk" to 193, "Slow Morning|slow-morning" to 194, "Gold 60s-70s|gold" to 196,
+            "Greece|greece" to 197, "Happy|happy" to 198, "Hard Rock|hard-rock" to 199, "Rap US|hiphop-us" to 200,
+            "Hits|hits" to 201, "India|india" to 202, "Indie|indie" to 203, "Italia|italia" to 204, "Japan|japan" to 205,
+            "Jazz|jazz" to 206, "K-Pop|k-pop" to 208, "Latino|latino" to 209, "LoFi|lofi" to 210, "Lounge|lounge" to 211,
+            "Love|love" to 212, "Medina|medina" to 213, "Metal|metal" to 214, "Motown|motown" to 215,
+            "Rooftop Vibes|rooftop-vibes" to 216, "Miami Drive|new" to 217, "Nu Disco|nu_disco" to 218,
+            "Party Dance|party-dance" to 219, "On The Road|on-the-road" to 220, "Piano Bar|piano-bar" to 222,
+            "Platinum 80s-00s|platinium" to 223, "Pop Rock|pop-rock" to 224, "R&B|rnb" to 225, "Reggae|reggae" to 226,
+            "Rock|rock" to 227, "Salsa|salsa" to 228, "Spain|spain" to 231, "Good Vibes Office|sport-hits" to 232,
+            "Sport|sport-plus" to 233, "Sunny|sunny" to 234, "Party|party" to 235, "Zen|zen" to 237,
+            "Rap Français|rap" to 239,
+            // Anciens noms des radios françaises de Hotmix.
+            "Hip Hop" to 200, "Funky" to 193,
+        )
+        buildMap {
+            for ((names, image) in images) {
+                val url = "https://checkout.hotmixradio.com/web/image/hotmix.radio/$image/image_large/"
+                for (name in names.split('|')) putIfAbsent(HOTMIX_KEY + logoKey(name), url)
+            }
+        }
+    }
+
+    /** Clé [logoKey] des radios Hotmix, suivie du nom de la radio (« hotmixradiohits »). */
+    private const val HOTMIX_KEY = "hotmixradio"
 
     /** Mots qui ne changent pas la radio : « |FR| RFM RADIO », « SkyRock FM », « RADIO NOSTALGIE ». */
     private val RADIO_WORDS = Regex("""\b(radio|fm|hd|fhd|sd)\b""")
@@ -248,7 +289,10 @@ object InternetRadios {
     fun properName(name: String): String? = PLAYLIST_NAMES[logoKey(name)]
 
     /** Logo d'une radio de la playlist d'après son nom, `null` si elle n'est pas connue. */
-    fun logoFor(name: String): String? = PLAYLIST_LOGOS[logoKey(name)]
+    fun logoFor(name: String): String? = PLAYLIST_LOGOS[logoKey(name).let { key ->
+        // « HOTMIX RADIO HITS » (en deux mots : « radio » retiré) comme « HOTMIXRADIO HITS ».
+        if (key.startsWith("hotmix") && !key.startsWith(HOTMIX_KEY)) HOTMIX_KEY + key.removePrefix("hotmix") else key
+    }]
 
     /** Radio de l'appli de ce nom (genre, logo, numéro Radio France), `null` sinon. */
     fun byName(name: String?): Radio? = name?.let { n -> (all + french).firstOrNull { it.name == n } }

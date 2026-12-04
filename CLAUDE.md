@@ -287,7 +287,8 @@ Commandes :
 - Logos des radios : `InternetRadios` (logos officiels de Wikipédia ou des sites des radios ; Wikipédia et ses images
   refusent l'agent d'OkHttp par défaut : client `IMAGE` avec l'agent de l'appli, `HttpClientProvider`) ; radios de la
   playlist : `InternetRadios.logoFor` à l'import (0.2.189 : remplace aussi l'image de la playlist pour une radio connue, ex. drapeau
-  de SkyRock FM ; pas de logo trouvé pour West Coast G-Funk — AzuraCast sans logo — ni Tonic Ska Radio — site refusé d'ici). Wikimedia limite fortement les requêtes depuis le cloud (429).
+  de SkyRock FM ; radios Hotmix, 3.0.32 : image de la radio sur hotmixradio.com, `HOTMIX_LOGOS`, par son nom sur le site ou celui
+  de son flux ; pas de logo trouvé pour West Coast G-Funk — AzuraCast sans logo — ni Tonic Ska Radio — site refusé d'ici). Wikimedia limite fortement les requêtes depuis le cloud (429).
   Radios françaises ajoutées (`InternetRadios.french`, catégorie `FRENCH_GROUP` rangée dans `RADIO`) seulement si la
   playlist ne les a pas déjà parmi ses radios (`M3uPlaylistLoader`).
 - Guides (0.2.178-0.2.179) : `xmltvfr.fr` d'abord, puis `HttpEpgFeedProvider.EXTRA_GUIDES` (Pluto TV, Samsung TV Plus,

@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.32
+- Radios Hotmix de la playlist (« Hotmixradio Hits », « Hotmixradio Dance »…) : l'image de chaque radio, tirée du site de Hotmix, à la place du drapeau (après la relecture de la playlist, au prochain lancement)
+
 ## 3.0.31
 - Séries dont le fournisseur a deux copies de chaque épisode : l'épisode suivant (proposé à la fin d'un épisode, puis repris depuis la fiche) est bien le suivant, et non l'autre copie de celui qu'on vient de voir
 

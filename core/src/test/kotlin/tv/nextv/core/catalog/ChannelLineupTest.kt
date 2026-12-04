@@ -345,6 +345,33 @@ class ChannelLineupTest {
         assertEquals("http://example.com/tf1.png", channels.single { it.name == "|FR| TF1 HD" }.logoUrl)
     }
 
+    /** Radios Hotmix de la playlist (drapeau en guise d'image) : l'image de la radio sur le site de Hotmix. */
+    @Test
+    fun `hotmix radios get the image of their radio`() {
+        val text = buildString {
+            appendLine("#EXTM3U")
+            listOf("|FR| HOTMIXRADIO HITS RADIO", "|FR| HOTMIXRADIO Dance", "HOTMIX RADIO 80", "|FR| HOTMIXRADIO HIP HOP", "|FR| HOTMIXRADIO INCONNUE")
+                .forEachIndexed { index, name ->
+                    appendLine("#EXTINF:-1 tvg-logo=\"http://example.com/flag-fr.png\" group-title=\"FR MUSIQUE\",$name")
+                    appendLine("http://example.com/live/u/p/$index.ts")
+                }
+        }
+        val opener = CompositeContentOpener(listOf(FakeDocumentOpener(mapOf("doc" to text.toByteArray()))))
+        val logos = runBlocking {
+            M3uPlaylistLoader(opener, internetRadios = true)
+                .load(PlaylistSource(name = "P", location = SourceLocation.LocalDocument("doc", "p.m3u")), null).channels
+        }.associate { it.name to it.logoUrl }
+        fun image(number: Int) = "https://checkout.hotmixradio.com/web/image/hotmix.radio/$number/image_large/"
+        assertEquals(image(201), logos["|FR| HOTMIXRADIO HITS RADIO"])
+        assertEquals(image(184), logos["|FR| HOTMIXRADIO Dance"])
+        assertEquals(image(161), logos["HOTMIX RADIO 80"])
+        assertEquals(image(200), logos["|FR| HOTMIXRADIO HIP HOP"])
+        // Radio inconnue du site : l'image de la playlist reste.
+        assertEquals("http://example.com/flag-fr.png", logos["|FR| HOTMIXRADIO INCONNUE"])
+        assertEquals(image(239), InternetRadios.logoFor("HOTMIXRADIO RAP FRANÇAIS"))
+        assertEquals(image(196), InternetRadios.logoFor("HOTMIXRADIO GOLD"))
+    }
+
     @Test
     fun `a playlist without country prefix is ranged by the names of its channels`() {
         val channels = load(

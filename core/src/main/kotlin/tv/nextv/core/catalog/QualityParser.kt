@@ -26,9 +26,9 @@ object QualityParser {
      * noms propres des chaînes rassemblées ; 12 : radios Internet ajoutées aux chaînes en direct ; 16 : noms propres
      * des catégories de films et de séries, et celles d'autres pays repérées, voir VodCategories ; 17 : vrai logo des radios
      * connues à la place de l'image de la playlist, logos de Dublab, Alpha Boys School Radio, Sensi Hip Hop ; 18 : mention
-     * Dolby Vision « [VISION] » retirée des titres des films).
+     * Dolby Vision « [VISION] » retirée des titres des films ; 19 : images des radios Hotmix).
      */
-    const val VERSION = 18
+    const val VERSION = 19
 
     data class Result(
         /** Nom sans les mentions de qualité ni de codec. */
