@@ -110,13 +110,20 @@ class LauncherPreview(private val container: AppContainer) {
 
     private fun accept(socket: ServerSocket) {
         while (!socket.isClosed) {
-            val client = runCatching { socket.accept() }.getOrNull() ?: continue
+            val client = runCatching { socket.accept() }.getOrNull()
+            if (client == null) {
+                // Refus répété (trop de fichiers ouverts…) : une pause, sinon la boucle prenait tout le processeur.
+                if (!socket.isClosed) Thread.sleep(ACCEPT_RETRY_MILLIS)
+                continue
+            }
             Thread({ client.use { serve(it) } }, "apercu-lanceur-client").apply { isDaemon = true }.start()
         }
     }
 
     private fun serve(client: Socket) {
         val out = client.getOutputStream()
+        // Demande jamais envoyée : le fil ne l'attend pas indéfiniment (seule la demande est lue, pas le flux relayé).
+        runCatching { client.soTimeout = REQUEST_TIMEOUT_MILLIS }
         val line = runCatching { BufferedReader(InputStreamReader(client.getInputStream())).readLine() }.getOrNull()
         val path = line?.split(' ')?.getOrNull(1) ?: return status(out, 400)
         val parts = path.trimStart('/').split('/')
@@ -223,6 +230,8 @@ class LauncherPreview(private val container: AppContainer) {
 
     companion object {
         private const val TOKEN_MILLIS = 10 * 60_000L
+        private const val ACCEPT_RETRY_MILLIS = 500L
+        private const val REQUEST_TIMEOUT_MILLIS = 15_000
         private const val MAX_TARGETS = 400
         private val URI_ATTRIBUTE = Regex("URI=\"([^\"]+)\"")
     }

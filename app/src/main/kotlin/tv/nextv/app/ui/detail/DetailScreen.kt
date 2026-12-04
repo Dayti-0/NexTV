@@ -257,11 +257,8 @@ fun DetailContent(
                             Spacer(Modifier.height(4.dp))
                             // Retour à la ligne des boutons sur un écran étroit.
                             ButtonRow {
-                                val playTarget = if (kind == ContentKind.SERIES) {
-                                    state.seasons.getOrNull(state.selectedSeason)?.episodes?.firstOrNull()?.id
-                                } else {
-                                    item?.firstId
-                                }
+                                val firstEpisode = if (kind == ContentKind.SERIES) state.seasons.getOrNull(state.selectedSeason)?.episodes?.firstOrNull() else null
+                                val playTarget = if (kind == ContentKind.SERIES) firstEpisode?.id else item?.firstId
                                 val progress = state.progress
                                 if (progress != null) {
                                     PillButton(
@@ -278,17 +275,19 @@ fun DetailContent(
                                         modifier = Modifier.focusRequester(playFocus),
                                     )
                                 }
-                                // Film déjà commencé : « Depuis le début » (sans question). Série : premier épisode,
-                                // le lecteur propose alors de reprendre l'épisode en cours.
+                                // Film déjà commencé : « Depuis le début » (sans question). Série : premier épisode de la saison
+                                // choisie, nommé (« Lire S2 E1 », comme la fiche Streaming : la fiche s'ouvre sur la saison en
+                                // cours, « Lire le premier épisode » laissait croire au tout premier) ; le lecteur propose alors
+                                // de reprendre l'épisode en cours.
                                 val restartMovie = progress != null && kind == ContentKind.MOVIE
+                                val episodeNumbers = firstEpisode?.let { episode -> episode.season?.let { season -> episode.episode?.let { season to it } } }
                                 PillButton(
-                                    stringResource(
-                                        when {
-                                            restartMovie -> R.string.player_restart
-                                            kind == ContentKind.SERIES -> R.string.detail_play_episode
-                                            else -> R.string.detail_play
-                                        },
-                                    ),
+                                    when {
+                                        restartMovie -> stringResource(R.string.player_restart)
+                                        episodeNumbers != null -> stringResource(R.string.detail_play_season_episode, episodeNumbers.first, episodeNumbers.second)
+                                        kind == ContentKind.SERIES -> stringResource(R.string.detail_play_episode)
+                                        else -> stringResource(R.string.detail_play)
+                                    },
                                     { playTarget?.let(if (restartMovie) onRestart else onPlay) },
                                     icon = if (restartMovie) Icons.Filled.Refresh else Icons.Filled.PlayArrow,
                                     style = if (progress == null) PillStyle.Primary else PillStyle.Secondary,

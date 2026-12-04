@@ -35,7 +35,7 @@ import tv.nextv.app.ui.theme.ThemeStyle
 import tv.nextv.core.model.ContentKind
 
 /**
- * Fiche de l'interface Classique, à la télécommande : long résumé, série (« Lire le premier épisode », favoris ; la
+ * Fiche de l'interface Classique, à la télécommande : long résumé, série (« Lire S2 E1 », favoris ; la
  * bande-annonce est en bas de la fiche). Les boutons tiennent sur une ligne, et passer de l'un à l'autre ne fait pas
  * défiler.
  */
@@ -133,7 +133,9 @@ class PremiumDetailFocusTest {
         fun top(text: String) = compose.onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().minOf { it.positionInRoot.y }
         fun center(description: String) = compose.onAllNodes(androidx.compose.ui.test.hasContentDescription(description), useUnmergedTree = true)
             .fetchSemanticsNodes().minOf { it.boundsInRoot.center.y }
-        val play = compose.onAllNodes(hasText("Lire le premier", substring = true), useUnmergedTree = true).fetchSemanticsNodes().minOf { it.boundsInRoot.center.y }
+        // Premier épisode de la saison choisie, nommé comme dans la fiche Streaming.
+        val first = series.seasons[series.selectedSeason].episodes.first()
+        val play = compose.onAllNodes(hasText("Lire S${first.season} E${first.episode}"), useUnmergedTree = true).fetchSemanticsNodes().minOf { it.boundsInRoot.center.y }
         val favorite = center("Ajouter aux favoris")
         val trailer = compose.onAllNodes(hasText("Bande-annonce") and androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes().single().boundsInRoot.center.y
         println("Boutons : lecture $play, bande-annonce $trailer, favoris $favorite ; sélection ${focusedText()}")

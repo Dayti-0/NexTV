@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.34
+- Fiche d'une série (interface Classique) : le bouton de lecture dit quel épisode il lance (« Lire S2 E1 », le premier de la saison choisie) au lieu de « Lire le premier épisode », comme la fiche Streaming
+
 ## 3.0.33
 - Place sur l'appareil : les images gardées (affiches, logos) prennent au plus un quart de la place libre, et les guides des programmes sont gardés compressés (celui du fournisseur pouvait peser des centaines de Mo) ; les petites Fire TV gardent de la place pour les mises à jour et les autres applis
 
