@@ -22,9 +22,14 @@ import tv.nextv.core.net.NetworkErrorMapper
 import tv.nextv.core.net.RequestPurpose
 import tv.nextv.core.net.await
 import tv.nextv.core.source.ContentLimits
+import tv.nextv.core.io.Streams
+import java.io.BufferedInputStream
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.util.Properties
+import java.util.zip.Deflater
+import java.util.zip.GZIPOutputStream
 
 /**
  * Guide disponible localement.
@@ -145,18 +150,24 @@ class HttpEpgFeedProvider(
             try {
                 CountingInputStream(response.body.byteStream()) { bytes ->
                     progress?.onProgress(LoadProgress(LoadStep.EPG_DOWNLOAD, bytes, total))
-                }.let { LimitedInputStream(it, limits.maxDownloadBytes) }.use { input ->
-                    temp.outputStream().use { output ->
+                }.let { LimitedInputStream(it, limits.maxDownloadBytes) }.let { BufferedInputStream(it, BUFFER_SIZE) }.use { input ->
+                    // Guide reçu sans compression (`xmltv.php` d'un fournisseur, ou décompressé en route) : gardé compressé,
+                    // dix fois plus petit (plusieurs centaines de Mo sinon, sur une petite Fire TV) ; relu tel quel
+                    // (`Streams.decompressIfGzip`).
+                    val compressed = Streams.peek(input, 2).contentEquals(GZIP_MAGIC)
+                    var copied = 0L
+                    temp.outputStream().let { if (compressed) it else FastGzipOutputStream(it) }.use { output ->
                         val buffer = ByteArray(BUFFER_SIZE)
                         while (true) {
                             context.ensureActive()
                             val n = input.read(buffer)
                             if (n < 0) break
                             output.write(buffer, 0, n)
+                            copied += n
                         }
                     }
+                    if (copied == 0L) throw SourceException(SourceError.EmptyContent)
                 }
-                if (temp.length() == 0L) throw SourceException(SourceError.EmptyContent)
                 if (!temp.renameTo(dataFile)) {
                     dataFile.delete()
                     if (!temp.renameTo(dataFile)) throw IOException("Cannot replace cached guide")
@@ -223,9 +234,17 @@ class HttpEpgFeedProvider(
 
         private const val TAG = "EpgFeed"
         private const val BUFFER_SIZE = 64 * 1024
+        private val GZIP_MAGIC = byteArrayOf(0x1f, 0x8b.toByte())
         private const val KEY_ETAG = "etag"
         private const val KEY_LAST_MODIFIED = "lastModified"
         private const val KEY_FETCHED = "fetchedAt"
         private const val KEY_UPDATED = "updatedAt"
+    }
+}
+
+/** Compression la plus rapide : le guide n'est presque pas plus long à enregistrer sur une petite Fire TV. */
+private class FastGzipOutputStream(out: OutputStream) : GZIPOutputStream(out, 64 * 1024) {
+    init {
+        def.setLevel(Deflater.BEST_SPEED)
     }
 }

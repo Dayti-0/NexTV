@@ -155,3 +155,13 @@ Sources : code, tests (Robolectric), captures de la CI (`screenshots`) et rappor
   reprise notée sur une copie que la fiche ne montre pas : sa copie montrée est « En cours » (`shownEpisode`).
 - ☑ (3.0.32) Radios HOTMIXRADIO de la playlist : drapeau en guise de logo → image de la radio sur le site de Hotmix
   (`InternetRadios.HOTMIX_LOGOS`, 70 radios, par nom affiché ou nom du flux ; noms exacts de la playlist inconnus ici).
+- ☑ (3.0.33) Place sur l'appareil : cache des images fixé à 256 Mo quelle que soit la place libre → un quart de la place
+  libre, entre 32 et 256 Mo (`imageDiskCacheBytes`, recalculé à chaque lancement) ; guides gardés tels que reçus, sans
+  compression quand le serveur n'en a pas (`xmltv.php` du fournisseur, ou décompressé en route par OkHttp : souvent
+  plusieurs centaines de Mo) → gardés compressés (`EpgFeed`, relus par `Streams.decompressIfGzip`).
+- ☑ (3.0.33) Échec au hasard de la CI (`AdRecorderTest`, deux enregistrements finis presque ensemble) : chaque fil
+  d'écriture publiait la liste des enregistrements, parfois dans le désordre (liste lue avant la fin du second, publiée
+  après la sienne) → liste relue et publiée sous un verrou (`AdRecordings.publishList`).
+- Vérifié sans défaut : guide et « Ce soir » (soirées, doublons, retour sur le programme ouvert), recherche (accents,
+  `LIKE` échappé), replay (adresses Xtream, HLS puis flux continu), lecture des playlists M3U (options VLC, Kodi, BOM),
+  démarrage (relecture de la playlist notée seulement une fois réussie).

@@ -157,7 +157,7 @@ class NexTvApplication : Application(), SingletonImageLoader.Factory {
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache").toOkioPath())
-                    .maxSizeBytes(IMAGE_DISK_CACHE_BYTES)
+                    .maxSizeBytes(imageDiskCacheBytes(runCatching { cacheDir.usableSpace }.getOrDefault(0L)))
                     .build()
             }
             .allowRgb565(lowMemory)
@@ -173,8 +173,15 @@ private const val DISK_CACHE_WARM_UP_KEY = "warm-up"
 /** Fondu d'apparition des images. */
 private const val IMAGE_CROSSFADE_MILLIS = 180
 
-/** Images gardées sur le disque (affiches, visuels TMDB) : rechargées sans réseau. */
+/**
+ * Place des images gardées sur le disque (affiches, visuels TMDB, rechargés sans réseau) : un quart de la place libre de
+ * l'appareil, entre 32 et 256 Mo. Recalculée à chaque lancement : quand l'appareil se remplit, le cache rétrécit (les
+ * images les plus anciennes partent) au lieu de prendre la place qui manquait aux mises à jour et aux autres applis.
+ */
+internal fun imageDiskCacheBytes(freeBytes: Long): Long = (freeBytes / 4).coerceIn(IMAGE_DISK_CACHE_MIN_BYTES, IMAGE_DISK_CACHE_BYTES)
+
 private const val IMAGE_DISK_CACHE_BYTES = 256L * 1024 * 1024
+private const val IMAGE_DISK_CACHE_MIN_BYTES = 32L * 1024 * 1024
 
 /** Mémoire allouée à l'appli en dessous de laquelle l'appareil est traité comme modeste. */
 private const val LOW_MEMORY_CLASS_MB = 128

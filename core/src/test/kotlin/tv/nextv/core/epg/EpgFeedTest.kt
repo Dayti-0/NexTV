@@ -94,6 +94,34 @@ class EpgFeedTest {
     }
 
     @Test
+    fun `a guide sent without compression is kept compressed and reads the same`() = runBlocking {
+        val xml = "<tv>" + "<programme channel=\"a\" start=\"20261204200000 +0100\"><title>Journal</title></programme>".repeat(500) + "</tv>"
+        server.enqueue(MockResponse.Builder().code(200).body(xml).build())
+
+        val feed = provider.obtain()
+
+        val stored = feed.file.readBytes()
+        assertEquals(0x1f.toByte(), stored[0])
+        assertEquals(0x8b.toByte(), stored[1])
+        assertTrue(stored.size < xml.length / 10)
+        val read = tv.nextv.core.io.Streams.decompressIfGzip(feed.file.inputStream()).use { it.readBytes().decodeToString() }
+        assertEquals(xml, read)
+    }
+
+    @Test
+    fun `an empty guide is refused and the previous copy kept`() = runBlocking {
+        server.enqueue(guideResponse())
+        provider.obtain()
+
+        now += 120_000
+        server.enqueue(MockResponse.Builder().code(200).body("").build())
+        val kept = provider.obtain()
+
+        assertEquals(SourceError.EmptyContent, kept.error)
+        assertEquals(guide.size.toLong(), kept.file.length())
+    }
+
+    @Test
     fun `fails without cache and leaves no partial file`() = runBlocking {
         server.enqueue(guideResponse().newBuilder().throttleBody(16, 3, TimeUnit.SECONDS).build())
 

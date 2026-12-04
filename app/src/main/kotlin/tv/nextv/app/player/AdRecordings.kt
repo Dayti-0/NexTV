@@ -118,13 +118,23 @@ class AdRecordings(
     }
 
     private val mutableFiles = MutableStateFlow<List<Recording>>(emptyList())
+    private val listLock = Any()
 
     /** Enregistrements gardés, le plus récent en premier. */
     val files: StateFlow<List<Recording>> = mutableFiles.asStateFlow()
 
     /** Relit les enregistrements (clé USB branchée ou retirée depuis). */
     fun refresh() {
-        mutableFiles.value = list()
+        publishList()
+    }
+
+    /**
+     * Liste relue puis publiée d'un seul tenant. Deux enregistrements finis presque ensemble (chacun sur son fil
+     * d'écriture) la publiaient parfois dans le désordre : la liste lue avant la fin du second arrivait après la sienne,
+     * et il n'y apparaissait pas (vu par la CI le 4/12/2026).
+     */
+    private fun publishList() {
+        synchronized(listLock) { mutableFiles.value = list() }
     }
 
     /** Enregistrement en cours (un seul à la fois). */
@@ -187,7 +197,7 @@ class AdRecordings(
             if ((self[0]?.recordedMillis ?: 0L) < minMillis) done.deleteRecursively()
             // Mémoire de l'appareil : les derniers seulement. Sur une clé USB, tout est gardé (jusqu'à ce qu'elle soit pleine).
             if (location.key == null) trim(directory)
-            mutableFiles.value = list()
+            publishList()
             if (done.isDirectory) onSaved?.invoke(done)
             if (current === self[0]) current = null
             onStopped(reason)
@@ -216,7 +226,7 @@ class AdRecordings(
     /** Supprime un enregistrement gardé (nom de son `.zip`). */
     fun delete(zipName: String) {
         folder(zipName)?.deleteRecursively()
-        mutableFiles.value = list()
+        publishList()
     }
 
     /** Supprime tous les enregistrements gardés, à tous les emplacements branchés (pas celui en cours). */
@@ -224,7 +234,7 @@ class AdRecordings(
         for (directory in directories()) {
             directory.listFiles { file -> file.isDirectory && !file.name.endsWith(PART) }?.forEach { it.deleteRecursively() }
         }
-        mutableFiles.value = list()
+        publishList()
     }
 
     /** Dossier de l'enregistrement téléchargé sous le nom [zipName], quel que soit son emplacement. */
