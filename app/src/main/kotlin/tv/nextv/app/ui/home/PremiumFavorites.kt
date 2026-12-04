@@ -48,6 +48,7 @@ import tv.nextv.app.ui.components.PillButton
 import tv.nextv.app.ui.components.PillStyle
 import tv.nextv.app.ui.components.rememberWindowInfo
 import tv.nextv.core.model.ContentKind
+import tv.nextv.app.ui.components.rememberDoneThisRun
 
 /** Onglet de la fenêtre des favoris. */
 private enum class FavoritesTab { MOVIES, SERIES, CHANNELS }
@@ -89,7 +90,7 @@ fun PremiumFavorites(
     }
     val firstCard = remember { FocusRequester() }
     val tabFocus = remember { FocusRequester() }
-    var initialFocusDone by rememberSaveable { mutableStateOf(false) }
+    var initialFocusDone by rememberDoneThisRun()
     if (!initialFocusDone) {
         LaunchedEffect(Unit) {
             for (attempt in 1..10) {

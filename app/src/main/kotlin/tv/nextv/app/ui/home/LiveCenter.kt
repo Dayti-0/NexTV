@@ -38,8 +38,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
@@ -81,6 +79,8 @@ import tv.nextv.app.ui.components.WindowInfo
 import tv.nextv.app.ui.components.bottomFade
 import tv.nextv.app.ui.guide.GuideProgramme
 import tv.nextv.app.ui.theme.NexTvColors
+import tv.nextv.app.ui.components.holdInitialFocus
+import tv.nextv.app.ui.components.rememberDoneThisRun
 
 /**
  * Interface « Live Center » (écran large) : catégories à gauche (favoris, récentes, toutes, groupes),
@@ -130,15 +130,11 @@ internal fun LiveCenterSection(
     var railFocused by remember { mutableStateOf(false) }
     // ← depuis la liste : la sélection va sur la catégorie choisie, pas sur la plus proche à l'écran.
     val selectedCategory = remember { FocusRequester() }
-    var initialFocusDone by rememberSaveable { mutableStateOf(false) }
+    var initialFocusDone by rememberDoneThisRun()
     if (initialFocus && !initialFocusDone) {
         LaunchedEffect(Unit) {
-            // Les chaînes arrivent parfois quelques images plus tard : on réessaie.
-            repeat(30) {
-                if (listFocused) return@repeat
-                runCatching { listFocus.requestFocus() }
-                withFrameNanos { }
-            }
+            // Les chaînes arrivent parfois plus tard : on réessaie.
+            holdInitialFocus(placed = { listFocused }) { runCatching { listFocus.requestFocus() } }
             initialFocusDone = true
         }
     }

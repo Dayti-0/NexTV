@@ -44,7 +44,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.getValue
@@ -88,6 +87,7 @@ import tv.nextv.app.ui.theme.PaletteCategory
 import tv.nextv.app.ui.theme.ThemePreview
 import tv.nextv.app.ui.theme.ThemeStyle
 import tv.nextv.app.ui.theme.palette
+import tv.nextv.app.ui.components.rememberDoneThisRun
 
 /** Palette, palette précédente et interface enregistrées. */
 class AppearanceViewModel(private val container: AppContainer) : ViewModel() {
@@ -182,7 +182,7 @@ fun AppearanceContent(
     val window = rememberWindowInfo()
     // À l'ouverture, la sélection se pose sur l'interface choisie (et non sur la flèche « Retour »).
     val currentLayout = remember { FocusRequester() }
-    var initialFocusDone by rememberSaveable { mutableStateOf(false) }
+    var initialFocusDone by rememberDoneThisRun()
     if (!initialFocusDone) {
         LaunchedEffect(Unit) {
             for (attempt in 1..10) {

@@ -24,8 +24,14 @@ object StillWatching {
     var lastInputAt: Long = 0L
         private set
 
+    /** Touches (et appuis sur l'écran) depuis le lancement : une sélection de départ qui attend son contenu s'arrête à la première. */
+    @Volatile
+    var inputCount = 0
+        private set
+
     fun noteInput() {
         lastInputAt = SystemClock.elapsedRealtime()
+        inputCount++
     }
 
     /**

@@ -118,6 +118,12 @@ Commandes :
   sélection sur son premier élément (choix des réglages sur le premier choix, mise à jour sur « Plus tard » : 3.0.20). Toute
   sélection posée à l'ouverture d'un écran aussi : à la première image de l'appli (rouverte par Android après une fermeture
   en arrière-plan, l'écran où l'on était revient seul), une seule demande échoue sans bruit (`OpeningFocusTest`, 3.0.25).
+  Contenu qui arrive tard (liste lue dans la base) : `holdInitialFocus` (jusqu'à 8 s, arrêt à la première touche) ;
+  « sélection déjà posée » : `rememberDoneThisRun`, pas `rememberSaveable` (sinon pas reposée quand Android rouvre l'appli),
+  3.0.27. Dans un essai Compose, une boucle d'images est déroulée d'un coup par `waitForIdle` : `mainClock.autoAdvance =
+  false` pour une liste qui arrive tard.
+- `Robolectric.buildActivity(MainActivity…)` dans un essai : les listes de Streaming restent vides dans les essais suivants,
+  même d'autres classes (nouvelle application à chaque essai) ; `ActivityScenario` n'a pas ce défaut.
 - Tests qui lancent la vraie application (`ActivityScenario` / `MainActivity`) : l'API de GitHub répond (ici comme sur la
   CI), et la version de test « 0.2.0 » paraît ancienne. La proposition de mise à jour au lancement s'ouvrait alors au
   milieu du test, dans une seconde fenêtre qui prenait la sélection (échecs au hasard, surtout sur la CI) : elle est

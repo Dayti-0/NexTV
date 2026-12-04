@@ -376,6 +376,60 @@ suspend fun androidx.compose.ui.focus.FocusRequester.requestFocusWhenReady(frame
 private const val FOCUS_READY_FRAMES = 12
 
 /**
+ * Sélection de départ d'un écran dont le contenu peut arriver tard (liste lue dans la base : démarrage d'une petite
+ * Fire TV, appli rouverte par Android après l'avoir fermée en arrière-plan) : [request] est refaite à chaque image tant
+ * que [placed] est faux, [INITIAL_FOCUS_MILLIS] au plus, et plus du tout après une touche (l'utilisateur est allé
+ * ailleurs). Avant, au bout de 30 images (~0,5 s), une liste plus lente restait sans sélection : le premier appui la
+ * donnait au premier élément en haut à gauche (en Streaming, le menu, qui s'ouvrait).
+ */
+suspend fun holdInitialFocus(placed: () -> Boolean, request: () -> Unit) {
+    val keys = tv.nextv.app.StillWatching.inputCount
+    var start = -1L
+    while (!placed() && tv.nextv.app.StillWatching.inputCount == keys) {
+        request()
+        val now = androidx.compose.runtime.withFrameNanos { it }
+        if (start < 0) start = now
+        if (now - start >= INITIAL_FOCUS_MILLIS * 1_000_000L) return
+    }
+}
+
+/** Temps laissé au contenu pour arriver et prendre la sélection de départ. */
+private const val INITIAL_FOCUS_MILLIS = 8_000L
+
+/**
+ * « Déjà fait » d'un écran (sélection de départ…) : gardé avec son état (retour du lecteur : pas refait), mais pas repris
+ * quand Android rouvre l'appli qu'il avait fermée en arrière-plan. L'écran revient alors avec son état enregistré mais
+ * sans sélection : il faut la reposer, sinon le premier appui la donnait au premier élément en haut à gauche.
+ */
+@Composable
+fun rememberDoneThisRun(vararg inputs: Any?): androidx.compose.runtime.MutableState<Boolean> {
+    val run = androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner.current
+        ?.let { androidx.lifecycle.viewmodel.compose.viewModel<ScreenRun>(it).id } ?: 1L
+    val saved = androidx.compose.runtime.saveable.rememberSaveable(*inputs) { androidx.compose.runtime.mutableLongStateOf(0L) }
+    return remember(saved, run) { DoneThisRun(saved, run) }
+}
+
+/** Ouverture d'un écran (une par entrée de la navigation) : perdue quand Android ferme l'appli, pas au retour du lecteur. */
+class ScreenRun : androidx.lifecycle.ViewModel() {
+    val id: Long = kotlin.random.Random.nextLong().takeIf { it != 0L } ?: 1L
+}
+
+private class DoneThisRun(
+    private val saved: androidx.compose.runtime.MutableLongState,
+    private val run: Long,
+) : androidx.compose.runtime.MutableState<Boolean> {
+    override var value: Boolean
+        get() = saved.longValue == run
+        set(done) {
+            saved.longValue = if (done) run else 0L
+        }
+
+    override fun component1(): Boolean = value
+
+    override fun component2(): (Boolean) -> Unit = { value = it }
+}
+
+/**
  * À placer sur le contenu d'une boîte de dialogue ou d'un menu : la touche OK n'y agit qu'après un
  * nouvel appui. La suite de l'appui long qui l'a ouvert (répétitions, relâchement) est ignorée, quel
  * que soit l'ordre dans lequel le système la distribue : il faut relâcher OK, puis appuyer de nouveau.

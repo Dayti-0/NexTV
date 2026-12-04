@@ -46,6 +46,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import tv.nextv.app.ui.components.Frosted
+import tv.nextv.app.ui.components.holdInitialFocus
+import tv.nextv.app.ui.components.rememberDoneThisRun
 
 /** Largeur du volet des catégories. */
 private val DRAWER_WIDTH = 320.dp
@@ -126,15 +128,11 @@ internal fun CategoryDrawer(
     }
     // Volet quitté (autre catégorie, autre section) : il ne doit pas se rouvrir tout seul au retour.
     DisposableEffect(Unit) { onDispose { open = false } }
-    var initialFocusDone by rememberSaveable { mutableStateOf(false) }
+    var initialFocusDone by rememberDoneThisRun()
     if (initialFocus && !initialFocusDone) {
         LaunchedEffect(Unit) {
-            // Les affiches arrivent parfois quelques images plus tard (catégorie qui se charge) : on réessaie.
-            repeat(30) {
-                if (open || contentFocused) return@repeat
-                runCatching { contentFocus.requestFocus() }
-                withFrameNanos { }
-            }
+            // Les affiches arrivent parfois plus tard (catégorie qui se charge) : on réessaie.
+            holdInitialFocus(placed = { open || contentFocused }) { runCatching { contentFocus.requestFocus() } }
             initialFocusDone = true
         }
     }

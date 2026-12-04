@@ -288,6 +288,91 @@ class HomeFocusTest {
         assertTrue("Catégorie : $categories", categories.isNotEmpty())
     }
 
+    /**
+     * Liste des chaînes lente à arriver (lue dans la base au démarrage d'une petite Fire TV) : elle prend quand même la
+     * sélection à son arrivée. Avant, la sélection n'était tentée que 30 images (~0,5 s) : rien de sélectionné, et le
+     * premier appui ouvrait le menu de gauche.
+     */
+    @Test
+    fun streamingListTakesTheFocusWhenItArrivesLate() {
+        val arrived = kotlinx.coroutines.flow.MutableStateFlow(false)
+        val pages = kotlinx.coroutines.flow.flow {
+            arrived.first { it }
+            emit(PagingData.from(SampleData.channels))
+        }
+        // Horloge avancée à la main : sinon l'attente de la liste serait déroulée d'un coup, avant son arrivée.
+        compose.mainClock.autoAdvance = false
+        compose.setContent { Home(HomeLayout.STREAMING, HomeActions(), channelPages = pages) }
+        compose.mainClock.advanceTimeBy(3_000)
+        assertTrue("Sélection avant la liste : ${focusedText()}", focusedText() == null)
+        arrived.value = true
+        repeat(5) {
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(100)
+        }
+        assertTrue("Sélection : ${focusedText()}", channelFocused())
+    }
+
+    /** Liste lente, mais une touche a été appuyée entre-temps : la sélection n'est pas reprise à l'utilisateur. */
+    @Test
+    fun aLateListDoesNotTakeTheFocusAfterAKey() {
+        val arrived = kotlinx.coroutines.flow.MutableStateFlow(false)
+        val pages = kotlinx.coroutines.flow.flow {
+            arrived.first { it }
+            emit(PagingData.from(SampleData.channels))
+        }
+        compose.mainClock.autoAdvance = false
+        compose.setContent { Home(HomeLayout.STREAMING, HomeActions(), channelPages = pages) }
+        compose.mainClock.advanceTimeBy(1_000)
+        tv.nextv.app.StillWatching.noteInput()
+        compose.mainClock.advanceTimeBy(1_000)
+        arrived.value = true
+        repeat(5) {
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(100)
+        }
+        assertTrue("Sélection reprise : ${focusedText()}", !channelFocused())
+    }
+
+    /**
+     * Appli rouverte par Android, qui l'avait fermée en arrière-plan : l'écran revient avec son état enregistré, mais ses
+     * modèles sont neufs. La liste reprend la sélection (avant : « déjà fait », enregistré avec l'écran ; rien de
+     * sélectionné, et le premier appui ouvrait le menu de gauche de Streaming).
+     */
+    @Test
+    fun streamingListTakesTheFocusAgainWhenAndroidReopensTheApp() = assertFocusAfterReopening(HomeLayout.STREAMING)
+
+    @Test
+    fun premiumListTakesTheFocusAgainWhenAndroidReopensTheApp() = assertFocusAfterReopening(HomeLayout.PREMIUM)
+
+    private fun assertFocusAfterReopening(layout: HomeLayout) {
+        val tester = StateRestorationTester(compose)
+        tester.setContent {
+            // Neuf à chaque recréation, comme les modèles d'une appli rouverte par Android.
+            val owner = remember {
+                object : androidx.lifecycle.ViewModelStoreOwner {
+                    override val viewModelStore = androidx.lifecycle.ViewModelStore()
+                }
+            }
+            androidx.compose.runtime.CompositionLocalProvider(androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides owner) {
+                Home(layout, HomeActions())
+            }
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertTrue("$layout, sélection à l'ouverture : ${focusedText()}", channelFocused())
+        tester.emulateSavedInstanceStateRestore()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertTrue("$layout, sélection après la réouverture : ${focusedText()}", channelFocused())
+    }
+
+    /** Une chaîne de la liste est sélectionnée. */
+    private fun channelFocused(): Boolean {
+        val text = focusedText() ?: return false
+        return SampleData.channels.any { text.contains(it.title) }
+    }
+
     @Test
     fun premiumChannelsAreAList() {
         val focused = mutableListOf<ChannelListRow>()
@@ -1344,10 +1429,11 @@ class HomeFocusTest {
         category: Category = Category.All,
         discover: Discover = Discover(),
         continueMovies: List<tv.nextv.app.data.progress.ProgressEntity> = emptyList(),
+        channelPages: kotlinx.coroutines.flow.Flow<PagingData<ChannelListRow>>? = null,
     ) {
         NexTvTheme(ThemeStyle.NIGHT) {
 
-            val channels = remember { flowOf(PagingData.from(SampleData.channels)) }.collectAsLazyPagingItems()
+            val channels = remember { channelPages ?: flowOf(PagingData.from(SampleData.channels)) }.collectAsLazyPagingItems()
             val movies = remember { flowOf(PagingData.from(SampleData.movies)) }.collectAsLazyPagingItems()
             val series = remember { flowOf(PagingData.from(SampleData.series)) }.collectAsLazyPagingItems()
             HomeContent(

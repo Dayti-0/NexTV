@@ -4,6 +4,10 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.27
+- Accueil : la liste des chaînes prend la sélection même quand elle met du temps à arriver (démarrage de la Fire TV) ; le premier appui n'ouvre plus le menu de gauche de Streaming
+- Appli rouverte par Android après une fermeture en arrière-plan : sur l'accueil, la sélection revient sur la liste (Streaming, Classique), les films, les favoris et la reprise de lecture
+
 ## 3.0.26
 - Lanceur NixTV Home : un match ouvert depuis sa carte passe lui aussi tout seul à la chaîne suivante du match quand la première ne montre rien, et ▲ ▼ font le tour de ses chaînes
 - Restaurer une sauvegarde : un gros fichier choisi par erreur (une vidéo…) est refusé au lieu de fermer l'appli

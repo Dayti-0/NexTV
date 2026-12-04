@@ -144,6 +144,7 @@ import tv.nextv.app.ui.guide.GuideScreen
 import tv.nextv.app.ui.theme.NexTvColors
 import tv.nextv.app.ui.theme.NexTvIcons
 import tv.nextv.core.model.ContentKind
+import tv.nextv.app.ui.components.rememberDoneThisRun
 
 /** Actions de l'accueil, regroupées pour alléger les signatures. */
 class HomeActions(
@@ -1029,7 +1030,7 @@ private fun HomeTopBar(
     val underlined = style == HomeLayout.STREAMING
     val initialFocus = remember { FocusRequester() }
     // Focus initial sur les onglets au premier affichage seulement (pas au retour d'un autre écran).
-    var initialFocusDone by rememberSaveable { mutableStateOf(false) }
+    var initialFocusDone by rememberDoneThisRun()
     if (window.isTv && !initialFocusDone) {
         LaunchedEffect(Unit) {
             runCatching { initialFocus.requestFocus() }
@@ -1125,7 +1126,7 @@ private fun HomeTopBar(
 @Composable
 private fun MenuTopBar(section: HomeSection, window: WindowInfo, onMenu: () -> Unit, onSettings: () -> Unit) {
     val menuFocus = remember { FocusRequester() }
-    var focusDone by rememberSaveable(section) { mutableStateOf(false) }
+    var focusDone by rememberDoneThisRun(section)
     // Chaînes sur grand écran : la liste prend la sélection elle-même (sur sa première chaîne).
     if (window.isTv && !focusDone && !(section == HomeSection.TV && window.isWide)) {
         LaunchedEffect(section) {

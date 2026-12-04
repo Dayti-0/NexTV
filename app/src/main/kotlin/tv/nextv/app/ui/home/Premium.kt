@@ -56,6 +56,7 @@ import tv.nextv.app.ui.components.ChannelLogo
 import tv.nextv.app.ui.components.FocusSurface
 import tv.nextv.app.ui.components.LiveProgress
 import tv.nextv.app.ui.components.WindowInfo
+import tv.nextv.app.ui.components.rememberDoneThisRun
 
 /**
  * Interface « Classique » : la sélection occupe tout l'écran (visuel TMDB d'un film ou d'une
@@ -121,7 +122,7 @@ internal fun PremiumHome(
             // Films, Séries : à la première ouverture sur la télé, la sélection va sur la première affiche (elle restait
             // sur « Menu » : un appui de plus pour atteindre un film, vu sur la Fire TV le 28/11/2026).
             val firstRow = remember { FocusRequester() }
-            var entryDone by rememberSaveable(section) { mutableStateOf(false) }
+            var entryDone by rememberDoneThisRun(section)
             if (window.isTv && section != HomeSection.TV && !entryDone && lastOpened.value == null && query.isEmpty() && shelves.isNotEmpty()) {
                 LaunchedEffect(Unit) {
                     for (attempt in 1..30) {

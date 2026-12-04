@@ -121,6 +121,7 @@ import tv.nextv.core.model.ContentKind
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import tv.nextv.app.ui.components.rememberDoneThisRun
 
 /**
  * Interface de l'accueil (Réglages › Apparence), en plus des palettes de couleurs :
@@ -258,7 +259,7 @@ internal fun StreamingHome(
     // haut-gauche : celle de « Reprendre la lecture », collée au bord, battait la n°1 du Top 10 (décalée par son grand
     // chiffre), et la liste glissait jusqu'à la 2e rangée.
     val firstRow = entryFocus ?: remember { FocusRequester() }
-    var heroFocusDone by rememberSaveable(section) { mutableStateOf(false) }
+    var heroFocusDone by rememberDoneThisRun(section)
     if (hero && window.isTv && !heroFocusDone && lastOpened.value == null) {
         LaunchedEffect(shown?.item?.itemKey != null) {
             if (shown?.item == null) return@LaunchedEffect

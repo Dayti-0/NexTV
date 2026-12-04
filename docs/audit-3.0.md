@@ -123,3 +123,11 @@ Sources : code, tests (Robolectric), captures de la CI (`screenshots`) et rappor
   → `launcherRoute` donne le match au lecteur (`pendingMatch`), comme la section Foot.
 - ☑ (3.0.26) Restauration d'une sauvegarde : le fichier choisi était lu en entier (`readBytes`, puis texte) → au plus
   16 Mo (`BackupCodec.read`), au-delà « restauration impossible ».
+- ☑ (3.0.27) Sélection de départ de l'accueil (liste des chaînes de Streaming et Classique, volet des catégories) : tentée
+  30 images (~0,5 s) seulement ; une liste plus lente (base lue au démarrage) restait sans sélection, et le premier appui
+  ouvrait le menu de gauche → `holdInitialFocus` : jusqu'à 8 s, arrêt à la première touche (`StillWatching.inputCount`).
+  Appli rouverte par Android : « sélection déjà posée » était enregistré avec l'écran, la liste ne la reprenait plus →
+  `rememberDoneThisRun` (gardé au retour du lecteur, pas d'un lancement à l'autre : `ScreenRun`, modèle de l'écran).
+  Essais : `HomeFocusTest` (`…WhenItArrivesLate`, `…AfterAKey`, `…WhenAndroidReopensTheApp`), `HomeRestoreFocusTest`
+  (vraie appli : ouverture et recréation). Une activité construite à la main dans un essai (`Robolectric.buildActivity`)
+  laisse vides les listes de Streaming des essais suivants, même d'autres classes : ne pas s'en servir avant eux.

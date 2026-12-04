@@ -50,6 +50,7 @@ import tv.nextv.app.ui.components.FocusSurface
 import tv.nextv.app.ui.components.PillButton
 import tv.nextv.app.ui.components.PillStyle
 import tv.nextv.app.ui.components.rememberWindowInfo
+import tv.nextv.app.ui.components.rememberDoneThisRun
 
 /**
  * « Reprendre la lecture » de Classique, ouvert depuis le menu d'accueil : onglets Films et Séries
@@ -75,7 +76,7 @@ fun PremiumResume(
     val items = (if (showSeries) series else movies).sortedByDescending { it.updatedAt }
     val firstCard = remember { FocusRequester() }
     val tabFocus = remember { FocusRequester() }
-    var initialFocusDone by rememberSaveable { mutableStateOf(false) }
+    var initialFocusDone by rememberDoneThisRun()
     if (!initialFocusDone) {
         LaunchedEffect(Unit) {
             for (attempt in 1..10) {
