@@ -4,6 +4,11 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.29
+- Zapping avec la touche haut ou bas maintenue : les chaînes s'arrêtent dès qu'on la relâche (sur un appareil lent, elles continuaient de défiler)
+- Films lus par le moteur VLC (son DTS…) : plusieurs appuis rapides sur ◀ ou ▶ s'additionnent (avant, un seul déplacement de 10 s), et la barre de progression ne revient plus en arrière
+- Actualisation d'une playlist : le message compte les éléments chargés (chaînes, films et séries), et non plus des « chaînes »
+
 ## 3.0.28
 - Zapping : plusieurs appuis rapides sur haut ou bas avancent bien d'autant de chaînes (avant, deux appuis rouvraient la même chaîne voisine)
 - Rappels du guide : deux programmes rappelés à la même heure sont annoncés l'un après l'autre (avant, seul le second) ; la fenêtre d'un programme déjà terminé se ferme seule

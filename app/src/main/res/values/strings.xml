@@ -44,7 +44,7 @@
     <string name="warning_unsupported_streams">Certaines chaînes utilisent un flux non pris en charge.</string>
     <string name="delete_title">Supprimer la playlist ?</string>
     <string name="delete_message">« %1$s », ses chaînes, son guide et ses identifiants enregistrés seront supprimés.</string>
-    <string name="refresh_success">%1$s : %2$d chaînes chargées</string>
+    <string name="refresh_success">%1$s : %2$d éléments chargés (chaînes, films et séries)</string>
     <string name="refresh_epg_success">%1$s : %2$d programmes chargés</string>
     <string name="refresh_failure">%1$s : %2$s</string>
 

@@ -947,6 +947,13 @@ class PlayerViewModelTest {
         viewModel.zap(-1)
         viewModel.zap(-1)
         settle("France 5")
+        // Touche maintenue : une répétition arrivée pendant le zapping d'avant est ignorée (sinon, sur un appareil lent,
+        // les chaînes défilaient encore après le relâchement).
+        viewModel.zap(1)
+        viewModel.zap(1, held = true)
+        settle("M6")
+        idle()
+        assertEquals("M6", viewModel.state.value.channelName)
         store.clear()
     }
 

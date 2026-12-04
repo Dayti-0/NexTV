@@ -96,7 +96,7 @@ class VlcPlayback(context: Context, private val listener: Listener) {
         mediaPlayer.media = media
         media.release()
         started = false
-        player.update(buffering = true, ended = false)
+        player.update(buffering = true, ended = false, newMedia = true)
         mediaPlayer.play()
     }
 
@@ -187,10 +187,12 @@ class VlcPlayer(private val mediaPlayer: MediaPlayer) : SimpleBasePlayer(Looper.
     private var buffering = true
     private var ended = false
     private var released = false
+    private val seekMask = SeekMask()
 
-    fun update(buffering: Boolean = this.buffering, ended: Boolean = this.ended) {
+    fun update(buffering: Boolean = this.buffering, ended: Boolean = this.ended, newMedia: Boolean = false) {
         this.buffering = buffering
         this.ended = ended
+        if (newMedia) seekMask.clear()
         if (!released) invalidateState()
     }
 
@@ -201,7 +203,7 @@ class VlcPlayer(private val mediaPlayer: MediaPlayer) : SimpleBasePlayer(Looper.
             .setDurationUs(if (length > 0) length * 1_000 else C.TIME_UNSET)
             .setIsSeekable(mediaPlayer.isSeekable)
             .build()
-        val time = PositionSupplier { mediaPlayer.time.coerceAtLeast(0) }
+        val time = PositionSupplier { seekMask.position(mediaPlayer.time.coerceAtLeast(0)) }
         return State.Builder()
             .setAvailableCommands(COMMANDS)
             .setPlayWhenReady(playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
@@ -223,6 +225,7 @@ class VlcPlayer(private val mediaPlayer: MediaPlayer) : SimpleBasePlayer(Looper.
         if (playWhenReady) {
             if (ended) {
                 ended = false
+                seekMask.clear()
                 mediaPlayer.time = 0
             }
             mediaPlayer.play()
@@ -234,6 +237,7 @@ class VlcPlayer(private val mediaPlayer: MediaPlayer) : SimpleBasePlayer(Looper.
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         ended = false
+        seekMask.seek(positionMs.coerceAtLeast(0))
         mediaPlayer.setTime(positionMs.coerceAtLeast(0), true)
         return Futures.immediateVoidFuture()
     }
@@ -261,5 +265,44 @@ class VlcPlayer(private val mediaPlayer: MediaPlayer) : SimpleBasePlayer(Looper.
                 Player.COMMAND_RELEASE,
             )
             .build()
+    }
+}
+
+/**
+ * Déplacement demandé à VLC, pas encore fait (il se déplace à part : sa position reste l'ancienne un moment) : sa
+ * position est donnée à la place. Sinon, des appuis rapides (+10 s, +10 s…) partaient tous de l'ancienne position (un
+ * seul déplacement), et la barre de progression revenait en arrière. Oublié une fois VLC arrivé, ou au bout de
+ * [MASK_MILLIS].
+ */
+internal class SeekMask(private val clock: () -> Long = android.os.SystemClock::elapsedRealtime) {
+    private var target = -1L
+    private var at = 0L
+
+    fun seek(positionMs: Long) {
+        target = positionMs
+        at = clock()
+    }
+
+    fun clear() {
+        target = -1L
+    }
+
+    /** Position à montrer, [actual] étant celle que donne VLC. */
+    fun position(actual: Long): Long {
+        val wanted = target
+        if (wanted < 0) return actual
+        if (kotlin.math.abs(actual - wanted) < REACHED_MILLIS || clock() - at > MASK_MILLIS) {
+            target = -1L
+            return actual
+        }
+        return wanted
+    }
+
+    private companion object {
+        /** VLC est arrivé (à cette marge près). */
+        const val REACHED_MILLIS = 2_000L
+
+        /** Au-delà, la position de VLC fait foi même s'il n'y est pas (déplacement refusé). */
+        const val MASK_MILLIS = 4_000L
     }
 }

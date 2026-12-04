@@ -385,11 +385,13 @@ fun PlayerScreen(
                 }
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val delayed = state.paused || state.liveDelayMs > 0
+                // Touche maintenue : répétitions (voir PlayerViewModel.zap).
+                val held = event.nativeKeyEvent.repeatCount > 0
                 when (event.key) {
-                    Key.ChannelUp -> true.also { viewModel.zap(+1) }
-                    Key.ChannelDown -> true.also { viewModel.zap(-1) }
-                    Key.DirectionUp -> state.isLive.also { if (it) viewModel.zap(+1) }
-                    Key.DirectionDown -> state.isLive.also { if (it) viewModel.zap(-1) }
+                    Key.ChannelUp -> true.also { viewModel.zap(+1, held) }
+                    Key.ChannelDown -> true.also { viewModel.zap(-1, held) }
+                    Key.DirectionUp -> state.isLive.also { if (it) viewModel.zap(+1, held) }
+                    Key.DirectionDown -> state.isLive.also { if (it) viewModel.zap(-1, held) }
                     // OK : bandeau, puis pause / lecture (en erreur : nouvel essai). Maintenu : retour au direct.
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> when {
                         !bannerMode -> false

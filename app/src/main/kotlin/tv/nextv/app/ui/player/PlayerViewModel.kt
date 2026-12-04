@@ -989,12 +989,16 @@ class PlayerViewModel(
     /**
      * Chaîne suivante (+1) ou précédente (-1), en boucle, dans la liste d'où la chaîne a été ouverte : les favoris, sa
      * catégorie (depuis la première chaîne, « bas » va à la dernière de la catégorie), sinon toutes les chaînes.
+     *
+     * [held] : répétition d'une touche maintenue, ignorée tant que le zapping d'avant n'est pas fini ; sinon, sur un
+     * appareil lent, les répétitions en attente faisaient encore défiler les chaînes après le relâchement.
      */
-    fun zap(direction: Int) {
+    fun zap(direction: Int, held: Boolean = false) {
         val listed = session.listed ?: return
         if (listed.kind != ContentKind.LIVE.name) return
-        // Appuis rapides (ou touche maintenue) : traités l'un après l'autre, chacun depuis la chaîne demandée par le
-        // précédent, même pas encore chargée (avant, ils partaient tous de celle qui jouait : la même voisine rouverte).
+        if (held && zapLock.isLocked) return
+        // Appuis rapides : traités l'un après l'autre, chacun depuis la chaîne demandée par le précédent, même pas encore
+        // chargée (avant, ils partaient tous de celle qui jouait : deux appuis rouvraient la même voisine).
         viewModelScope.launch { zapLock.withLock { zapFrom(listed, direction) } }
     }
 

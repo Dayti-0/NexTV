@@ -140,3 +140,9 @@ Sources : code, tests (Robolectric), captures de la CI (`screenshots`) et rappor
 - Vérifié sans défaut : avertissements du lint de la CI (pluriels sans cas « 1 » visible, accès aux réglages du système,
   `usableSpace`), assertions `!!` du code (toutes gardées), identifiants des chaînes gardés d'une actualisation à l'autre
   (rappels et reprises restent valables), heures du guide (décalage horaire, changement d'heure).
+- ☑ (3.0.29) Zapping, touche maintenue : depuis 3.0.28 chaque répétition attendait son tour ; sur un appareil lent, les
+  chaînes défilaient encore après le relâchement → répétition ignorée tant que le zapping d'avant n'est pas fini
+  (`zap(held = true)`).
+- ☑ (3.0.29) Film lu par VLC : sa position reste l'ancienne un moment après un déplacement ; des appuis rapides sur
+  ◀ ▶ partaient tous d'elle (un seul déplacement) et la barre revenait en arrière → `SeekMask` (position demandée
+  montrée jusqu'à l'arrivée de VLC, 4 s au plus).
