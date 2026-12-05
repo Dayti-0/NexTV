@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.47
+- King : nouveau serveur ajouté en premier, les anciens restent en secours (la playlist passe seule sur un autre si le sien ne répond plus)
+
 ## 3.0.46
 - Iron TV : le dernier serveur connu est gardé ; NixTV ne redemande l'adresse que si la playlist ne charge plus (et une fois par jour, discrètement), donc plus d'attente au démarrage
 
