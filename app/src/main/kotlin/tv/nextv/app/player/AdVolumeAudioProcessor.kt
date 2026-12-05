@@ -307,7 +307,10 @@ class AdVolumeControl {
         }
     }
 
-    internal fun heard(nowMillis: Long = System.nanoTime() / 1_000_000) {
+    /** Horloge du son entendu (remplacée par celle des essais, qui simulent le temps). */
+    internal var soundClock: () -> Long = { System.nanoTime() / 1_000_000 }
+
+    internal fun heard(nowMillis: Long = soundClock()) {
         soundAt = nowMillis
     }
 
