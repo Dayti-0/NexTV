@@ -171,7 +171,9 @@ class PlayerViewModelTest {
         val (live, _) = playlist()
         val now = System.currentTimeMillis()
         val hour = 60 * 60_000L
-        val match = "Football : Süper Lig | Galatasaray / Fenerbahçe"
+        // Équipes inventées : un vrai match à la même heure (scores en direct lus pendant l'essai) en ferait le direct
+        // (Fenerbahçe en jeu le 5/12/2026 pendant la CI).
+        val match = "Football : Ligue imaginaire | Bourg-Lointain / Val-Perdu"
         runBlocking {
             container.channelDao.setEpg(live, "tf1.fr")
             val sourceId = checkNotNull(container.channelDao.get(live)).sourceId
