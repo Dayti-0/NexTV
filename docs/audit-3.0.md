@@ -187,6 +187,9 @@ Sources : code, tests (Robolectric), captures de la CI (`screenshots`) et rappor
   tard pour l'identifiant TMDB → comparaison sous les deux noms (`EpisodeDurations.categoryIds`) ; petit appareil : jamais
   le catalogue entier (`wholeCatalog`), série introuvable retenue. CI : captures publiées deux fois en même temps (même
   version sur `main` et la branche de travail), la seconde refusée → nouvel essai.
+- ☑ (3.0.39) Liste des séries du serveur (`get_series`) lue d'un bloc (`body.string()` puis `JSONArray`) : résumés,
+  distributions et images compris, plusieurs fois sa taille en mémoire → lue au fil de l'eau comme la liste des chaînes
+  (`XtreamApi.readSeries`, `JsonScanner.readFields`), seuls identifiant, nom, TMDB et année gardés.
 - Vérifié sans défaut : guide et « Ce soir » (soirées, doublons, retour sur le programme ouvert), recherche (accents,
   `LIKE` échappé), replay (adresses Xtream, HLS puis flux continu), lecture des playlists M3U (options VLC, Kodi, BOM),
   démarrage (relecture de la playlist notée seulement une fois réussie).

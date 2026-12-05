@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.39
+- Fiche d'une série : la liste des séries du serveur de l'abonnement est lue petit à petit au lieu d'être chargée d'un coup en mémoire (moins de risque que l'appli soit fermée par le système avec un gros catalogue)
+
 ## 3.0.38
 - Fiche d'une série : la durée des épisodes et la bonne fiche arrivent plus vite (la série est cherchée dans sa catégorie sur le serveur de l'abonnement, au lieu de tout son catalogue), et une petite Fire TV ne télécharge plus jamais le catalogue entier des séries
 

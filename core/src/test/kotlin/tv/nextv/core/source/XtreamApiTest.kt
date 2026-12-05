@@ -173,8 +173,20 @@ class XtreamApiTest {
         )
         assertEquals(
             listOf(XtreamSeries("345", "L'impératrice remariée (MULTI) FHD"), XtreamSeries("346", "Autre")),
-            XtreamApi.parseSeries("""[{"num":1,"name":"L'impératrice remariée (MULTI) FHD","series_id":345},{"name":"Autre","series_id":"346"},{"name":"Sans numéro"}]"""),
+            XtreamApi.readSeries("""[{"num":1,"name":"L'impératrice remariée (MULTI) FHD","series_id":345},{"name":"Autre","series_id":"346"},{"name":"Sans numéro"}]""".reader()),
         )
+        // Fiche complète d'un vrai serveur : résumé, images, distribution et catégories en tableaux, texte échappé.
+        assertEquals(
+            listOf(XtreamSeries("4336", "Prisoner \"Le Retour\" (MULTI)", tmdbId = 311858, year = 2026), XtreamSeries("4337", "Suite")),
+            XtreamApi.readSeries(
+                """[{"num":1,"name":"Prisoner \"Le Retour\" (MULTI)","series_id":4336,"cover":"http:\/\/img\/a.jpg",
+                "plot":"Un {faux} [texte], avec : des \u00e9l\u00e9ments","cast":"A, B","backdrop_path":["http:\/\/img\/b.jpg"],
+                "category_ids":[12,13],"rating_5based":3.5,"releaseDate":"2026-04-30","tmdb":"311858","youtube_trailer":null},
+                {"name":"  Suite ","series_id":"4337","info":{"tmdb":"1"},"tmdb":""}]""".reader(),
+            ),
+        )
+        assertEquals(emptyList<XtreamSeries>(), XtreamApi.readSeries("[]".reader()))
+        assertNull(XtreamApi.readSeries("""{"user_info":{"auth":0}}""".reader()))
         // Saisons en objet, durée en secondes ou en « hh:mm:ss » ; épisode sans durée : absent.
         val byObject = XtreamApi.parseEpisodeDurations(
             """{"seasons":[],"info":{"name":"S"},"episodes":{"1":[
@@ -199,10 +211,10 @@ class XtreamApiTest {
                 XtreamSeries("12", "Sans fiche"),
                 XtreamSeries("13", "Année seule", year = 1979),
             ),
-            XtreamApi.parseSeries(
+            XtreamApi.readSeries(
                 """[{"name":"Prisoner (MULTI) FHD","series_id":4336,"releaseDate":"2026-04-30","tmdb":"311858"},
                 {"name":"Sans fiche","series_id":12,"tmdb":"0","releaseDate":""},
-                {"name":"Année seule","series_id":13,"tmdb_id":null,"year":"1979"}]""",
+                {"name":"Année seule","series_id":13,"tmdb_id":null,"year":"1979"}]""".reader(),
             ),
         )
         val info = XtreamApi.parseSeriesInfo(

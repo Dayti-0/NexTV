@@ -106,8 +106,8 @@ class XtreamApi(
      * catalogue) ; `null` : pas un compte Xtream ou pas de réponse.
      */
     suspend fun series(source: PlaylistSource, categoryId: String?): List<XtreamSeries>? =
-        call(source, action = "get_series", listTimeoutMillis, categoryId?.let { mapOf("category_id" to it) }.orEmpty()) {
-            parseSeries(it.body.string())
+        call(source, action = "get_series", listTimeoutMillis, categoryId?.let { mapOf("category_id" to it) }.orEmpty()) { response ->
+            response.body.charStream().use(::readSeries)
         }
 
     /**
@@ -198,16 +198,32 @@ class XtreamApi(
             null
         }
 
-        /** Réponse de `get_series` : `[{"series_id":345,"name":"…",…},…]`. */
-        fun parseSeries(body: String): List<XtreamSeries>? = try {
-            val array = org.json.JSONArray(body)
-            (0 until array.length()).mapNotNull { i ->
-                val item = array.optJSONObject(i) ?: return@mapNotNull null
-                val id = item.text("series_id") ?: return@mapNotNull null
-                XtreamSeries(id, item.text("name") ?: return@mapNotNull null, tmdbIdOf(item), yearOf(item))
+        /**
+         * Réponse de `get_series` (`[{"series_id":345,"name":"…",…},…]`), lue au fil de l'eau : seuls l'identifiant, le
+         * nom, l'identifiant TMDB et l'année sont retenus. Un gros catalogue (résumés, distributions, images : des
+         * dizaines de Mo) n'est jamais entier en mémoire. `null` si la réponse n'est pas un tableau.
+         */
+        fun readSeries(reader: Reader): List<XtreamSeries>? {
+            val json = JsonScanner(reader)
+            if (json.nextToken() != '[') return null
+            val series = ArrayList<XtreamSeries>()
+            while (true) {
+                when (json.nextToken()) {
+                    ',' -> continue
+                    '{' -> {
+                        val fields = HashMap<String, String>()
+                        json.readFields { key, value ->
+                            val text = value?.trim()
+                            if (key in SERIES_FIELDS && !text.isNullOrEmpty()) fields[key] = text
+                        }
+                        val id = fields["series_id"] ?: continue
+                        val name = fields["name"] ?: continue
+                        series += XtreamSeries(id, name, tmdbIdOf(fields::get), yearOf(fields::get))
+                    }
+                    else -> break
+                }
             }
-        } catch (e: JSONException) {
-            null
+            return series
         }
 
         /** Réponse de `get_series_info` : durées des épisodes ([parseEpisodeDurations]) et `info` (TMDB, sortie). */
@@ -218,20 +234,22 @@ class XtreamApi(
             } catch (e: JSONException) {
                 null
             }
-            return XtreamSeriesInfo(durations, info?.let(::tmdbIdOf), info?.let(::yearOf))
+            return XtreamSeriesInfo(durations, info?.let { tmdbIdOf { name -> it.text(name) } }, info?.let { yearOf { name -> it.text(name) } })
         }
 
-        /** Identifiant TMDB d'une fiche Xtream (`tmdb` ou `tmdb_id`, nombre ou texte ; « 0 » : aucun). */
-        private fun tmdbIdOf(item: JSONObject): Long? =
-            (item.text("tmdb") ?: item.text("tmdb_id"))?.toLongOrNull()?.takeIf { it > 0 }
+        /** Identifiant TMDB d'une fiche Xtream (`tmdb` ou `tmdb_id`, nombre ou texte ; « 0 » : aucun), d'après ses champs ([text]). */
+        private fun tmdbIdOf(text: (String) -> String?): Long? =
+            (text("tmdb") ?: text("tmdb_id"))?.toLongOrNull()?.takeIf { it > 0 }
 
-        /** Année de sortie d'une fiche Xtream (`releaseDate`, `release_date` « 2026-04-30 », ou `year`). */
-        private fun yearOf(item: JSONObject): Int? =
-            listOf("releaseDate", "release_date", "year").firstNotNullOfOrNull { name ->
-                item.text(name)?.let { YEAR.find(it)?.value?.toIntOrNull() }
-            }
+        /** Année de sortie d'une fiche Xtream (`releaseDate`, `release_date` « 2026-04-30 », ou `year`), d'après ses champs ([text]). */
+        private fun yearOf(text: (String) -> String?): Int? =
+            YEAR_FIELDS.firstNotNullOfOrNull { name -> text(name)?.let { YEAR.find(it)?.value?.toIntOrNull() } }
 
         private val YEAR = Regex("""(?<!\d)(19|20)\d{2}(?!\d)""")
+        private val YEAR_FIELDS = listOf("releaseDate", "release_date", "year")
+
+        /** Champs d'une série retenus de la liste du serveur. */
+        private val SERIES_FIELDS = setOf("series_id", "name", "tmdb", "tmdb_id") + YEAR_FIELDS
 
         /**
          * Réponse de `get_series_info` : `{"episodes":{"1":[{"id":"12345","info":{"duration_secs":3120,"duration":"00:52:00"}}]}}`
@@ -324,13 +342,7 @@ class XtreamApi(
                         var id: String? = null
                         var archive: String? = null
                         var duration: String? = null
-                        while (true) {
-                            val token = json.nextToken()
-                            if (token == '}' || token == null) break
-                            if (token != '"') continue
-                            val key = json.readString()
-                            if (json.nextToken() != ':') break
-                            val value = json.readScalar()
+                        json.readFields { key, value ->
                             when (key) {
                                 "stream_id" -> id = value
                                 "tv_archive" -> archive = value
@@ -339,7 +351,8 @@ class XtreamApi(
                         }
                         val count = duration?.toDoubleOrNull()?.toInt() ?: 0
                         val recorded = archive?.toDoubleOrNull()?.toInt() == 1 || archive.equals("true", ignoreCase = true)
-                        if (id != null && recorded && count > 0) days[id] = count
+                        val streamId = id
+                        if (streamId != null && recorded && count > 0) days[streamId] = count
                     }
                     else -> break
                 }
@@ -388,6 +401,18 @@ private class JsonScanner(reader: Reader) {
                 -1 -> return text.toString()
                 else -> text.append(escaped.toChar())
             }
+        }
+    }
+
+    /** Champs d'un objet dont l'accolade ouvrante vient d'être lue, valeurs simples comprises ([readScalar]). */
+    fun readFields(onField: (key: String, value: String?) -> Unit) {
+        while (true) {
+            val token = nextToken()
+            if (token == '}' || token == null) return
+            if (token != '"') continue
+            val key = readString()
+            if (nextToken() != ':') return
+            onField(key, readScalar())
         }
     }
 
