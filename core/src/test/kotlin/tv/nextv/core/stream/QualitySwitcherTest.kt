@@ -32,6 +32,22 @@ class QualitySwitcherTest {
         assertEquals(QualitySwitcher.Decision.GiveUp, switcher.onError())
     }
 
+    /** Versions notées en panne (FHD morte sur Iron TV, 5/12/2026) : jamais de remontée vers elles, baisse en dernier recours. */
+    @Test
+    fun `broken versions are never an upgrade and the last resort when stepping down`() {
+        val hd2 = QualityOption(5, StreamQuality.HD)
+        val switcher = QualitySwitcher(listOf(fhd, hd2, hd, sd), initialChannelId = 5, clock = { now }, broken = setOf(1, 2))
+        switcher.onReady()
+        now += 200_000
+        assertEquals(QualitySwitcher.Decision.Stay, switcher.evaluate(50_000_000))
+
+        assertEquals(QualitySwitcher.Decision.Switch(sd, QualitySwitcher.Reason.ERROR), switcher.onError())
+        assertEquals(QualitySwitcher.Decision.GiveUp, switcher.onError())
+
+        val alone = QualitySwitcher(listOf(fhd, hd), initialChannelId = 1, clock = { now }, broken = setOf(2))
+        assertEquals(QualitySwitcher.Decision.Switch(hd, QualitySwitcher.Reason.ERROR), alone.onError())
+    }
+
     @Test
     fun `missing versions are skipped`() {
         val switcher = switcher(options = listOf(fhd, low))

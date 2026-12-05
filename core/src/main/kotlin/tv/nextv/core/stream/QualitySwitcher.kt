@@ -58,6 +58,8 @@ enum class QualityTarget {
  * @param decoderCeilingRank limite déjà constatée sur cet appareil (autre chaîne) : la lecture
  * commence directement sous cette qualité si une version le permet.
  * @param maxRank qualité visée (réglages) : jamais de remontée au-dessus de ce rang.
+ * @param broken versions connues pour ne pas s'ouvrir (notées les jours précédents) : jamais de remontée vers elles, et
+ * une baisse ne les prend qu'en dernier recours.
  */
 class QualitySwitcher(
     options: List<QualityOption>,
@@ -67,6 +69,7 @@ class QualitySwitcher(
     private val clock: () -> Long = System::currentTimeMillis,
     decoderCeilingRank: Int? = null,
     private val maxRank: Int? = null,
+    private val broken: Set<Long> = emptySet(),
 ) {
     data class Config(
         /**
@@ -234,7 +237,8 @@ class QualitySwitcher(
 
     private fun lower(accept: (QualityOption) -> Boolean = { true }): QualityOption? {
         val now = clock()
-        return ladder.drop(index + 1).firstOrNull { (cooldownUntil[it.channelId] ?: 0) <= now && accept(it) }
+        val candidates = ladder.drop(index + 1).filter { (cooldownUntil[it.channelId] ?: 0) <= now && accept(it) }
+        return candidates.firstOrNull { it.channelId !in broken } ?: candidates.firstOrNull()
     }
 
     /**
@@ -247,7 +251,7 @@ class QualitySwitcher(
         val currentRank = StreamQuality.rankOf(current.quality)
         val above = ladder.take(index).filter {
             val rank = StreamQuality.rankOf(it.quality)
-            rank > currentRank && (ceiling == null || rank < ceiling) && (maxRank == null || rank <= maxRank)
+            rank > currentRank && (ceiling == null || rank < ceiling) && (maxRank == null || rank <= maxRank) && it.channelId !in broken
         }
         val nextRank = above.lastOrNull()?.let { StreamQuality.rankOf(it.quality) } ?: return null
         return above.lastOrNull { StreamQuality.rankOf(it.quality) == nextRank && (cooldownUntil[it.channelId] ?: 0) <= now }

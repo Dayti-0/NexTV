@@ -249,8 +249,8 @@ class SettingsRepository(
         edit { prefs -> if (language != null) prefs[SUBTITLE_LANGUAGE] = language else prefs.remove(SUBTITLE_LANGUAGE) }
     }
 
-    /** Son baissé pendant les publicités (repérées à leur niveau sonore). */
-    val lowerAdVolume: Flow<Boolean> = preferences.map { it[LOWER_AD_VOLUME] ?: false }.distinctUntilChanged()
+    /** Son baissé pendant les publicités (repérées à leur niveau sonore). Activé d'office (demande du 5/12/2026). */
+    val lowerAdVolume: Flow<Boolean> = preferences.map { it[LOWER_AD_VOLUME] ?: true }.distinctUntilChanged()
 
     /** Pendant les pubs : son baissé (`lower`), une radio (`radio`) ou la musique gardée sur l'appareil (`music`). */
     val adSound: Flow<String> = preferences.map { it[AD_SOUND] ?: AdSound.LOWER }.distinctUntilChanged()
@@ -626,6 +626,35 @@ class SettingsRepository(
     private fun qualityKey(sourceId: Long) = stringPreferencesKey(QUALITY_PREFIX + sourceId)
 
     /**
+     * Versions d'une chaîne qui ne s'ouvrent pas (clé de version, voir `brokenVersionKey`) : une autre qualité de la même
+     * chaîne a joué juste après sur le même serveur. La chaîne ne commence plus par elles et la qualité automatique n'y
+     * remonte plus, pendant [BROKEN_VERSION_MILLIS] (le fournisseur répare parfois ; sur Iron TV, beaucoup de versions
+     * FHD sont mortes : la chaîne repartait en FHD à chaque ouverture, demande du 5/12/2026).
+     */
+    suspend fun brokenVersions(sourceId: Long, now: Long = System.currentTimeMillis()): Set<String> =
+        preferences.first()[brokenKey(sourceId)]?.lineSequence().orEmpty()
+            .mapNotNull { line ->
+                val parts = line.split('\t')
+                val savedAt = parts.getOrNull(1)?.toLongOrNull() ?: return@mapNotNull null
+                parts[0].takeIf { it.isNotEmpty() && now - savedAt in 0 until BROKEN_VERSION_MILLIS }
+            }
+            .toSet()
+
+    /** Versions [keys] notées en panne ([broken]) ou de nouveau en état de marche. */
+    suspend fun markBrokenVersions(sourceId: Long, keys: Collection<String>, broken: Boolean, now: Long = System.currentTimeMillis()) {
+        val clean = keys.filter { it.isNotEmpty() && '\t' !in it && '\n' !in it }.toSet()
+        if (clean.isEmpty()) return
+        val key = brokenKey(sourceId)
+        edit { prefs ->
+            val others = prefs[key]?.lineSequence()?.filter { it.isNotEmpty() && it.substringBefore('\t') !in clean }?.toList().orEmpty()
+            val added = if (broken) clean.map { "$it\t$now" } else emptyList()
+            prefs[key] = (added + others).take(MAX_BROKEN_VERSIONS).joinToString("\n")
+        }
+    }
+
+    private fun brokenKey(sourceId: Long) = stringPreferencesKey(BROKEN_PREFIX + sourceId)
+
+    /**
      * Version du son choisie pour chaque chaîne rassemblée d'une playlist (clé de la chaîne → son : 0 normal,
      * 1 Dolby Digital, 2 double audio, voir QualityParser) : la chaîne s'ouvre ensuite sur une version de ce son.
      */
@@ -793,7 +822,7 @@ class SettingsRepository(
 
         /** Secrets chiffrés pour cet appareil, playlist active (numéro local), réglages retirés. */
         val NOT_PORTABLE = setOf(PROXY_CREDENTIALS, TMDB_KEY, FOOTBALL_KEY, AUDD_KEY, ACTIVE_PLAYLIST, EPG_IMPORT_VERSION, CATALOG_IMPORT_VERSION, LINEUP_VERSION).map { it.name }.toSet() + OBSOLETE
-        val NOT_PORTABLE_PREFIXES = listOf(DECODER_PREFIX, RECENT_PREFIX, QUALITY_PREFIX, SOUND_PREFIX)
+        val NOT_PORTABLE_PREFIXES = listOf(DECODER_PREFIX, RECENT_PREFIX, QUALITY_PREFIX, SOUND_PREFIX, BROKEN_PREFIX)
 
         /**
          * Réglages propres à chaque appareil, jamais pris aux autres télés reliées : emplacement et envoi des
@@ -809,6 +838,9 @@ class SettingsRepository(
         const val MAX_RECENT_CHANNELS = 30
         const val QUALITY_PREFIX = "working_quality_"
         const val MAX_REMEMBERED_QUALITIES = 300
+        const val BROKEN_PREFIX = "broken_versions_"
+        const val MAX_BROKEN_VERSIONS = 500
+        const val BROKEN_VERSION_MILLIS = 7 * 24 * 60 * 60_000L
 
         /** Durée pendant laquelle une chaîne repart de la dernière qualité qui a fonctionné (une heure). */
         const val WORKING_QUALITY_MILLIS = 60 * 60_000L

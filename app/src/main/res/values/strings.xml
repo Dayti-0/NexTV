@@ -481,7 +481,7 @@
     <string name="settings_ad_recordings">Enregistrements pour l’analyse des pubs</string>
     <string name="settings_ad_recordings_none">Aucun : à lancer depuis les options du lecteur, sur une chaîne en direct</string>
     <string name="settings_ad_recordings_count">%1$d enregistrement(s) sur l’appareil, %2$s Mo : envoyés tout seuls sur filebin</string>
-    <string name="settings_ad_recordings_help">Chaque enregistrement terminé part tout seul sur cette page filebin, propre à cet appareil, puis il est supprimé de l’appareil : scannez le QR code avec le téléphone pour copier l’adresse et la donner à Claude. La page est visible par qui connaît son adresse ; les fichiers y restent une semaine.</string>
+    <string name="settings_ad_recordings_help">Chaque enregistrement terminé part tout seul sur cette page filebin, propre à cet appareil, puis il est supprimé de l’appareil : scannez le QR code avec le téléphone pour copier l’adresse et la transmettre. La page est visible par qui connaît son adresse ; les fichiers y restent une semaine.</string>
     <string name="settings_ad_recordings_no_network">Pas de réseau local trouvé : l’appareil doit être relié au Wi-Fi ou au câble de la maison.</string>
     <string name="settings_ad_recordings_running">Enregistrement en cours (%1$d min) : il continue d’une chaîne à l’autre ; OK pour l’arrêter</string>
     <string name="settings_ad_recordings_stop">Arrêter l’enregistrement en cours (%1$d min)</string>
@@ -675,7 +675,7 @@
     <string name="settings_page_sound">Son et radios</string>
     <string name="settings_page_sound_help">Animation des radios, son des pubs et sortie du son</string>
     <string name="settings_page_transfer">Configuration et sauvegarde</string>
-    <string name="settings_page_transfer_help">Configuration rapide, installation d\'une autre télé à distance, sauvegarde et clés des services</string>
+    <string name="settings_page_transfer_help">Configuration rapide, installation d\'une autre télé à distance, sauvegarde, analyse de la playlist et clés des services</string>
     <string name="settings_quick_setup_open">Lancer la configuration rapide</string>
     <string name="settings_group_radios">Radios</string>
     <string name="settings_group_ads">Pubs</string>
@@ -756,10 +756,11 @@
     <string name="settings_account_unlimited">sans date de fin</string>
     <string name="settings_manage_playlists">Gérer les playlists (%1$d)</string>
     <string name="settings_refresh_playlist_now">Mettre à jour la playlist</string>
+    <string name="settings_group_outline">Analyse de la playlist</string>
     <string name="settings_outline_send">Envoyer la liste pour analyse</string>
     <string name="settings_outline_sending">Envoi de la liste…</string>
-    <string name="settings_outline_help">Envoie seulement les noms des chaînes, films et séries et leurs catégories, sans l\'adresse du serveur ni vos identifiants, pour que Claude range cette playlist.</string>
-    <string name="settings_outline_sent">Liste envoyée (%2$s entrées). Code à donner à Claude : %1$s</string>
+    <string name="settings_outline_help">Envoie seulement les noms des chaînes, films et séries et leurs catégories, sans l\'adresse du serveur ni vos identifiants, pour améliorer le rangement de cette playlist.</string>
+    <string name="settings_outline_sent">Liste envoyée (%2$s entrées). Code à communiquer : %1$s</string>
     <string name="settings_outline_failed">La liste n\'a pas pu être envoyée. Réessayez dans un moment.</string>
     <string name="settings_playlist_refresh">Mise à jour automatique</string>
     <string name="settings_playlist_refresh_help">La playlist (chaînes, films, séries) est retéléchargée à cette fréquence, en arrière-plan, à l’ouverture de l’application et pendant qu’elle reste allumée. Le guide TV, lui, se met à jour tout seul chaque jour.</string>

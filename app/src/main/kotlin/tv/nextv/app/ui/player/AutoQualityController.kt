@@ -61,6 +61,9 @@ internal class AutoQualityController(
     var lockedQuality: String? = null
         private set
 
+    /** La chaîne en cours a plusieurs versions (qualités). */
+    val hasVersions: Boolean get() = options.size > 1
+
     /** Version de départ choisie pour la chaîne en cours (`null` : une seule version). */
     val currentChannelId: Long? get() = switcher?.current?.channelId
 
@@ -74,6 +77,8 @@ internal class AutoQualityController(
         val start = channelStart(container, requested, primary, isLive, useRemembered = !skipRemembered)
         val options = start.options
         skipRemembered = false
+        openFailures.clear()
+        brokenJob?.cancel()
         soundVersions = start.sounds
         lockedQuality = start.lockedQuality
         this.options = if (options.size > 1) options else emptyList()
@@ -88,6 +93,7 @@ internal class AutoQualityController(
                 clock = System::currentTimeMillis,
                 decoderCeilingRank = decoderCeilingRank,
                 maxRank = if (start.analysis) start.analysisRank ?: options.minOf { StreamQuality.rankOf(it.quality) } else start.qualityTarget.maxRank(options),
+                broken = start.broken,
             )
         } else {
             null
@@ -147,8 +153,55 @@ internal class AutoQualityController(
         return StreamQuality.rankOf(playing.quality) > lowestRank
     }
 
+    /**
+     * Versions de la chaîne en cours qui n'ont pas pu s'ouvrir (avant d'avoir joué). Notées en panne seulement si une
+     * autre version joue ensuite sur le même serveur ([confirmBroken]) : sinon c'était le serveur ou la connexion.
+     */
+    private val openFailures = mutableListOf<ChannelEntity>()
+    private var brokenJob: Job? = null
+
+    /** La version [variant] n'a pas pu s'ouvrir. */
+    fun noteOpenFailure(variant: ChannelEntity?) {
+        if (variant == null || variant.kind != ContentKind.LIVE.name || variant.variantKey.isEmpty()) return
+        if (openFailures.none { it.id == variant.id }) openFailures += variant
+    }
+
+    /** Passage à un autre serveur : les échecs venaient sans doute du serveur, pas des versions. */
+    fun forgetOpenFailures() {
+        openFailures.clear()
+        brokenJob?.cancel()
+    }
+
+    /**
+     * Version [variant] qui joue quelques secondes sans erreur : les versions de la chaîne qui ne s'étaient pas ouvertes
+     * juste avant sont notées en panne (la chaîne ne commencera plus par elles), et [variant] n'est plus en panne si elle
+     * l'était (choisie à la main, ou essayée en dernier recours).
+     */
+    private fun confirmBroken(variant: ChannelEntity) {
+        brokenJob?.cancel()
+        if (variant.kind != ContentKind.LIVE.name || variant.variantKey.isEmpty() || container.analysisRecording) return
+        brokenJob = scope.launch {
+            delay(BROKEN_CONFIRM_MILLIS)
+            // Encore en chargement : laissé un peu plus (démarrage lent), sans rien noter si elle ne joue toujours pas.
+            var waited = 0L
+            while (state.value.buffering && waited < BROKEN_CONFIRM_MILLIS) {
+                delay(1_000)
+                waited += 1_000
+            }
+            if (session.playing?.id != variant.id || state.value.error != null || state.value.buffering) return@launch
+            val failed = openFailures.filter { it.id != variant.id && it.streamUrl != variant.streamUrl }
+            openFailures.clear()
+            if (failed.isNotEmpty()) {
+                container.logger.info(TAG, "Versions en panne notées : ${failed.joinToString { it.quality ?: "?" }} (${variant.quality} joue)")
+                container.settings.markBrokenVersions(variant.sourceId, failed.map(::brokenVersionKey), broken = true)
+            }
+            container.settings.markBrokenVersions(variant.sourceId, listOf(brokenVersionKey(variant)), broken = false)
+        }
+    }
+
     /** Version qui joue sans erreur une minute durant : la chaîne commencera par elle la prochaine fois. */
     fun rememberWhenStable(variant: ChannelEntity) {
+        confirmBroken(variant)
         workingQualityJob?.cancel()
         val quality = variant.quality
         // Version basse de l'enregistrement d'analyse : pas retenue pour les prochaines ouvertures.
@@ -220,6 +273,7 @@ internal class AutoQualityController(
     private companion object {
         const val TAG = "Player"
         const val WORKING_QUALITY_MILLIS = 60_000L
+        const val BROKEN_CONFIRM_MILLIS = 8_000L
     }
 }
 
@@ -239,10 +293,24 @@ internal class ChannelStart(
     val analysis: Boolean = false,
     /** Enregistrement d'analyse : qualité gardée pendant toute la chaîne (pas de changement automatique). */
     val analysisRank: Int? = null,
+    /** Versions notées en panne (voir SettingsRepository.brokenVersions) : ni départ, ni remontée vers elles. */
+    val broken: Set<Long> = emptySet(),
 )
 
 /** Nom d'une qualité de version dans les choix du lecteur : celui de StreamQuality, "" pour une version sans mention. */
 internal fun qualityKey(quality: StreamQuality?): String = quality?.name.orEmpty()
+
+/**
+ * Clé d'une version d'une chaîne pour la noter en panne : la chaîne et le numéro du flux (dernière partie de l'adresse,
+ * « live/u/p/123.ts » → « 123 »), le même sur tous les serveurs du fournisseur et après une relecture de la playlist.
+ */
+internal fun brokenVersionKey(variant: ChannelEntity): String = brokenVersionKey(variant.variantKey, variant.streamUrl)
+
+internal fun brokenVersionKey(variantKey: String, streamUrl: String): String {
+    val path = streamUrl.substringBefore('?').substringBefore('#').trimEnd('/')
+    val stream = path.substringAfterLast('/').substringBeforeLast('.').ifEmpty { path }
+    return "$variantKey|$stream"
+}
 
 /**
  * Version par laquelle ouvrir la chaîne [requested] (sa meilleure version : [primary]) : la dernière qualité qui a
@@ -269,8 +337,15 @@ internal suspend fun channelStart(
     // chaîne, seules ses versions sont lues (la qualité automatique ne passe pas à un autre son).
     val sounds = usable.map { it.audio }.distinct().sorted().takeIf { it.size > 1 }.orEmpty()
     val chosenSound = if (sounds.isEmpty()) null else settings.channelSound(primary.sourceId, primary.itemKey)?.takeIf { it in sounds }
-    val options = usable.filter { chosenSound == null || it.audio == chosenSound }
-        .map { QualityOption(it.id, StreamQuality.entries.firstOrNull { q -> q.name == it.quality }) }
+    val chosen = usable.filter { chosenSound == null || it.audio == chosenSound }
+    val options = chosen.map { QualityOption(it.id, StreamQuality.entries.firstOrNull { q -> q.name == it.quality }) }
+    // Versions qui ne s'ouvrent pas (notées les fois précédentes) : la chaîne ne commence plus par elles.
+    val broken = if (chosen.size > 1) {
+        val keys = settings.brokenVersions(primary.sourceId)
+        chosen.filter { brokenVersionKey(primary.variantKey, it.streamUrl) in keys }.map { it.id }.toSet().takeIf { it.size < chosen.size }.orEmpty()
+    } else {
+        emptySet()
+    }
     // Qualité choisie à la main dans les options du lecteur (jusqu'à la fermeture de l'application) : cette version,
     // sans qualité automatique ni qualité visée.
     val qualityTarget = settings.qualityTarget.first()
@@ -306,6 +381,14 @@ internal suspend fun channelStart(
         return ChannelStart(options, chosen.channelId, autoQuality, qualityTarget, sounds, analysis = true, analysisRank = rank)
     }
     // Qualité visée (réglages) : au plus HD, ou SD pour économiser la connexion.
-    val startId = if (options.size > 1) qualityTarget.start(options, preferredId) else preferredId
-    return ChannelStart(options, startId, autoQuality, qualityTarget, sounds)
+    val targetId = if (options.size > 1) qualityTarget.start(options, preferredId) else preferredId
+    // Version en panne : la meilleure qui marche à cette qualité ou en dessous (sinon au-dessus), dans l'ordre de la playlist.
+    val startId = if (targetId in broken) {
+        val rank = StreamQuality.rankOf(options.first { it.channelId == targetId }.quality)
+        val working = options.filter { it.channelId !in broken }.sortedByDescending { StreamQuality.rankOf(it.quality) }
+        (working.firstOrNull { StreamQuality.rankOf(it.quality) <= rank } ?: working.lastOrNull())?.channelId ?: targetId
+    } else {
+        targetId
+    }
+    return ChannelStart(options, startId, autoQuality, qualityTarget, sounds, broken = broken)
 }

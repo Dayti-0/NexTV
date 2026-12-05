@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelStore
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import tv.nextv.app.data.db.ChannelEntity
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -1086,6 +1087,92 @@ class PlayerViewModelTest {
             runBlocking { checkNotNull(container.channelDao.primaryIdByKey(sourceId, key)) }
         }
         return MenuMatch(Category.Match("LA_LIGA-1-Barcelona – Atlético", "Barcelona – Atlético"), ids.values.toList()) to ids
+    }
+
+    /** Versions d'une chaîne (TF1 FHD / HD / SD) aux adresses données, dans la playlist [sourceId] : FHD, HD, SD. */
+    private fun versions(sourceId: Long, urls: List<String>): List<ChannelEntity> {
+        val names = listOf("FR| TF1 FHD", "FR| TF1 HD", "FR| TF1 SD")
+        val channels = urls.mapIndexed { n, url ->
+            val parsed = tv.nextv.core.catalog.QualityParser.parse(names[n])
+            Channel(
+                position = n, name = names[n], stream = StreamDescriptor(url), kind = ContentKind.LIVE,
+                title = parsed.baseName, variantKey = tv.nextv.core.catalog.LiveVariants.key(parsed.variantKey), quality = parsed.quality,
+            )
+        }
+        runBlocking { container.playlistStore.replaceChannels(sourceId, tv.nextv.core.catalog.LiveVariants.unify(channels)) }
+        val key = tv.nextv.core.catalog.LiveVariants.key(tv.nextv.core.catalog.QualityParser.parse(names[0]).variantKey)
+        val found = runBlocking { container.channelDao.variants(sourceId, key) }
+        return listOf("FHD", "HD", "SD").take(urls.size).map { q -> checkNotNull(runBlocking { container.channelDao.get(found.first { it.quality == q }.id) }) }
+    }
+
+    /**
+     * Version notée en panne (FHD morte sur Iron TV, 5/12/2026) : la chaîne commence par la meilleure qui marche, et la
+     * qualité automatique n'y remonte pas. Toutes en panne : rien n'est écarté.
+     */
+    @Test
+    fun aBrokenVersionIsNotWhereTheChannelStarts() {
+        val sourceId = runBlocking { container.sourceRepository.add(SourceInput(name = "Iron", location = SourceLocation.Remote("http://127.0.0.1:9/list.m3u"))) }
+        val (fhd, hd, sd) = versions(sourceId, listOf("http://127.0.0.1:9/live/u/p/101.ts", "http://127.0.0.1:9/live/u/p/102.ts", "http://127.0.0.1:9/live/u/p/103.ts"))
+        assertEquals(fhd.id, runBlocking { channelStart(container, fhd, fhd, isLive = true) }.startId)
+
+        runBlocking { container.settings.markBrokenVersions(sourceId, listOf(brokenVersionKey(fhd)), broken = true) }
+        val start = runBlocking { channelStart(container, fhd, fhd, isLive = true) }
+        assertEquals(hd.id, start.startId)
+        assertEquals(setOf(fhd.id), start.broken)
+
+        runBlocking { container.settings.markBrokenVersions(sourceId, listOf(brokenVersionKey(hd), brokenVersionKey(sd)), broken = true) }
+        assertEquals(fhd.id, runBlocking { channelStart(container, fhd, fhd, isLive = true) }.startId)
+
+        // De nouveau en marche : plus écartée.
+        runBlocking { container.settings.markBrokenVersions(sourceId, listOf(brokenVersionKey(hd), brokenVersionKey(sd)), broken = false) }
+        assertEquals(hd.id, runBlocking { channelStart(container, fhd, fhd, isLive = true) }.startId)
+        runBlocking { container.settings.markBrokenVersions(sourceId, listOf(brokenVersionKey(fhd)), broken = false) }
+        assertEquals(fhd.id, runBlocking { channelStart(container, fhd, fhd, isLive = true) }.startId)
+    }
+
+    /**
+     * Version FHD morte (404) sur une playlist qui a un serveur de secours : la qualité baisse d'abord (HD), sans passer
+     * par le serveur de secours (demande du 5/12/2026 ; avant, le serveur de secours était essayé en premier).
+     */
+    @Test
+    fun aDeadVersionStepsDownBeforeTheBackupServer() {
+        val server = mockwebserver3.MockWebServer()
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest) = mockwebserver3.MockResponse.Builder().code(404).build()
+        }
+        server.start()
+        // Serveur de secours : il ne doit pas être appelé (la version HD existe).
+        val backup = mockwebserver3.MockWebServer()
+        backup.dispatcher = server.dispatcher
+        backup.start()
+        try {
+            val root = server.url("/").toString().trimEnd('/')
+            val sourceId = runBlocking {
+                container.sourceRepository.add(
+                    SourceInput(
+                        name = "Iron", location = SourceLocation.Remote("$root/get.php?username=u&password=p&type=m3u_plus"),
+                        mirrors = listOf(backup.url("/").toString().trimEnd('/')),
+                    ),
+                )
+            }
+            val (fhd, _) = versions(sourceId, listOf("$root/live/u/p/101.ts", silentUrl(102)))
+            val (viewModel, store) = open(fhd.id)
+            viewModel.onStart()
+            // ExoPlayer réessaie un 404 quelques fois avant de le signaler : le temps avance pas à pas.
+            val deadline = System.nanoTime() + 60_000_000_000L
+            do {
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+                Thread.sleep(20)
+            } while (viewModel.state.value.quality != "HD" && viewModel.state.value.error == null && System.nanoTime() < deadline)
+            assertEquals("HD", viewModel.state.value.quality)
+            assertFalse(viewModel.state.value.qualityNotice.orEmpty(), viewModel.state.value.qualityNotice.orEmpty().contains("secours"))
+            assertEquals(0, backup.requestCount)
+            store.clear()
+            idle()
+        } finally {
+            server.close()
+            backup.close()
+        }
     }
 
     /** Chaîne d'un match illisible avant d'avoir rien montré : la suivante du match s'ouvre tout de suite. */

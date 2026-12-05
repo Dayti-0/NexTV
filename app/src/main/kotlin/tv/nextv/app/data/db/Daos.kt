@@ -478,7 +478,7 @@ data class EventChannelRow(
 )
 
 /** Version d'une chaîne : qualité, et son annoncé par le nom ([audio] : 2 double audio, 1 Dolby Digital, 0 sinon). */
-data class VariantRow(val id: Long, val quality: String?, val position: Int, val streamSupport: String, val audio: Int = 0)
+data class VariantRow(val id: Long, val quality: String?, val position: Int, val streamSupport: String, val audio: Int = 0, val streamUrl: String = "")
 
 /** Version d'une chaîne associée au guide (« L'essentiel », « Ce soir » : une ligne par chaîne du guide). */
 data class GuideVersionRow(
@@ -866,7 +866,7 @@ interface ChannelDao {
     /** Versions (qualités, et versions du son des chaînes rassemblées) d'une chaîne, toutes lignes confondues. */
     @Query(
         """
-        SELECT id, quality, position, streamSupport, audio FROM channels
+        SELECT id, quality, position, streamSupport, audio, streamUrl FROM channels
         WHERE sourceId = :sourceId AND kind = 'LIVE' AND variantKey = :variantKey AND variantKey != ''
         ORDER BY qualityRank DESC, position
         """,

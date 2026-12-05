@@ -520,25 +520,6 @@ fun SettingsContent(
                                 icon = Icons.Filled.Refresh,
                                 enabled = !state.refreshing,
                             )
-                            PillButton(
-                                stringResource(if (outline == OutlineState.Sending) R.string.settings_outline_sending else R.string.settings_outline_send),
-                                onSendOutline,
-                                icon = Icons.Filled.Share,
-                                enabled = outline != OutlineState.Sending,
-                                style = PillStyle.Ghost,
-                            )
-                        }
-                    }
-                    if (playlist != null) {
-                        // Code de la liste envoyée, à donner à Claude ; sinon ce que l'envoi contient.
-                        when (outline) {
-                            is OutlineState.Sent -> Text(
-                                stringResource(R.string.settings_outline_sent, outline.code, java.text.NumberFormat.getIntegerInstance().format(outline.entries)),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            OutlineState.Failed -> ErrorText(stringResource(R.string.settings_outline_failed))
-                            else -> InfoText(stringResource(R.string.settings_outline_help))
                         }
                     }
                 }
@@ -946,6 +927,27 @@ fun SettingsContent(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         PillButton(stringResource(R.string.settings_backup_save), onBackup, icon = Icons.Filled.Check)
                         PillButton(stringResource(R.string.settings_backup_restore), onRestore, icon = Icons.Filled.Refresh)
+                    }
+                }
+                // Liste de la playlist choisie envoyée pour en améliorer le rangement (noms et catégories, sans serveur ni
+                // identifiants) : un code à communiquer.
+                if (state.playlist != null) {
+                    SectionCard(stringResource(R.string.settings_group_outline), subtitle = stringResource(R.string.settings_outline_help)) {
+                        PillButton(
+                            stringResource(if (outline == OutlineState.Sending) R.string.settings_outline_sending else R.string.settings_outline_send),
+                            onSendOutline,
+                            icon = Icons.Filled.Share,
+                            enabled = outline != OutlineState.Sending,
+                        )
+                        when (outline) {
+                            is OutlineState.Sent -> Text(
+                                stringResource(R.string.settings_outline_sent, outline.code, java.text.NumberFormat.getIntegerInstance().format(outline.entries)),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            OutlineState.Failed -> ErrorText(stringResource(R.string.settings_outline_failed))
+                            else -> Unit
+                        }
                     }
                 }
                 // Clés des services : fiches des films et séries, matchs de la section Foot, titres des radios.

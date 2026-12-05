@@ -214,6 +214,9 @@ class PlayerViewModel(
     /** Dernier serveur qui a répondu (playlist, racine) : les chaînes suivantes commencent par lui. */
     private var workingServer: Pair<Long, String>? = null
 
+    /** Serveurs déjà essayés pour la chaîne en cours (remis à zéro quand un flux joue ou à un choix de l'utilisateur). */
+    private val serversTried = mutableSetOf<String>()
+
     // Lecteur ExoPlayer : lecture, pistes, infos techniques (lu aussi par les tests).
     internal val engine: PlayerEngine = PlayerEngine(
         container = container,
@@ -228,6 +231,7 @@ class PlayerViewModel(
             }
             override fun onReady() {
                 session.retryAfterPreview = false
+                serversTried.clear()
                 quality.onReady()
                 rememberServer()
                 liveIsPlaying()
@@ -1110,6 +1114,7 @@ class PlayerViewModel(
         matchStartJob?.cancel()
         // Choix de l'utilisateur (zapping, menu…) : toutes les chaînes du match peuvent de nouveau être essayées.
         if (!automatic) matchChannelsFailed.clear()
+        if (!automatic) serversTried.clear()
         // Autre titre (ou nouvel essai) : de nouveau le lecteur de l'appli, VLC seulement s'il le faut.
         releaseVlc()
         vlcTried = false
@@ -1439,15 +1444,6 @@ class PlayerViewModel(
             container.logger.info(TAG, "Radio illisible (${error.errorCodeName}) : moteur VLC")
             if (switchToVlc()) return
         }
-        if (error.errorCode in SERVER_ERRORS && session.backupUrls.isNotEmpty()) {
-            // Serveur injoignable : même flux sur un serveur de secours de la playlist.
-            container.logger.info(TAG, "Serveur injoignable (${error.errorCodeName}), essai d'un serveur de secours")
-            session.request = playbackRequest.copy(stream = playbackRequest.stream.copy(url = session.backupUrls.first()))
-            session.backupUrls = session.backupUrls.drop(1)
-            mutableState.update { it.copy(qualityNotice = resources.getString(R.string.player_backup_server)) }
-            start(forceHls = session.playingAsHls)
-            return
-        }
         container.logger.warn(TAG, "Lecture impossible (${error.errorCodeName}) : ${playbackRequest.stream.url}", error)
         // Décodage impossible : autre piste son, sans sous-titres, autre décodeur ou autre copie du titre.
         val failure = CodecFailure.of(error)
@@ -1474,8 +1470,13 @@ class PlayerViewModel(
         ) {
             return
         }
-        // Autre version de la même chaîne, de qualité inférieure, si elle existe.
+        // Autre version de la même chaîne, de qualité inférieure, si elle existe : avant un autre serveur (demande du
+        // 5/12/2026 : sur Iron TV, beaucoup de versions FHD sont mortes sur tous les serveurs, et la chaîne passait d'abord
+        // par le serveur de secours). Version qui ne s'est pas ouverte : notée en panne si la suivante joue.
+        if (!liveRetries.hasPlayed) quality.noteOpenFailure(session.playing)
         if (quality.onError()) return
+        // Aucune qualité ne passe : serveur de secours de la playlist, en repartant de la meilleure version de la chaîne.
+        if (error.errorCode in SERVER_ERRORS && switchServer(playbackRequest, error)) return
         // Direct qui jouait, coupé (réseau, serveur) : rouvert quelques fois avant d'afficher l'erreur.
         if (failure == null && error.errorCode in RETRIABLE_LIVE_ERRORS && retryLive(error.errorCodeName)) return
         val viaProxy = container.httpClients.usesProxy(RequestPurpose.STREAM) &&
@@ -1576,6 +1577,32 @@ class PlayerViewModel(
             }
         }
         return false
+    }
+
+    /**
+     * Toutes les qualités de la chaîne ont échoué : la chaîne est rouverte sur un serveur de secours pas encore essayé,
+     * depuis sa version de départ (la qualité automatique redescend au besoin sur ce serveur). Sans version à essayer
+     * ailleurs (une seule), le même flux sur le serveur de secours. @return faux sans serveur de secours.
+     */
+    private fun switchServer(playbackRequest: PlaybackRequest, error: PlaybackException): Boolean {
+        val variant = session.playing ?: return false
+        Mirrors.normalize(playbackRequest.stream.url)?.let(serversTried::add)
+        val backup = session.backupUrls.firstOrNull { url -> Mirrors.normalize(url).let { it == null || it !in serversTried } } ?: return false
+        val root = Mirrors.normalize(backup) ?: return false
+        serversTried += root
+        container.logger.info(TAG, "Aucune qualité ne passe (${error.errorCodeName}), essai d'un serveur de secours")
+        quality.forgetOpenFailures()
+        workingServer = variant.sourceId to root
+        if (quality.hasVersions) {
+            nextLoadNotice = resources.getString(R.string.player_backup_server)
+            load(channelId, automatic = true)
+        } else {
+            session.request = playbackRequest.copy(stream = playbackRequest.stream.copy(url = backup))
+            session.backupUrls = session.backupUrls.filter { it != backup }
+            mutableState.update { it.copy(qualityNotice = resources.getString(R.string.player_backup_server)) }
+            start(forceHls = session.playingAsHls)
+        }
+        return true
     }
 
     /** Le flux joue : son serveur sert de départ aux chaînes suivantes de la playlist. */

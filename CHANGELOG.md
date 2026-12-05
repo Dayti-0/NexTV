@@ -4,6 +4,12 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.49
+- Chaînes en plusieurs qualités : une version qui ne s'ouvre jamais (beaucoup de Full HD sur Iron TV) est retenue ; la chaîne repart directement dans la qualité qui marche, même relancée tout de suite, et n'y remonte plus (nouvel essai au bout d'une semaine)
+- Version qui ne marche pas : la qualité baisse d'abord ; le serveur de secours n'est essayé que si aucune qualité ne passe, et la chaîne y repart de la meilleure qualité
+- « Envoyer la liste pour analyse » déplacé dans Réglages › Configuration et sauvegarde
+- « Baisser le son des pubs » activé d'office (son baissé), comme « Rassembler les chaînes » et la qualité automatique
+
 ## 3.0.48
 - Configuration à distance et Télés reliées : remarchent (filebin, le site qui sert de relais, montrait une page d'avertissement au lieu des fichiers : le code de la télé à configurer paraissait inconnu)
 

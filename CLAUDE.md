@@ -184,6 +184,14 @@ Commandes :
   écran noir au matin après une nuit en direct). Qualité automatique (`QualitySwitcher.Config`) : on descend après 10 s
   de blocage, 3 chargements d'au moins 1 s en 2 min, ou 120 images perdues en 10 s (l'utilisateur la trouvait trop
   réactive avec 3 s / 2 en 30 s / 30 en 5 s).
+- Versions en panne (3.0.49, demande du 5/12/2026, Iron TV : beaucoup de FHD mortes) : version qui ne s'ouvre pas avant d'avoir
+  joué (`AutoQualityController.noteOpenFailure`), puis une autre version qui joue 8 s sur le même serveur (`confirmBroken`) →
+  notée en panne 7 jours (`SettingsRepository.brokenVersions` / `markBrokenVersions`, clé `brokenVersionKey` = clé de version +
+  numéro du flux) ; `channelStart` ne part plus d'elle (`ChannelStart.broken`), `QualitySwitcher(broken = …)` n'y remonte pas et
+  ne la prend en baisse qu'en dernier recours. Ordre dans `PlayerViewModel.handleError` : qualité inférieure d'abord, serveur de
+  secours seulement quand aucune ne passe (`switchServer` : chaîne rouverte sur ce serveur depuis sa version de départ,
+  `serversTried`) ; avant, le serveur de secours passait en premier. Qualité qui a joué 1 min : toujours retenue 1 h
+  (`rememberWorkingQuality`).
 - Actualisations automatiques (playlist, guide) : `RefreshController` (dans `AppContainer.kt`) avec `background = true`
   passe par `BackgroundWork` : rien pendant qu'un lecteur est ouvert (`AppContainer.playbackOpen`), une actualisation
   en cours est abandonnée quand une lecture démarre et refaite après. Mémoire tampon : `PlayerFactory.loadControl()`
@@ -329,6 +337,7 @@ Commandes :
   pause, ESPN garde la dernière minute de la première période, « 45' » ou « 45+2' » : `LiveScore.clock` la garde ; 2 min sans
   elle). Reprise 16 min après (annonces d'ESPN espacées de 16 à 17 min) ; rien d'affiché une fois l'heure passée. Réglé sur
   les 7 matchs de Ligue des champions du 25/11/2026 relevés toutes les 20 s.
+- « Baisser le son des pubs » activé d'office depuis 3.0.49 (demande de l'utilisateur ; « Pendant les pubs » = baisser).
 - Écran pendant les pubs (0.2.233, réglage `adScreen`, activé d'office ; seulement avec « Baisser le son des pubs ») :
   `ui/player/AdBoardController.kt` (ouvert quand `adMuted`, direct lu par le lecteur de l'appli, image, sans erreur ; relit
   toutes les 15 s guide, matchs en direct `liveScores.schedule` avec buteurs `ScheduledMatch.goals`, météo, morceau de la
@@ -620,7 +629,7 @@ Commandes :
   d'archives vidéo a été refusé par la sécurité de la session. Leurs pages de pub n'ont donc pas été mesurées.
 - Second abonnement « Iron TV » (Xtream, variable `NEXTV_IRON_M3U_URL`, jamais écrite nulle part) : serveur derrière
   Cloudflare, qui refuse le cloud (« Sorry, you have been blocked », playlist comme `player_api.php`, 5/12/2026). Sa liste
-  vient de la télé : Réglages › Playlist › « Envoyer la liste pour analyse » (3.0.42, `PlaylistOutline` : noms,
+  vient de la télé : Réglages › Configuration et sauvegarde › « Envoyer la liste pour analyse » (3.0.42, déplacé en 3.0.49 ; `PlaylistOutline` : noms,
   catégories, `tvg-id`, forme des adresses `live/u/p/123.ts`, sans serveur ni identifiants) → page filebin
   `nixtv-liste-<code>`, fichier `liste.m3u.gz` (code de 8 signes affiché, en minuscules sans tiret dans l'adresse).
   Rangement par l'appli : `PlaylistLineupTool` (`LINEUP_PLAYLIST` = adresse locale de la liste, `LINEUP_OUT` = TSV) ;

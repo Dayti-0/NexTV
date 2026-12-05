@@ -97,7 +97,7 @@ data class SettingsUiState(
     /** Lecture directe de la dernière chaîne regardée à l'ouverture. */
     val startOnLastChannel: Boolean = false,
     /** Son baissé pendant les publicités. */
-    val lowerAdVolume: Boolean = false,
+    val lowerAdVolume: Boolean = true,
     /** Thème de l'interface. */
     val theme: ThemeStyle = ThemeStyle.NIGHT,
     /** Interface de l'accueil. */
