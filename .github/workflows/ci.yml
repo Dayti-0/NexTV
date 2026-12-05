@@ -125,4 +125,10 @@ jobs:
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -q -m "Captures d'écran de ${GITHUB_SHA::7} (${GITHUB_REF_NAME})"
-          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" screenshots
+          # Même version envoyée sur deux branches : les deux exécutions publient en même temps, et GitHub refuse
+          # la seconde (« cannot lock ref ») ; elle réessaie.
+          for attempt in 1 2 3; do
+            if git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" screenshots; then exit 0; fi
+            sleep $((attempt * 10))
+          done
+          exit 1

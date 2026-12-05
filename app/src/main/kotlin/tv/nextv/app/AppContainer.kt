@@ -192,6 +192,7 @@ class AppContainer(context: Context) {
         categories = xtreamApi::seriesCategories,
         series = xtreamApi::series,
         info = xtreamApi::seriesInfo,
+        wholeCatalog = !smallMemoryDevice(appContext),
     )
 
     /** Section Foot : tour des chaînes « événement » (LALIGA 1 à 5…) retenu d'un jour à l'autre. */

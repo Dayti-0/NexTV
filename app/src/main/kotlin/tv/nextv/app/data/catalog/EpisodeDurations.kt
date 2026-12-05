@@ -4,6 +4,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import tv.nextv.app.data.db.ItemKeys
 import tv.nextv.core.catalog.ContentClassifier
+import tv.nextv.core.catalog.VodCategories
 import tv.nextv.core.model.PlaylistSource
 import tv.nextv.core.source.Catchup
 import tv.nextv.core.source.XtreamSeries
@@ -23,12 +24,16 @@ data class ServerSeries(val durations: Map<String, Int>, val tmdbId: Long? = nul
  * playlist, `get_series_categories`), puis par son titre parmi les séries de cette catégorie (`get_series`, tout le
  * catalogue si la catégorie n'y est pas), et retenue si ses épisodes sont bien ceux de la playlist (mêmes identifiants
  * de flux). Résultats gardés en mémoire pendant la session : la fiche rouverte ne redemande rien.
+ *
+ * @param wholeCatalog faux : jamais tout le catalogue (plusieurs dizaines de Mo à lire d'un coup, de quoi faire fermer
+ * l'appli par le système sur une Fire TV de 1 Go).
  */
 class EpisodeDurations(
     private val source: suspend (Long) -> PlaylistSource?,
     private val categories: suspend (PlaylistSource) -> Map<String, String>?,
     private val series: suspend (PlaylistSource, String?) -> List<XtreamSeries>?,
     private val info: suspend (PlaylistSource, String) -> XtreamSeriesInfo?,
+    private val wholeCatalog: Boolean = true,
 ) {
     private val lock = Mutex()
 
@@ -67,20 +72,30 @@ class EpisodeDurations(
 
     private suspend fun lookUp(sourceId: Long, seriesKey: String, group: String?, ids: Set<String>): XtreamSeriesInfo? {
         val playlist = source(sourceId) ?: return null
-        val wanted = ItemKeys.normalize(group.orEmpty())
-        val categoryId = if (wanted.isEmpty()) {
-            null
-        } else {
-            val all = lock.withLock { categoriesBySource[sourceId] } ?: categories(playlist)?.also { lock.withLock { categoriesBySource[sourceId] = it } }
-            all?.entries?.firstOrNull { ItemKeys.normalize(it.value) == wanted }?.key
-        }
         // Séries de la catégorie, puis, si la série n'y est pas, tout le catalogue.
-        if (categoryId != null) {
+        for (categoryId in categoryIds(sourceId, playlist, group)) {
             val inCategory = series(playlist, categoryId) ?: return null
             matching(playlist, inCategory, seriesKey, ids)?.let { return it }
         }
+        if (!wholeCatalog) return NOT_FOUND
         val catalog = lock.withLock { catalogBySource[sourceId] } ?: series(playlist, null)?.also { lock.withLock { catalogBySource[sourceId] = it } } ?: return null
-        return matching(playlist, catalog, seriesKey, ids) ?: XtreamSeriesInfo(emptyMap())
+        return matching(playlist, catalog, seriesKey, ids) ?: NOT_FOUND
+    }
+
+    /**
+     * Catégories du serveur qui portent le groupe de la série ([group]). La playlist lui donne un nom propre
+     * ([VodCategories.properName] : « COREENNE | KOREA SERIES » → « Séries coréennes ») : le nom du serveur est comparé
+     * tel quel et sous ce nom-là, sinon la catégorie n'était presque jamais trouvée (tout le catalogue lu à chaque fois).
+     */
+    private suspend fun categoryIds(sourceId: Long, playlist: PlaylistSource, group: String?): List<String> {
+        val wanted = ItemKeys.normalize(group.orEmpty())
+        if (wanted.isEmpty()) return emptyList()
+        val all = lock.withLock { categoriesBySource[sourceId] }
+            ?: categories(playlist)?.also { lock.withLock { categoriesBySource[sourceId] = it } }
+            ?: return emptyList()
+        return all.filterValues { name ->
+            ItemKeys.normalize(name) == wanted || VodCategories.properName(name)?.let(ItemKeys::normalize) == wanted
+        }.keys.take(MAX_CATEGORIES)
     }
 
     /** Fiche de la série de [list] qui porte ce titre et contient ces épisodes (la même en VF et en VOSTFR : la bonne). */
@@ -99,6 +114,12 @@ class EpisodeDurations(
     private companion object {
         /** Séries du même titre essayées (versions VF, VOSTFR, 4K…). */
         const val MAX_CANDIDATES = 4
+
+        /** Catégories du serveur du même nom propre essayées (« DRAME » et « DRAME ( NETFLIX | PRIME ) » : « Drame »). */
+        const val MAX_CATEGORIES = 3
+
+        /** Série absente du serveur : gardée ainsi, la fiche rouverte ne redemande rien. */
+        val NOT_FOUND = XtreamSeriesInfo(emptyMap())
 
         /** Clé du titre d'une série telle que le serveur l'écrit (« L'impératrice remariée (MULTI) FHD »). */
         fun titleKey(name: String): String = ItemKeys.normalize(ContentClassifier.seriesTitle(name))

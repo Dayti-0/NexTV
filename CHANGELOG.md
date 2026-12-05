@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.38
+- Fiche d'une série : la durée des épisodes et la bonne fiche arrivent plus vite (la série est cherchée dans sa catégorie sur le serveur de l'abonnement, au lieu de tout son catalogue), et une petite Fire TV ne télécharge plus jamais le catalogue entier des séries
+
 ## 3.0.37
 - Lecture impossible : messages plus clairs quand le fournisseur refuse la connexion utilisée (erreur 511 : réseau à l'étranger, VPN…), reçoit trop de demandes (erreur 429) ou a une panne de serveur (erreurs 500 à 599)
 

@@ -181,6 +181,12 @@ Sources : code, tests (Robolectric), captures de la CI (`screenshots`) et rappor
 - ☑ (3.0.37) CI : tous les essais des captures en échec le 4/12 (3.0.35), Maven Central refusant le téléchargement de
   l'Android de Robolectric (429) → gardé en cache entre deux exécutions et pris sur le miroir de Google
   (`robolectric.dependency.repo.url`).
+- ☑ (3.0.38) Fiche d'une série : sa catégorie était cherchée sur le serveur Xtream sous le nom propre que l'appli lui donne
+  (« Séries coréennes ») et non sous celui du serveur (« COREENNE | KOREA SERIES ») : presque jamais trouvée, tout le
+  catalogue des séries (`get_series`, des dizaines de Mo lus d'un coup) était téléchargé à la première fiche, souvent trop
+  tard pour l'identifiant TMDB → comparaison sous les deux noms (`EpisodeDurations.categoryIds`) ; petit appareil : jamais
+  le catalogue entier (`wholeCatalog`), série introuvable retenue. CI : captures publiées deux fois en même temps (même
+  version sur `main` et la branche de travail), la seconde refusée → nouvel essai.
 - Vérifié sans défaut : guide et « Ce soir » (soirées, doublons, retour sur le programme ouvert), recherche (accents,
   `LIKE` échappé), replay (adresses Xtream, HLS puis flux continu), lecture des playlists M3U (options VLC, Kodi, BOM),
   démarrage (relecture de la playlist notée seulement une fois réussie).
