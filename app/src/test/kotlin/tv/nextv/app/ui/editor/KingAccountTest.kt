@@ -14,6 +14,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.runBlocking
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -175,10 +177,68 @@ class KingAccountTest {
         // Version suivante : un serveur ajouté (king-d), un retiré (king-b).
         King.servers = King.parse("http://king-a.test:80 http://king-c.test http://king-d.test")
 
-        assertEquals(1, King.syncMirrors(store))
+        // Serveurs de secours mis à jour, adresse inchangée : rien à relire.
+        assertEquals(emptySet<Long>(), King.syncMirrors(store))
         assertEquals(listOf("http://king-c.test", "http://king-d.test"), store.getSource(king)!!.mirrors)
         assertEquals(listOf("http://autre-2.test"), store.getSource(other)!!.mirrors)
         // Déjà à jour : rien à faire au démarrage suivant.
-        assertEquals(0, King.syncMirrors(store))
+        assertEquals(emptySet<Long>(), King.syncMirrors(store))
+    }
+
+    /**
+     * Iron change de serveur : NixTV lit les serveurs du moment à l'adresse de recherche (comme l'appli d'origine), la
+     * playlist passe sur le nouveau serveur avec le même compte et se relit ; ils restent connus au lancement suivant.
+     */
+    @Test
+    fun `an Iron playlist follows the servers announced by the provider`() = runBlocking {
+        val lookup = MockWebServer()
+        lookup.enqueue(
+            MockResponse.Builder().body(
+                """{"su":"http:\/\/iron-new.test:8080","ac":"http:\/\/activation.test\/protocol\/receiver.php","su2":"http:\/\/iron-spare.test:8080"}""",
+            ).build(),
+        )
+        lookup.start()
+        val previousLookup = Iron.hostLookup
+        try {
+            Iron.hostLookup = lookup.url("/api/host.php").toString()
+            val container = AppContainer(RuntimeEnvironment.getApplication())
+            val store = container.playlistStore
+            val iron = container.sourceRepository.add(
+                SourceInput("Iron TV", SourceLocation.Remote("http://iron-a.test:8080/get.php?username=moi&password=secret&type=m3u_plus"), mirrors = listOf("http://iron-b.test:8080")),
+            )
+            val directory = java.io.File(RuntimeEnvironment.getApplication().filesDir, "providers-test")
+            val hosts = tv.nextv.app.ProviderHosts(directory, { okhttp3.OkHttpClient() }, { listOf(Iron) })
+
+            assertTrue(hosts.refresh())
+            assertEquals(listOf("http://iron-new.test:8080", "http://iron-spare.test:8080"), Iron.servers)
+            assertEquals(setOf(iron), Iron.syncMirrors(store))
+            val moved = store.getSource(iron)!!
+            assertEquals("http://iron-new.test:8080/get.php?username=moi&password=secret&type=m3u_plus", (moved.location as SourceLocation.Remote).url)
+            assertEquals(listOf("http://iron-spare.test:8080"), moved.mirrors)
+            // Une playlist ajoutée ensuite prend le serveur du moment.
+            assertTrue(Iron.playlistUrl("moi", "secret")!!.startsWith("http://iron-new.test:8080/"))
+
+            // Lancement suivant, hors ligne : serveurs repris du fichier, ancienne adresse toujours reconnue.
+            Iron.servers = Iron.parse("http://iron-a.test:8080 http://iron-b.test:8080")
+            Iron.formerServers = emptyList()
+            hosts.restore()
+            assertEquals(listOf("http://iron-new.test:8080", "http://iron-spare.test:8080"), Iron.servers)
+            assertTrue(Iron.owns("http://iron-a.test:8080/get.php?username=moi&password=secret"))
+        } finally {
+            Iron.hostLookup = previousLookup
+            Iron.formerServers = emptyList()
+            lookup.close()
+        }
+    }
+
+    @Test
+    fun `only bare server addresses are read from a lookup answer`() {
+        assertEquals(
+            listOf("http://iron-new.test:8080", "http://iron-spare.test:8080"),
+            tv.nextv.app.announcedServers(
+                """{"su":"http:\/\/iron-new.test:8080","ac":"http:\/\/activation.test\/protocol\/receiver.php","su2":"http:\/\/iron-spare.test:8080\/"}""",
+            ),
+        )
+        assertEquals(emptyList<String>(), tv.nextv.app.announcedServers("<html>maintenance</html>"))
     }
 }

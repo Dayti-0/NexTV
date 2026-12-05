@@ -3,6 +3,7 @@ package tv.nextv.app.ui.startup
 import android.content.res.Resources
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -10,6 +11,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import tv.nextv.app.ProviderHosts
 import tv.nextv.app.integratedProviders
 import tv.nextv.app.AppContainer
 import tv.nextv.app.ui.common.describe
@@ -19,6 +23,7 @@ import tv.nextv.core.io.LoadStep
 import tv.nextv.core.io.ProgressListener
 import tv.nextv.core.epg.EpgImporter
 import tv.nextv.core.model.ContentKind
+import tv.nextv.core.model.SourceLocation
 import tv.nextv.core.repository.RefreshResult
 
 enum class StartupStep { PREPARING, PLAYLIST, SAVING, EPG_DOWNLOAD, EPG_IMPORT, READY }
@@ -84,8 +89,22 @@ class StartupViewModel(
 
     private suspend fun run() {
         report(StartupStep.PREPARING, 0f)
-        // Playlists King et Iron : serveurs de secours à jour (liste de cette version de l'application).
-        for (provider in integratedProviders) runCatching { provider.syncMirrors(container.playlistStore) }
+        // Playlists King et Iron : serveurs du moment demandés au fournisseur, comme son application (attendus au plus
+        // quelques secondes quand une de ses playlists est enregistrée, sinon en arrière-plan), puis adresse et serveurs de
+        // secours à jour. Une playlist dont le serveur n'est plus annoncé passe sur le nouveau et se relit.
+        val hosts = container.providerHosts
+        withContext(Dispatchers.IO) { runCatching { hosts.restore() } }
+        val followedPlaylist = hosts.followed.isNotEmpty() && container.playlistStore.getSources().any { source ->
+            val url = (source.location as? SourceLocation.Remote)?.url
+            url != null && hosts.followed.any { it.owns(url) }
+        }
+        if (followedPlaylist) {
+            withTimeoutOrNull((ProviderHosts.LOOKUP_TIMEOUT_SECONDS + 1) * 1000) { runCatching { hosts.refresh() } }
+        } else if (hosts.followed.isNotEmpty()) {
+            container.applicationScope.launch { runCatching { hosts.refresh() } }
+        }
+        val moved = mutableSetOf<Long>()
+        for (provider in integratedProviders) runCatching { moved += provider.syncMirrors(container.playlistStore) }
         val sources = container.playlistStore.getSources()
         if (sources.isEmpty()) {
             mutableDestination.value = StartupDestination.WELCOME
@@ -103,7 +122,7 @@ class StartupViewModel(
         // Fréquence choisie dans les réglages (« à chaque démarrage », 12 h… 7 jours).
         // Mise à jour qui change le regroupement des chaînes (« TF1 (Résolution 4K) » avec TF1) : playlist relue tout de suite.
         val regroup = container.settings.catalogImportVersion.first() < QualityParser.VERSION
-        val stale = regroup || container.settings.playlistRefresh.first().dueAtStart(lastSuccess, System.currentTimeMillis())
+        val stale = regroup || source.id in moved || container.settings.playlistRefresh.first().dueAtStart(lastSuccess, System.currentTimeMillis())
         // Mise à jour qui change les règles d'import du guide (chaînes des matchs…) : réimport tout de suite.
         val reimportGuide = container.settings.epgImportVersion.first() < EpgImporter.VERSION
         // Les nouvelles règles ne sont notées comme appliquées qu'une fois la relecture réussie : hors ligne à ce

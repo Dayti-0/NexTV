@@ -629,3 +629,8 @@ Commandes :
   sans thème d'une catégorie gardée (« FRANCE VIP ») reste française. Sur King, seulement 7 clés changées (vérifié avant /
   après). Onglet « Iron » de l'éditeur : `IntegratedProvider` (`King.kt`, objets `King` et `Iron`), serveurs par le secret
   CI `NEXTV_IRON_SERVERS` (l'utilisateur doit l'ajouter lui-même : la session n'a pas accès aux secrets GitHub).
+  Serveurs du moment (3.0.45, `ProviderHosts`) : comme l'appli Iron (vu à Wireshark : `GET /api/host.php` en clair à chaque
+  démarrage, réponse JSON `su` = serveur, `su2` = secours, `ac` = page des codes d'activation), NixTV lit au lancement
+  l'adresse du secret `NEXTV_IRON_HOST_LOOKUP` (`NEXTV_KING_HOST_LOOKUP` pour King, pas encore trouvée), garde les serveurs
+  dans `files/providers/` ; une playlist sur un serveur qui n'est plus annoncé passe sur le nouveau (`syncMirrors`,
+  `formerServers`) et se relit. Lecture des réponses : `announcedServers` (adresses sans chemin).

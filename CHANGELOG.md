@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.45
+- Iron TV : NixTV demande au démarrage l'adresse du serveur du moment, comme l'appli Iron ; si le fournisseur change de serveur, la playlist le suit seule, sans rien retaper
+
 ## 3.0.44
 - Ajout d'une playlist : l'onglet « Iron » apparaît maintenant à côté de « King » (identifiant et mot de passe d'Iron TV seulement)
 

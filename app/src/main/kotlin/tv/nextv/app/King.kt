@@ -15,6 +15,11 @@ open class IntegratedProvider(
     /** Nom donné à la playlist quand l'utilisateur n'en écrit pas. */
     val defaultName: String,
     servers: String,
+    /**
+     * Adresse où l'application d'origine demande ses serveurs du moment (secret de la CI, jamais dans le dépôt public),
+     * vide sans elle : NixTV la lit au lancement ([ProviderHosts]) et suit seul les changements de serveur.
+     */
+    hostLookup: String = "",
 ) {
 
     /** Serveurs du fournisseur, principal d'abord ; vide si l'application a été fabriquée sans eux (pas d'onglet). */
@@ -22,15 +27,39 @@ open class IntegratedProvider(
     var servers: List<String> = parse(servers)
         internal set
 
+    @Volatile
+    var hostLookup: String = hostLookup.trim()
+        internal set
+
+    /**
+     * Serveurs qui ne sont plus annoncés (anciens serveurs, ceux de la fabrication) : une playlist restée sur l'un d'eux
+     * est toujours reconnue, et [syncMirrors] la passe sur le serveur du moment.
+     */
+    @Volatile
+    var formerServers: List<String> = emptyList()
+        internal set
+
     val available: Boolean get() = servers.isNotEmpty()
 
     fun parse(text: String): List<String> =
         text.split(Regex("[\\s,;]+")).filter { it.isNotBlank() }.mapNotNull(Mirrors::normalize).distinct()
 
-    /** Lien de playlist sur l'un des serveurs du fournisseur (compte Xtream de ce fournisseur). */
+    /** Lien de playlist sur l'un des serveurs du fournisseur, actuels ou anciens (compte Xtream de ce fournisseur). */
     fun owns(url: String): Boolean {
         val server = XtreamAccount.parse(url)?.server ?: return false
-        return servers.any { sameServer(it, server) }
+        return (servers + formerServers).any { sameServer(it, server) }
+    }
+
+    /**
+     * Serveurs annoncés par le fournisseur ([announcedServers]) : ils remplacent ceux d'avant, qui passent dans
+     * [formerServers]. Rend vrai si la liste a changé.
+     */
+    fun adopt(announced: List<String>): Boolean {
+        val wanted = announced.mapNotNull(Mirrors::normalize).distinct()
+        if (wanted.isEmpty() || wanted == servers) return false
+        formerServers = (formerServers + servers).distinct().filterNot { old -> wanted.any { sameServer(it, old) } }
+        servers = wanted
+        return true
     }
 
     /** Lien de la playlist du compte, sur le serveur principal ; `null` sans serveur. */
@@ -45,21 +74,25 @@ open class IntegratedProvider(
 
     /**
      * Playlists du fournisseur déjà enregistrées : leurs serveurs de secours suivent la liste de l'application (nouveaux serveurs
-     * ajoutés après coup, serveurs retirés). Sans cela, une playlist gardait ceux du jour de son ajout.
-     * Rend le nombre de playlists mises à jour.
+     * ajoutés après coup, serveurs retirés). Sans cela, une playlist gardait ceux du jour de son ajout. Une playlist restée sur
+     * un serveur qui n'est plus annoncé passe sur le serveur principal du moment, avec le même compte.
+     * Rend les numéros des playlists dont l'adresse a changé (à relire).
      */
-    suspend fun syncMirrors(store: PlaylistStore): Int {
-        if (!available) return 0
-        var updated = 0
+    suspend fun syncMirrors(store: PlaylistStore): Set<Long> {
+        if (!available) return emptySet()
+        val moved = mutableSetOf<Long>()
         for (source in store.getSources()) {
-            val url = (source.location as? SourceLocation.Remote)?.url ?: continue
-            if (!owns(url)) continue
+            val current = (source.location as? SourceLocation.Remote)?.url ?: continue
+            if (!owns(current)) continue
+            val server = XtreamAccount.parse(current)?.server
+            val stillServed = server != null && servers.any { sameServer(it, server) }
+            val url = if (stillServed) current else Mirrors.rewrite(current, servers.first()) ?: current
             val wanted = mirrorsFor(url)
-            if (source.mirrors == wanted) continue
-            store.updateSourceDefinition(source.copy(mirrors = wanted))
-            updated++
+            if (url == current && source.mirrors == wanted) continue
+            store.updateSourceDefinition(source.copy(location = SourceLocation.Remote(url), mirrors = wanted))
+            if (url != current) moved += source.id
         }
-        return updated
+        return moved
     }
 
     private fun sameServer(a: String, b: String): Boolean {
@@ -70,18 +103,31 @@ open class IntegratedProvider(
 }
 
 /** Fournisseur King. */
-object King : IntegratedProvider("King 365", BuildConfig.KING_SERVERS) {
+object King : IntegratedProvider("King 365", BuildConfig.KING_SERVERS, BuildConfig.KING_HOST_LOOKUP) {
     const val DEFAULT_NAME = "King 365"
 
     /** Lien de playlist sur l'un des serveurs King. */
     fun isKing(url: String): Boolean = owns(url)
 }
 
-/** Fournisseur Iron TV (serveurs : secret `NEXTV_IRON_SERVERS` de la CI). */
-object Iron : IntegratedProvider("Iron TV", BuildConfig.IRON_SERVERS)
+/** Fournisseur Iron TV (serveurs : secret `NEXTV_IRON_SERVERS` de la CI ; serveurs du moment : `NEXTV_IRON_HOST_LOOKUP`). */
+object Iron : IntegratedProvider("Iron TV", BuildConfig.IRON_SERVERS, BuildConfig.IRON_HOST_LOOKUP)
 
 /** Fournisseurs intégrés, dans l'ordre des onglets. */
 val integratedProviders: List<IntegratedProvider> get() = listOf(King, Iron)
 
 /** Fournisseur intégré dont [url] est une playlist, `null` sinon. */
 fun integratedProviderOf(url: String): IntegratedProvider? = integratedProviders.firstOrNull { it.available && it.owns(url) }
+
+/**
+ * Serveurs annoncés par la réponse de l'adresse de recherche d'un fournisseur : toutes les adresses de serveur
+ * (« http://nom:port », sans chemin) qu'elle contient, dans l'ordre (le principal d'abord). Celles qui ont un chemin
+ * (page d'activation par code…) ne sont pas des serveurs de playlist.
+ */
+fun announcedServers(response: String): List<String> =
+    Regex("""https?://[^\s"'<>,]+""").findAll(response.replace("\\/", "/"))
+        .map { it.value }
+        .filter { text -> text.toHttpUrlOrNull()?.let { it.encodedPath == "/" && it.query == null } == true }
+        .mapNotNull(Mirrors::normalize)
+        .distinct()
+        .toList()

@@ -121,6 +121,11 @@ class AppContainer(context: Context) {
         ),
     )
 
+    /** Serveurs du moment de King et d'Iron TV, demandés au fournisseur comme son application ([ProviderHosts]). */
+    val providerHosts: ProviderHosts by lazy {
+        ProviderHosts(File(appContext.filesDir, "providers"), { httpClients.client(RequestPurpose.PLAYLIST) })
+    }
+
     private val database = NexTvDatabase.create(appContext)
     // Lu à chaque enregistrement d'une playlist (après la création des réglages, plus bas).
     val playlistStore = RoomPlaylistStore(database) { settings.mergeChannels.first() }

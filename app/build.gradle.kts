@@ -44,6 +44,11 @@ android {
         val ironServers = providers.environmentVariable("NEXTV_IRON_SERVERS").orNull.orEmpty()
             .split(Regex("[\\s,;]+")).filter { it.isNotBlank() }.joinToString(" ") { it.replace("\"", "").replace("\\", "") }
         buildConfigField("String", "IRON_SERVERS", "\"$ironServers\"")
+        // Adresse où l'appli d'origine demande ses serveurs du moment (secrets CI `NEXTV_IRON_HOST_LOOKUP`,
+        // `NEXTV_KING_HOST_LOOKUP`, jamais dans le dépôt public) : lue au lancement, la playlist suit les changements de serveur.
+        fun lookup(name: String) = providers.environmentVariable(name).orNull.orEmpty().trim().replace("\"", "").replace("\\", "")
+        buildConfigField("String", "IRON_HOST_LOOKUP", "\"${lookup("NEXTV_IRON_HOST_LOOKUP")}\"")
+        buildConfigField("String", "KING_HOST_LOOKUP", "\"${lookup("NEXTV_KING_HOST_LOOKUP")}\"")
 
         // Dépôt GitHub dont les versions publiées servent de mises à jour (lecture anonyme : dépôt public).
         val updateRepository = providers.gradleProperty("nextv.updateRepo").orNull ?: "Dayti-0/NexTV"

@@ -131,6 +131,9 @@ jobs:
           NEXTV_KING_SERVERS: ${{ secrets.NEXTV_KING_SERVERS }}
           # Serveurs du fournisseur Iron TV (onglet « Iron »), de la même façon.
           NEXTV_IRON_SERVERS: ${{ secrets.NEXTV_IRON_SERVERS }}
+          # Adresses où les applis d'origine demandent leurs serveurs du moment (suivi des changements de serveur).
+          NEXTV_IRON_HOST_LOOKUP: ${{ secrets.NEXTV_IRON_HOST_LOOKUP }}
+          NEXTV_KING_HOST_LOOKUP: ${{ secrets.NEXTV_KING_HOST_LOOKUP }}
         run: |
           ./gradlew :core:test :app:assembleRelease --stacktrace \
             -Pnextv.versionName="$VERSION" \
