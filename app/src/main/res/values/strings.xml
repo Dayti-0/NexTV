@@ -555,6 +555,11 @@
     <string name="player_error_http">Le serveur du flux a répondu par une erreur HTTP %1$d.</string>
     <string name="player_error_too_many_requests">Le serveur du flux reçoit trop de demandes (erreur 429) : attendez quelques secondes, puis réessayez.</string>
     <string name="player_error_network_refused">Le fournisseur refuse la lecture depuis cette connexion (erreur 511) : réseau à l’étranger, VPN ou adresse bloquée.</string>
+    <string name="player_account_refused">Le serveur de l’abonnement refuse son identifiant ou son mot de passe : vérifiez-les dans la playlist.</string>
+    <string name="player_account_ended_on">Abonnement terminé le %1$s : à renouveler auprès du fournisseur.</string>
+    <string name="player_account_ended">Abonnement terminé : à renouveler auprès du fournisseur.</string>
+    <string name="player_account_suspended">Abonnement suspendu par le fournisseur.</string>
+    <string name="player_account_connections_full">Toutes les connexions de l’abonnement sont prises (%1$d sur %2$d) : une autre lecture est en cours avec ce compte.</string>
     <string name="player_error_server">Le serveur du flux est en difficulté (erreur %1$d) : réessayez dans un moment ou changez de chaîne.</string>
     <string name="player_error_http_unknown">Le serveur du flux a répondu par une erreur HTTP.</string>
     <string name="player_error_content_type">Le serveur n’a pas renvoyé un flux vidéo.</string>

@@ -6,6 +6,10 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import tv.nextv.app.R
+import tv.nextv.core.source.XtreamAccountInfo
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Message lisible pour une erreur de lecture Media3. */
 @OptIn(UnstableApi::class)
@@ -52,3 +56,26 @@ fun Resources.describePlaybackError(error: PlaybackException, viaProxy: Boolean)
 }
 
 private val DRM_ERROR_CODES = 6000..6999
+
+/** Statut HTTP d'un refus du serveur qui peut venir de l'abonnement (pas un proxy qui demande ses identifiants). */
+fun refusalStatus(error: PlaybackException): Int? =
+    (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode?.takeIf { (it in 400..499 && it != 407) || it == 509 }
+
+/**
+ * Raison d'un refus du serveur d'après l'état de l'abonnement Xtream ([account], `player_api.php`) : identifiants
+ * refusés, abonnement terminé ou suspendu, toutes les connexions prises ; `null` si l'abonnement ne l'explique pas.
+ */
+fun Resources.describeAccountRefusal(account: XtreamAccountInfo, now: Long): String? {
+    val status = account.status?.lowercase(Locale.ROOT)
+    val end = account.expiresAtMillis
+    val max = account.maxConnections ?: 0
+    val active = account.activeConnections ?: 0
+    return when {
+        !account.authenticated -> getString(R.string.player_account_refused)
+        end != null && end <= now -> getString(R.string.player_account_ended_on, DateFormat.getDateInstance(DateFormat.LONG).format(Date(end)))
+        status == "expired" -> getString(R.string.player_account_ended)
+        status == "banned" || status == "disabled" -> getString(R.string.player_account_suspended)
+        max > 0 && active >= max -> getString(R.string.player_account_connections_full, active, max)
+        else -> null
+    }
+}

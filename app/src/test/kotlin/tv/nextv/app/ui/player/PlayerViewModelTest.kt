@@ -117,6 +117,54 @@ class PlayerViewModelTest {
         return viewModel to store
     }
 
+    /**
+     * Chaîne refusée par le serveur (403) d'un abonnement terminé : le message dit pourquoi, d'après l'état de
+     * l'abonnement (`player_api.php`), au lieu du seul « accès refusé ».
+     */
+    @Test
+    fun aRefusedChannelSaysTheSubscriptionHasEnded() {
+        val server = mockwebserver3.MockWebServer()
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): mockwebserver3.MockResponse =
+                if (request.url.encodedPath == "/player_api.php") {
+                    mockwebserver3.MockResponse.Builder().code(200).addHeader("Content-Type", "application/json")
+                        .body("""{"user_info":{"auth":1,"status":"Expired","exp_date":"1764547200","active_cons":"0","max_connections":"1"}}""")
+                        .build()
+                } else {
+                    mockwebserver3.MockResponse.Builder().code(403).build()
+                }
+        }
+        server.start()
+        try {
+            val root = server.url("/").toString().trimEnd('/')
+            val live = runBlocking {
+                val sourceId = container.sourceRepository.add(
+                    SourceInput(name = "Xtream", location = SourceLocation.Remote("$root/get.php?username=u&password=p&type=m3u_plus")),
+                )
+                container.playlistStore.replaceChannels(
+                    sourceId,
+                    listOf(Channel(position = 0, name = "TF1", stream = StreamDescriptor("$root/live/u/p/1.ts"), kind = ContentKind.LIVE, title = "TF1")),
+                )
+                checkNotNull(container.channelDao.primaryIdByKey(sourceId, "live:tf1"))
+            }
+            val (viewModel, store) = open(live)
+            viewModel.onStart()
+            // ExoPlayer réessaie un refus quelques fois (1 s, 2 s…) avant de le signaler : le temps avance pas à pas.
+            val deadline = System.nanoTime() + 60_000_000_000L
+            do {
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+                Thread.sleep(20)
+            } while (viewModel.state.value.error?.contains("Abonnement terminé") != true && System.nanoTime() < deadline)
+            val error = checkNotNull(viewModel.state.value.error)
+            assertTrue(error, error.startsWith("Accès au flux refusé"))
+            assertTrue(error, error.contains("Abonnement terminé le "))
+            store.clear()
+            idle()
+        } finally {
+            server.close()
+        }
+    }
+
     /** Match déjà passé dans le guide : badge « Rediffusion » dans le bandeau ; un journal qui repasse n'en a pas. */
     @Test
     fun aMatchShownEarlierIsMarkedAsARebroadcast() {
@@ -326,13 +374,16 @@ class PlayerViewModelTest {
             val listed = checkNotNull(runBlocking { container.channelDao.primaryIdByKey(sourceId, "live:fr canal+") })
             val (viewModel, store) = open(listed)
             viewModel.onStart()
-            idle()
+            // Base et réglages lus en arrière-plan : plus lents quand toute la série d'essais tourne (CI).
+            val opened = System.nanoTime() + 8_000_000_000L
+            do idle() while (viewModel.state.value.soundVersions.size < 2 && System.nanoTime() < opened)
             // Sans choix : la version double audio (ouverte avant le son normal).
             assertEquals(listOf(0, tv.nextv.core.catalog.QualityParser.AUDIO_MULTI), viewModel.state.value.soundVersions)
             assertEquals(tv.nextv.core.catalog.QualityParser.AUDIO_MULTI, viewModel.state.value.soundVersion)
 
             viewModel.setSoundVersion(0)
-            idle()
+            val chosen = System.nanoTime() + 8_000_000_000L
+            do idle() while (viewModel.state.value.soundVersion != 0 && System.nanoTime() < chosen)
             assertEquals(0, viewModel.state.value.soundVersion)
             assertEquals(listOf(0, tv.nextv.core.catalog.QualityParser.AUDIO_MULTI), viewModel.state.value.soundVersions)
             assertEquals(0, runBlocking { container.settings.channelSound(sourceId, "live:fr canal+") })

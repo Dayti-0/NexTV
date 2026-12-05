@@ -228,13 +228,14 @@ class XtreamApi(
 
         /** Réponse de `get_series_info` : durées des épisodes ([parseEpisodeDurations]) et `info` (TMDB, sortie). */
         fun parseSeriesInfo(body: String): XtreamSeriesInfo? {
-            val durations = parseEpisodeDurations(body) ?: return null
-            val info = try {
-                JSONObject(body).optJSONObject("info")
+            // Lue une seule fois : la fiche d'une longue série (résumé de chaque épisode) pèse plusieurs Mo.
+            val json = try {
+                JSONObject(body)
             } catch (e: JSONException) {
-                null
+                return null
             }
-            return XtreamSeriesInfo(durations, info?.let { tmdbIdOf { name -> it.text(name) } }, info?.let { yearOf { name -> it.text(name) } })
+            val info = json.optJSONObject("info")
+            return XtreamSeriesInfo(episodeDurations(json), info?.let { tmdbIdOf { name -> it.text(name) } }, info?.let { yearOf { name -> it.text(name) } })
         }
 
         /** Identifiant TMDB d'une fiche Xtream (`tmdb` ou `tmdb_id`, nombre ou texte ; « 0 » : aucun), d'après ses champs ([text]). */
@@ -256,13 +257,19 @@ class XtreamApi(
          * (les épisodes sont parfois un tableau de tableaux). Épisodes sans durée : absents. `null` : illisible.
          */
         fun parseEpisodeDurations(body: String): Map<String, Int>? = try {
-            val episodes = JSONObject(body).opt("episodes")
+            episodeDurations(JSONObject(body))
+        } catch (e: JSONException) {
+            null
+        }
+
+        private fun episodeDurations(json: JSONObject): Map<String, Int> {
+            val episodes = json.opt("episodes")
             val seasons: List<org.json.JSONArray> = when (episodes) {
                 is JSONObject -> episodes.keys().asSequence().mapNotNull { episodes.optJSONArray(it) }.toList()
                 is org.json.JSONArray -> (0 until episodes.length()).mapNotNull { episodes.optJSONArray(it) }
                 else -> emptyList()
             }
-            buildMap {
+            return buildMap {
                 for (season in seasons) {
                     for (i in 0 until season.length()) {
                         val episode = season.optJSONObject(i) ?: continue
@@ -274,8 +281,6 @@ class XtreamApi(
                     }
                 }
             }
-        } catch (e: JSONException) {
-            null
         }
 
         /** « 00:52:10 » ou « 52:10 » → secondes ; `null` si illisible. */

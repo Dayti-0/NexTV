@@ -51,7 +51,9 @@ import tv.nextv.app.data.db.displayTitle
 import tv.nextv.app.data.settings.AspectMode
 import tv.nextv.app.player.PlaybackRequest
 import tv.nextv.app.player.toStream
+import tv.nextv.app.player.describeAccountRefusal
 import tv.nextv.app.player.describePlaybackError
+import tv.nextv.app.player.refusalStatus
 import tv.nextv.app.ui.common.describe
 import tv.nextv.app.ui.home.Category
 import tv.nextv.core.audio.NowPlaying
@@ -1480,6 +1482,22 @@ class PlayerViewModel(
             format != StreamFormat.RTSP && format != StreamFormat.UDP
         val message = failure?.let { resources.describeCodecFailure(it) } ?: resources.describePlaybackError(error, viaProxy)
         mutableState.update { it.copy(buffering = false, error = message) }
+        if (failure == null) explainRefusal(error, message)
+    }
+
+    /**
+     * Lecture refusée par le serveur (403…) : l'état de l'abonnement dit souvent pourquoi (terminé, suspendu, toutes
+     * les connexions prises). Ajouté au message dès qu'il est connu, tant que ce message est affiché.
+     */
+    private fun explainRefusal(error: PlaybackException, message: String) {
+        if (refusalStatus(error) == null) return
+        val sourceId = session.playing?.sourceId ?: return
+        viewModelScope.launch {
+            val source = container.playlistStore.getSource(sourceId) ?: return@launch
+            val account = runCatching { container.xtreamApi.accountInfo(source) }.getOrNull() ?: return@launch
+            val reason = resources.describeAccountRefusal(account, System.currentTimeMillis()) ?: return@launch
+            mutableState.update { if (it.error == message) it.copy(error = message + "\n" + reason) else it }
+        }
     }
 
     /** Essais faits sur le titre en cours après des échecs de décodage. */

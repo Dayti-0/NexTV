@@ -4,6 +4,10 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.40
+- Chaîne refusée par le serveur (« Accès au flux refusé ») : le message dit aussi pourquoi quand l'abonnement l'explique (abonnement terminé et depuis quand, suspendu, identifiant refusé, ou toutes ses connexions déjà prises)
+- Fiche d'une série : sa fiche sur le serveur de l'abonnement est lue une seule fois au lieu de deux (moins de mémoire pour une longue série)
+
 ## 3.0.39
 - Fiche d'une série : la liste des séries du serveur de l'abonnement est lue petit à petit au lieu d'être chargée d'un coup en mémoire (moins de risque que l'appli soit fermée par le système avec un gros catalogue)
 

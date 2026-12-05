@@ -190,6 +190,10 @@ Sources : code, tests (Robolectric), captures de la CI (`screenshots`) et rappor
 - ☑ (3.0.39) Liste des séries du serveur (`get_series`) lue d'un bloc (`body.string()` puis `JSONArray`) : résumés,
   distributions et images compris, plusieurs fois sa taille en mémoire → lue au fil de l'eau comme la liste des chaînes
   (`XtreamApi.readSeries`, `JsonScanner.readFields`), seuls identifiant, nom, TMDB et année gardés.
+- ☑ (3.0.40) Refus du serveur (401, 403, 4xx, 509) : seul « Accès au flux refusé » était affiché, sans savoir si
+  l'abonnement était terminé ou ses connexions prises → état du compte lu (`player_api.php`, `explainRefusal`,
+  `describeAccountRefusal`) et ajouté au message tant qu'il est affiché. Fiche Xtream d'une série lue deux fois
+  (`parseSeriesInfo` : un `JSONObject` pour les épisodes, un autre pour l'identifiant TMDB) → une seule.
 - Vérifié sans défaut : guide et « Ce soir » (soirées, doublons, retour sur le programme ouvert), recherche (accents,
   `LIKE` échappé), replay (adresses Xtream, HLS puis flux continu), lecture des playlists M3U (options VLC, Kodi, BOM),
   démarrage (relecture de la playlist notée seulement une fois réussie).
