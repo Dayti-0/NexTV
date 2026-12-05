@@ -36,15 +36,36 @@ class FilebinRelay(client: OkHttpClient, private val base: String = "https://fil
         }
     }
 
+    /**
+     * Fichier d'une page. Depuis décembre 2026, filebin montre d'abord une page d'avertissement (« Heads up! … Proceed to
+     * download », HTML) au lieu du fichier, tant que le cookie `verified` n'est pas envoyé : le code d'une configuration
+     * à distance paraissait inconnu (5/12/2026). Le cookie est envoyé d'office ; si filebin en demande un autre, il est
+     * repris de sa réponse pour un second essai. Une page HTML n'est jamais rendue comme le fichier.
+     */
     override suspend fun read(bin: String, name: String): ByteArray? = withContext(Dispatchers.IO) {
-        client.newCall(Request.Builder().url("$base/$bin/$name").build()).execute().use { response ->
-            when (response.code) {
-                404 -> null
-                in 200..299 -> response.body.bytes()
-                else -> throw IOException("filebin ${response.code}")
+        var cookie = verifiedCookie
+        repeat(2) { attempt ->
+            val request = Request.Builder().url("$base/$bin/$name").header("Cookie", cookie).build()
+            client.newCall(request).execute().use { response ->
+                when (response.code) {
+                    404 -> return@withContext null
+                    in 200..299 -> {
+                        if (!isWarningPage(response.header("Content-Type"))) return@withContext response.body.bytes()
+                        val asked = response.headers("Set-Cookie").firstNotNullOfOrNull(::verifiedOf)
+                        if (attempt > 0 || asked == null || asked == cookie) throw IOException("filebin : page d'avertissement au lieu du fichier")
+                        cookie = asked
+                        verifiedCookie = asked
+                    }
+                    else -> throw IOException("filebin ${response.code}")
+                }
             }
         }
+        throw IOException("filebin : page d'avertissement au lieu du fichier")
     }
+
+    /** Dernier cookie `verified` demandé par filebin (commun à toutes les pages). */
+    @Volatile
+    private var verifiedCookie = VERIFIED_COOKIE
 
     override suspend fun write(bin: String, name: String, bytes: ByteArray) {
         val request = Request.Builder().url("$base/$bin/$name").post(bytes.toRequestBody(OCTETS)).build()
@@ -74,6 +95,15 @@ class FilebinRelay(client: OkHttpClient, private val base: String = "https://fil
 
     internal companion object {
         val OCTETS = "application/octet-stream".toMediaType()
+
+        /** Cookie que filebin pose après « Proceed to download » (valeur relevée le 5/12/2026). */
+        const val VERIFIED_COOKIE = "verified=2024-05-24"
+
+        /** Page HTML de filebin à la place d'un fichier (les fichiers des télés sont toujours binaires). */
+        fun isWarningPage(contentType: String?): Boolean = contentType?.startsWith("text/html", ignoreCase = true) == true
+
+        /** `verified=…` d'un en-tête Set-Cookie, ou `null`. */
+        fun verifiedOf(setCookie: String): String? = setCookie.substringBefore(';').trim().takeIf { it.startsWith("verified=") }
 
         /** Fichiers d'une page d'après la réponse JSON de filebin (`"files": [{"filename", "sha256"}]`, ou `null`). */
         fun files(body: String): Map<String, String> = try {

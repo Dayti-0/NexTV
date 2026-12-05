@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.48
+- Configuration à distance et Télés reliées : remarchent (filebin, le site qui sert de relais, montrait une page d'avertissement au lieu des fichiers : le code de la télé à configurer paraissait inconnu)
+
 ## 3.0.47
 - King : nouveau serveur ajouté en premier, les anciens restent en secours (la playlist passe seule sur un autre si le sien ne répond plus)
 

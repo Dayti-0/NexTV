@@ -122,6 +122,9 @@ Commandes :
   « sélection déjà posée » : `rememberDoneThisRun`, pas `rememberSaveable` (sinon pas reposée quand Android rouvre l'appli),
   3.0.27. Dans un essai Compose, une boucle d'images est déroulée d'un coup par `waitForIdle` : `mainClock.autoAdvance =
   false` pour une liste qui arrive tard.
+- filebin (Télés reliées, configuration à distance) : depuis décembre 2026, un fichier demandé sans le cookie `verified` rend une
+  page d'avertissement HTML (« Heads up! … Proceed to download ») en 200 au lieu du fichier ; `FilebinRelay.read` envoie le cookie
+  et reprend celui de `Set-Cookie` au besoin (3.0.48). curl n'a pas l'avertissement : le vérifier avec l'agent `NixTV/1.0`.
 - `Robolectric.buildActivity(MainActivity…)` dans un essai : les listes de Streaming restent vides dans les essais suivants,
   même d'autres classes (nouvelle application à chaque essai) ; `ActivityScenario` n'a pas ce défaut.
 - Tests qui lancent la vraie application (`ActivityScenario` / `MainActivity`) : l'API de GitHub répond (ici comme sur la
