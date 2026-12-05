@@ -509,6 +509,11 @@ class AppContainer(context: Context) {
         }
     }
 
+    /** Liste d'une playlist envoyée pour analyse (Réglages › Playlist) : noms et catégories, sans adresse ni identifiant. */
+    val playlistOutlineSender: tv.nextv.app.data.catalog.PlaylistOutlineSender by lazy {
+        tv.nextv.app.data.catalog.PlaylistOutlineSender(contentOpener, httpClients.client(RequestPurpose.METADATA), appContext.cacheDir)
+    }
+
     /** Configuration à distance : code affiché sur une télé, configuration envoyée par une autre (filebin, chiffrée). */
     val remoteSetupLink: tv.nextv.core.sync.RemoteSetupLink by lazy {
         tv.nextv.core.sync.RemoteSetupLink(tv.nextv.app.data.sync.FilebinRelay(httpClients.client(RequestPurpose.METADATA)), { deviceName() })

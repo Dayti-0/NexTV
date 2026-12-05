@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
@@ -152,6 +153,7 @@ fun SettingsScreen(
     val update by viewModel.update.collectAsStateWithLifecycle()
     val account by viewModel.account.collectAsStateWithLifecycle()
     val refreshProgress by viewModel.refreshProgress.collectAsStateWithLifecycle()
+    val outline by viewModel.outline.collectAsStateWithLifecycle()
     val sportSections by viewModel.sportSections.collectAsStateWithLifecycle()
     val adRecordings by viewModel.adRecordings.collectAsStateWithLifecycle()
     val adPlace by viewModel.adPlace.collectAsStateWithLifecycle()
@@ -257,6 +259,8 @@ fun SettingsScreen(
         onBack = onBack,
         onPlaylists = onPlaylists,
         onRefreshPlaylist = viewModel::refreshPlaylist,
+        outline = outline,
+        onSendOutline = viewModel::sendPlaylistOutline,
         onRefreshGuide = viewModel::refreshGuide,
         onAutoQuality = viewModel::setAutoQuality,
         onSaveTmdbKey = viewModel::saveTmdbKey,
@@ -365,6 +369,9 @@ fun SettingsContent(
     onBack: () -> Unit,
     onPlaylists: () -> Unit,
     onRefreshPlaylist: () -> Unit,
+    /** Envoi de la liste de la playlist pour analyse. */
+    outline: OutlineState = OutlineState.Idle,
+    onSendOutline: () -> Unit = {},
     onRefreshGuide: () -> Unit,
     onAutoQuality: (Boolean) -> Unit,
     onSaveTmdbKey: (String) -> Unit,
@@ -513,6 +520,25 @@ fun SettingsContent(
                                 icon = Icons.Filled.Refresh,
                                 enabled = !state.refreshing,
                             )
+                            PillButton(
+                                stringResource(if (outline == OutlineState.Sending) R.string.settings_outline_sending else R.string.settings_outline_send),
+                                onSendOutline,
+                                icon = Icons.Filled.Share,
+                                enabled = outline != OutlineState.Sending,
+                                style = PillStyle.Ghost,
+                            )
+                        }
+                    }
+                    if (playlist != null) {
+                        // Code de la liste envoyée, à donner à Claude ; sinon ce que l'envoi contient.
+                        when (outline) {
+                            is OutlineState.Sent -> Text(
+                                stringResource(R.string.settings_outline_sent, outline.code, java.text.NumberFormat.getIntegerInstance().format(outline.entries)),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            OutlineState.Failed -> ErrorText(stringResource(R.string.settings_outline_failed))
+                            else -> InfoText(stringResource(R.string.settings_outline_help))
                         }
                     }
                 }

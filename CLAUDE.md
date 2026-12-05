@@ -615,3 +615,10 @@ Commandes :
   (`EXT-X-DATERANGE` … `SCTE35-OUT`, début et durée) : une vérité de référence toute faite.
 - TF1, M6, France Télévisions : aucun flux public lisible d'ici (DRM, France seulement), et le téléchargement
   d'archives vidéo a été refusé par la sécurité de la session. Leurs pages de pub n'ont donc pas été mesurées.
+- Second abonnement « Iron TV » (Xtream, variable `NEXTV_IRON_M3U_URL`, jamais écrite nulle part) : serveur derrière
+  Cloudflare, qui refuse le cloud (« Sorry, you have been blocked », playlist comme `player_api.php`, 5/12/2026). Sa liste
+  vient de la télé : Réglages › Playlist › « Envoyer la liste pour analyse » (3.0.42, `PlaylistOutline` : noms,
+  catégories, `tvg-id`, forme des adresses `live/u/p/123.ts`, sans serveur ni identifiants) → page filebin
+  `nixtv-liste-<code>`, fichier `liste.m3u.gz` (code de 8 signes affiché, en minuscules sans tiret dans l'adresse).
+  Rangement par l'appli : `PlaylistLineupTool` (`LINEUP_PLAYLIST` = adresse locale de la liste, `LINEUP_OUT` = TSV) ;
+  guide : `EpgProbeTool`.

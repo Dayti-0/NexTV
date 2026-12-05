@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.42
+- Réglages › Playlist : « Envoyer la liste pour analyse » envoie les noms des chaînes, films et séries de la playlist et leurs catégories (jamais l'adresse du serveur ni les identifiants) et affiche un code à donner à Claude, pour ranger une playlist dont le serveur refuse le cloud
+
 ## 3.0.41
 - Films : avec un gros catalogue, une catégorie de films s'ouvre et défile bien plus vite (elle ne parcourt plus tous les films à chaque page) ; « Tous les films », la recherche de films et la liste des catégories aussi, en moins marqué
 - Liste des chaînes : plus rapide quand la playlist a des chaînes au nom fait de symboles ou d'une simple qualité (« ★★★ », « FHD »)

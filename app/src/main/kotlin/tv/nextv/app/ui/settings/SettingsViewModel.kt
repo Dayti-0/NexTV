@@ -50,6 +50,7 @@ import tv.nextv.core.model.PlaylistSource
 import tv.nextv.core.model.SourceLocation
 import tv.nextv.core.net.DnsProvider
 import tv.nextv.core.net.ProxySettings
+import tv.nextv.core.source.PlaylistOutline
 import tv.nextv.core.source.XtreamAccount
 import tv.nextv.core.source.XtreamAccountInfo
 import tv.nextv.core.update.AppRelease
@@ -130,6 +131,19 @@ sealed interface AccountState {
 
     /** Le serveur n'a pas répondu. */
     data object Unavailable : AccountState
+}
+
+/** Envoi de la liste de la playlist active pour analyse (Réglages › Playlist). */
+sealed interface OutlineState {
+    data object Idle : OutlineState
+
+    data object Sending : OutlineState
+
+    /** Liste envoyée : code à donner (« K7M2-P9XQ »), nombre d'entrées. */
+    data class Sent(val code: String, val entries: Int) : OutlineState
+
+    /** Playlist injoignable ou envoi refusé. */
+    data object Failed : OutlineState
 }
 
 /** @property selected décodeur choisi, `null` : automatique. */
@@ -470,6 +484,29 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun refreshPlaylist() {
         state.value.playlist?.let { container.refreshController.refresh(it.id) }
+    }
+
+    private val mutableOutline = MutableStateFlow<OutlineState>(OutlineState.Idle)
+
+    /** Envoi de la liste de la playlist active pour analyse. */
+    val outline: StateFlow<OutlineState> = mutableOutline
+
+    /** Envoie la liste de la playlist active (noms et catégories, sans adresse ni identifiant) et donne son code. */
+    fun sendPlaylistOutline() {
+        val playlist = state.value.playlist ?: return
+        if (mutableOutline.value == OutlineState.Sending) return
+        mutableOutline.value = OutlineState.Sending
+        viewModelScope.launch {
+            mutableOutline.value = try {
+                val sent = container.playlistOutlineSender.send(playlist, repository.credentialsFor(playlist.id))
+                OutlineState.Sent(PlaylistOutline.display(sent.code), sent.entries)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                container.logger.warn("Settings", "Liste de la playlist non envoyée : ${e.javaClass.simpleName}")
+                OutlineState.Failed
+            }
+        }
     }
 
     /** Retélécharge le guide même s'il est récent. */
