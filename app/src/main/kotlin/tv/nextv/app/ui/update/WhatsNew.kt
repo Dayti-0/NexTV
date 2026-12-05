@@ -77,32 +77,38 @@ fun WhatsNewDialog(onDismiss: () -> Unit) {
     val preview = LocalInspectionMode.current
     LaunchedEffect(Unit) { if (!preview) okFocus.requestFocusWhenReady() }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.padding(24.dp).widthIn(max = 720.dp).ignoreHeldOk(),
-        ) {
-            Column(Modifier.padding(horizontal = 32.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    BrandMark(showName = true)
-                    Text(stringResource(R.string.whats_new_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                }
-                Text(stringResource(R.string.whats_new_intro), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    stringArrayResource(R.array.whats_new_items).forEach { item ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(Icons.Filled.Check, contentDescription = null, tint = NexTvColors.Live, modifier = Modifier.size(22.dp))
-                            Text(item, style = MaterialTheme.typography.bodyLarge)
-                        }
+        WhatsNewCard(onDismiss, okFocus)
+    }
+}
+
+/** Contenu de la fenêtre « Nouveautés » (seul dans les captures : la fenêtre n'y était pas toujours trouvée). */
+@Composable
+internal fun WhatsNewCard(onDismiss: () -> Unit, okFocus: FocusRequester = remember { FocusRequester() }) {
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.padding(24.dp).widthIn(max = 720.dp).ignoreHeldOk(),
+    ) {
+        Column(Modifier.padding(horizontal = 32.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                BrandMark(showName = true)
+                Text(stringResource(R.string.whats_new_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            }
+            Text(stringResource(R.string.whats_new_intro), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                stringArrayResource(R.array.whats_new_items).forEach { item ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Filled.Check, contentDescription = null, tint = NexTvColors.Live, modifier = Modifier.size(22.dp))
+                        Text(item, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
-                PillButton(
-                    stringResource(R.string.whats_new_ok),
-                    onDismiss,
-                    style = PillStyle.Primary,
-                    modifier = Modifier.focusRequester(okFocus),
-                )
             }
+            PillButton(
+                stringResource(R.string.whats_new_ok),
+                onDismiss,
+                style = PillStyle.Primary,
+                modifier = Modifier.focusRequester(okFocus),
+            )
         }
     }
 }

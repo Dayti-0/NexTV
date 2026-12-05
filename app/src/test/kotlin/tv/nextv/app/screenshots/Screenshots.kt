@@ -607,7 +607,11 @@ abstract class ScreenshotSuite(private val device: String) {
     /** Nouveautés de la 3.0, au premier lancement après la mise à jour. */
     @Test
     fun whatsNew() = capture("00_nouveautes") {
-        tv.nextv.app.ui.update.WhatsNewDialog(onDismiss = {})
+        // Contenu seul, sur le fond assombri d'une fenêtre : la fenêtre (`Dialog`) n'était pas toujours trouvée par
+        // Roborazzi sur la CI, même au second essai (5/12/2026).
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+            tv.nextv.app.ui.update.WhatsNewCard(onDismiss = {})
+        }
     }
 
     /** Rappel d'un programme qui commence, par-dessus l'écran. */
