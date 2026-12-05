@@ -75,9 +75,13 @@ private const val SHOWN_VERSION =
     "c.id = (SELECT v.id FROM channels v WHERE v.sourceId = c.sourceId AND v.kind = 'LIVE' AND v.itemKey = c.itemKey " +
         "ORDER BY (v.qualityRank = 5 AND $UHD_HIDDEN), v.isPrimary DESC, v.qualityRank DESC, v.position LIMIT 1)"
 
-/** `b` : autre version visible de la même chaîne, mieux classée que `c` (qualité, puis ordre de la playlist). */
+/**
+ * `b` : autre version visible de la même chaîne, mieux classée que `c` (qualité, puis ordre de la playlist). Chaîne
+ * sans clé de version (nom fait de symboles, « FHD » seul) : aucune, sans rien parcourir (`c.variantKey`, vu une fois
+ * pour toutes ; vu sur `b`, chacune parcourait tous les films et séries, qui n'ont pas de clé).
+ */
 private const val BETTER_VERSION =
-    "b.sourceId = c.sourceId AND b.kind = 'LIVE' AND b.variantKey = c.variantKey AND b.variantKey != '' " +
+    "b.sourceId = c.sourceId AND b.kind = 'LIVE' AND b.variantKey = c.variantKey AND c.variantKey != '' " +
         "AND (b.qualityRank > c.qualityRank OR (b.qualityRank = c.qualityRank AND b.position < c.position)) " +
         "AND NOT (b.qualityRank = 5 AND $UHD_HIDDEN)"
 
@@ -181,10 +185,19 @@ private const val MOVIE_GROUP_VISIBLE = "IFNULL(c.groupTitle, '') NOT IN $HIDDEN
 private const val PREFERRED_COPY =
     "b.sourceId = c.sourceId AND b.kind = 'MOVIE' AND b.itemKey = c.itemKey AND (b.isPrimary = 1 OR b.position < c.position)"
 
+/** Autre copie du film `c`, dans la même catégorie, affichée à sa place. */
+private const val COPY_SHOWN_IN_GROUP =
+    "EXISTS (SELECT 1 FROM channels b WHERE $PREFERRED_COPY AND IFNULL(b.groupTitle, '') = IFNULL(c.groupTitle, ''))"
+
 /** Film `c` affiché dans sa catégorie : une ligne par film de la catégorie. */
-private const val MOVIE_IN_GROUP =
-    "(c.isPrimary = 1 OR NOT EXISTS (SELECT 1 FROM channels b WHERE $PREFERRED_COPY " +
-        "AND IFNULL(b.groupTitle, '') = IFNULL(c.groupTitle, '')))"
+private const val MOVIE_IN_GROUP = "(c.isPrimary = 1 OR NOT $COPY_SHOWN_IN_GROUP)"
+
+/**
+ * Catégories de films ou de séries (`:kind`) : une ligne par film ([MOVIE_IN_GROUP]), par série (son premier épisode).
+ * Pas de `CASE :kind` : dans un CASE, SQLite calcule les deux côtés d'un OR pour chaque ligne, et cherchait les copies de
+ * chacun des films (liste des catégories de films 3 à 4 fois plus lente).
+ */
+private const val SHOWN_IN_KIND_GROUP = "(c.isPrimary = 1 OR (:kind = 'MOVIE' AND NOT $COPY_SHOWN_IN_GROUP))"
 
 /**
  * Film `c` affiché hors catégories masquées (« Tous les films », recherche, nouveautés) : une ligne par film.
@@ -204,6 +217,17 @@ private const val MOVIE_QUALITY =
         "AND b.kind = 'MOVIE' AND b.itemKey = c.itemKey AND b.qualityRank < 5 ORDER BY b.qualityRank DESC, b.position LIMIT 1), c.quality) " +
         "ELSE c.quality END AS quality"
 
+/**
+ * Film `c` trouvé par la recherche `:query` : dans son titre, sans accents dans sa clé (`:key`), ou dans son nom ou
+ * celui d'une de ses copies. Les autres copies ne sont cherchées que pour un film qui en a (`variantCount`) : sinon la
+ * recherche fouillait les copies de chacun des films.
+ */
+private const val MOVIE_MATCHES =
+    """(:query = '' OR c.title LIKE '%' || :query || '%' ESCAPE '\' OR c.name LIKE '%' || :query || '%' ESCAPE '\'
+        OR (:key != '' AND c.itemKey LIKE 'movie:%' || :key || '%')
+        OR (c.variantCount > 1 AND EXISTS (SELECT 1 FROM channels o WHERE o.sourceId = c.sourceId AND o.kind = 'MOVIE'
+          AND o.itemKey = c.itemKey AND o.name LIKE '%' || :query || '%' ESCAPE '\')))"""
+
 /** Colonnes d'un film dans les listes ([MovieRow]). */
 private const val MOVIE_COLUMNS = "c.id, c.title, c.year, c.logoUrl, c.groupTitle, c.itemKey, c.streamSupport, $MOVIE_QUALITY"
 
@@ -212,9 +236,13 @@ private const val MOVIE_COLUMNS = "c.id, c.title, c.year, c.logoUrl, c.groupTitl
  * ligne par l'index des clés (sans statistiques, SQLite parcourrait sinon toutes les chaînes).
  */
 
-/** `c` affichée dans la liste : catégorie `:group` si `:filterGroup` vaut 1, sinon toutes. */
+/**
+ * `c` affichée dans la liste : catégorie `:group` si `:filterGroup` vaut 1, sinon toutes. Pas de CASE : SQLite y calcule
+ * les deux côtés d'un AND, et cherchait la meilleure version de chaque chaîne, même hors de la catégorie (zapping et menu
+ * d'une catégorie : toutes les chaînes de la playlist examinées).
+ */
 private const val LISTED =
-    "$NOT_HIDDEN AND CASE WHEN :filterGroup = 1 THEN IFNULL(c.listGroup, '') = :group AND $BEST_IN_GROUP ELSE $BEST_VISIBLE END"
+    "$NOT_HIDDEN AND (:filterGroup = 1 AND IFNULL(c.listGroup, '') = :group AND $BEST_IN_GROUP OR :filterGroup != 1 AND $BEST_VISIBLE)"
 
 /**
  * Programme en cours (`p`) de la chaîne `c` à l'heure `:now`, dans le guide en vigueur de sa playlist ; absent
@@ -555,7 +583,7 @@ interface ChannelDao {
         SELECT c.groupTitle AS title, COUNT(*) AS count
         FROM channels c
         WHERE c.sourceId = :sourceId AND c.kind = :kind
-          AND CASE :kind WHEN 'MOVIE' THEN $MOVIE_IN_GROUP ELSE c.isPrimary = 1 END
+          AND $SHOWN_IN_KIND_GROUP
           AND IFNULL(c.groupTitle, '') NOT IN $HIDDEN_KIND_GROUPS
         GROUP BY c.groupTitle ORDER BY MIN(c.position)
         """,
@@ -608,7 +636,7 @@ interface ChannelDao {
             ) AS hidden
         FROM channels c
         WHERE c.sourceId = :sourceId AND c.kind = :kind
-          AND CASE :kind WHEN 'MOVIE' THEN $MOVIE_IN_GROUP ELSE c.isPrimary = 1 END
+          AND $SHOWN_IN_KIND_GROUP
           AND NOT (c.french = 0 AND $FOREIGN_HIDDEN)
         GROUP BY c.groupTitle ORDER BY MIN(c.position)
         """,
@@ -745,26 +773,38 @@ interface ChannelDao {
     )
     fun observeChannelsByKey(sourceId: Long, itemKeys: List<String>, now: Long): Flow<List<ChannelListRow>>
 
+    /**
+     * Films d'une catégorie ([group] ; "" : sans catégorie). Requête à part de [pageAllMovies] : écrite ainsi, la
+     * catégorie se lit dans l'index ; un seul filtre « catégorie ou tous » faisait parcourir tous les films à chaque page
+     * (~30 fois plus lent pour 40 000 films).
+     */
     @Query(
         """
         SELECT $MOVIE_COLUMNS FROM channels c
-        WHERE c.sourceId = :sourceId AND c.kind = 'MOVIE' AND $MOVIE_GROUP_VISIBLE
-          AND (:query = '' OR c.title LIKE '%' || :query || '%' ESCAPE '\'
-            OR (:key != '' AND c.itemKey LIKE 'movie:%' || :key || '%')
-            OR EXISTS (SELECT 1 FROM channels o WHERE o.sourceId = c.sourceId AND o.kind = 'MOVIE' AND o.itemKey = c.itemKey
-              AND o.name LIKE '%' || :query || '%' ESCAPE '\'))
-          AND CASE WHEN :filterGroup = 1 THEN IFNULL(c.groupTitle, '') = :group AND $MOVIE_IN_GROUP ELSE $MOVIE_VISIBLE END
+        WHERE c.sourceId = :sourceId AND c.kind = 'MOVIE' AND (c.groupTitle = :group OR (:group = '' AND c.groupTitle IS NULL))
+          AND $MOVIE_GROUP_VISIBLE AND $MOVIE_MATCHES AND $MOVIE_IN_GROUP
         ORDER BY $SEEN_LAST, c.position
         """,
     )
-    fun pageMovies(sourceId: Long, filterGroup: Int, group: String, query: String, key: String): PagingSource<Int, MovieRow>
+    fun pageGroupMovies(sourceId: Long, group: String, query: String, key: String): PagingSource<Int, MovieRow>
+
+    /** Tous les films hors catégories masquées (voir [pageGroupMovies]). */
+    @Query(
+        """
+        SELECT $MOVIE_COLUMNS FROM channels c
+        WHERE c.sourceId = :sourceId AND c.kind = 'MOVIE' AND $MOVIE_GROUP_VISIBLE AND $MOVIE_MATCHES AND $MOVIE_VISIBLE
+        ORDER BY $SEEN_LAST, c.position
+        """,
+    )
+    fun pageAllMovies(sourceId: Long, query: String, key: String): PagingSource<Int, MovieRow>
 
     /**
-     * Films de la catégorie, une ligne par film : [query] cherché dans le titre, sans accents dans la clé du film
-     * (« a la derive » trouve « À la dérive »), et dans le nom de ses copies (« The Virtuoso », rangé sous « Le Virtuose »).
+     * Films de la catégorie ([filterGroup] 1) ou tous, une ligne par film : [query] cherché dans le titre, sans accents
+     * dans la clé du film (« a la derive » trouve « À la dérive »), et dans le nom de ses copies (« The Virtuoso », rangé
+     * sous « Le Virtuose »).
      */
     fun pageMovies(sourceId: Long, filterGroup: Int, group: String, query: String): PagingSource<Int, MovieRow> =
-        pageMovies(sourceId, filterGroup, group, query, searchKey(query))
+        if (filterGroup == 1) pageGroupMovies(sourceId, group, query, searchKey(query)) else pageAllMovies(sourceId, query, searchKey(query))
 
     @Query(
         """

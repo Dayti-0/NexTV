@@ -194,6 +194,17 @@ Sources : code, tests (Robolectric), captures de la CI (`screenshots`) et rappor
   l'abonnement était terminé ou ses connexions prises → état du compte lu (`player_api.php`, `explainRefusal`,
   `describeAccountRefusal`) et ajouté au message tant qu'il est affiché. Fiche Xtream d'une série lue deux fois
   (`parseSeriesInfo` : un `JSONObject` pour les épisodes, un autre pour l'identifiant TMDB) → une seule.
+- ☑ (3.0.41) Requêtes des listes mesurées sur une grosse playlist fabriquée (`ListQueryProbeTest`, outil ignoré sans
+  `LIST_PROBE` : 2 000 chaînes, 40 000 films, 30 000 épisodes). Films : un seul filtre « catégorie ou tous » (`CASE`)
+  empêchait d'utiliser l'index des catégories, et dans un `CASE` SQLite calcule les deux côtés d'un OR, donc cherchait
+  les copies de chaque film → requêtes à part (`pageGroupMovies`, `pageAllMovies`) : une catégorie 200 → 11 ms, tous
+  220 → 65 ms ; recherche dans le nom des autres copies seulement pour un film qui en a (`variantCount`) : 240 → 124 ms ;
+  catégories de films sans `CASE` (`SHOWN_IN_KIND_GROUP`) : 104 → 30 ms. Chaînes sans clé de version (nom fait de
+  symboles, « FHD » seul) : chacune parcourait tous les films et séries (`BETTER_VERSION` testait la clé sur `b`) ; 16
+  d'entre elles rendaient la liste 6 à 10 fois plus lente. Liste d'une catégorie de chaînes et zapping (`LISTED`) : même
+  `CASE`, la meilleure version de chaque chaîne était cherchée hors de la catégorie aussi → `OR` dans le `WHERE` (13 000
+  chaînes en 40 catégories d'un seul tenant : catégorie 17 → 8 ms, chaîne suivante depuis la fin d'une catégorie
+  13 → 4 ms). Séries : déjà rapides, inchangées.
 - Vérifié sans défaut : guide et « Ce soir » (soirées, doublons, retour sur le programme ouvert), recherche (accents,
   `LIKE` échappé), replay (adresses Xtream, HLS puis flux continu), lecture des playlists M3U (options VLC, Kodi, BOM),
   démarrage (relecture de la playlist notée seulement une fois réussie).

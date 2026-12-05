@@ -4,6 +4,11 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.41
+- Films : avec un gros catalogue, une catégorie de films s'ouvre et défile bien plus vite (elle ne parcourt plus tous les films à chaque page) ; « Tous les films », la recherche de films et la liste des catégories aussi, en moins marqué
+- Liste des chaînes : plus rapide quand la playlist a des chaînes au nom fait de symboles ou d'une simple qualité (« ★★★ », « FHD »)
+- Chaînes : avec une grosse playlist, une catégorie s'ouvre deux fois plus vite, et le zapping à la fin d'une catégorie trois fois plus vite
+
 ## 3.0.40
 - Chaîne refusée par le serveur (« Accès au flux refusé ») : le message dit aussi pourquoi quand l'abonnement l'explique (abonnement terminé et depuis quand, suspendu, identifiant refusé, ou toutes ses connexions déjà prises)
 - Fiche d'une série : sa fiche sur le serveur de l'abonnement est lue une seule fois au lieu de deux (moins de mémoire pour une longue série)
