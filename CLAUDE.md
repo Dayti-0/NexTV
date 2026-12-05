@@ -638,3 +638,5 @@ Commandes :
   réponse (attendue au démarrage tant qu'aucun n'est connu, puis gardée dans le fichier). 3.0.46, à sa demande : ensuite, pas de
   question à chaque démarrage ; redemandée quand la playlist ne charge plus (`followMoved`, `StartupViewModel`) et au plus une
   fois par jour en arrière-plan (`checkDue`). King : son appli demande ses serveurs en https (api02.ottrun.com), illisible.
+  Serveur King vu à Wireshark le 5/12/2026 (celui de l'appli King, port 80, autre que celui de la playlist enregistrée) : secret
+  `NEXTV_KING_NEW_SERVERS`, lu devant `NEXTV_KING_SERVERS` (que l'utilisateur ne peut pas relire pour le compléter).

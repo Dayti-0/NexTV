@@ -129,6 +129,8 @@ jobs:
           NEXTV_AUDD_API_KEY: ${{ secrets.NEXTV_AUDD_API_KEY }}
           # Serveurs du fournisseur King (onglet « King » : identifiant et mot de passe seulement).
           NEXTV_KING_SERVERS: ${{ secrets.NEXTV_KING_SERVERS }}
+          # Serveurs King ajoutés après coup, placés devant ceux de NEXTV_KING_SERVERS.
+          NEXTV_KING_NEW_SERVERS: ${{ secrets.NEXTV_KING_NEW_SERVERS }}
           # Serveurs du fournisseur Iron TV (onglet « Iron »), de la même façon.
           NEXTV_IRON_SERVERS: ${{ secrets.NEXTV_IRON_SERVERS }}
           # Adresses où les applis d'origine demandent leurs serveurs du moment (suivi des changements de serveur).

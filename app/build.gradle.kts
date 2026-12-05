@@ -37,8 +37,10 @@ android {
 
         // Serveurs du fournisseur King (secret CI, jamais dans le dépôt public) : principal puis secours, séparés par
         // des espaces, virgules ou retours à la ligne. Vide : pas d'onglet « King ».
-        val kingServers = providers.environmentVariable("NEXTV_KING_SERVERS").orNull.orEmpty()
-            .split(Regex("[\\s,;]+")).filter { it.isNotBlank() }.joinToString(" ") { it.replace("\"", "").replace("\\", "") }
+        // Serveurs King ajoutés après coup (secret `NEXTV_KING_NEW_SERVERS`, sans retaper l'autre) : placés devant.
+        val kingServers = listOf("NEXTV_KING_NEW_SERVERS", "NEXTV_KING_SERVERS")
+            .joinToString(" ") { providers.environmentVariable(it).orNull.orEmpty() }
+            .split(Regex("[\\s,;]+")).filter { it.isNotBlank() }.distinct().joinToString(" ") { it.replace("\"", "").replace("\\", "") }
         buildConfigField("String", "KING_SERVERS", "\"$kingServers\"")
         // Serveurs du fournisseur Iron TV, de la même façon (secret CI `NEXTV_IRON_SERVERS`). Vide : pas d'onglet « Iron ».
         val ironServers = providers.environmentVariable("NEXTV_IRON_SERVERS").orNull.orEmpty()
