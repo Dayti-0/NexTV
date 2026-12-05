@@ -23,8 +23,8 @@ import tv.nextv.core.io.LoadStep
 import tv.nextv.core.io.ProgressListener
 import tv.nextv.core.epg.EpgImporter
 import tv.nextv.core.model.ContentKind
-import tv.nextv.core.model.SourceLocation
 import tv.nextv.core.repository.RefreshResult
+import tv.nextv.core.source.Mirrors
 
 enum class StartupStep { PREPARING, PLAYLIST, SAVING, EPG_DOWNLOAD, EPG_IMPORT, READY }
 
@@ -89,21 +89,20 @@ class StartupViewModel(
 
     private suspend fun run() {
         report(StartupStep.PREPARING, 0f)
-        // Playlists King et Iron : serveurs du moment demandés au fournisseur, comme son application (attendus au plus
-        // quelques secondes quand il le faut, sinon en arrière-plan), puis adresse et serveurs de
-        // secours à jour. Une playlist dont le serveur n'est plus annoncé passe sur le nouveau et se relit.
+        // Playlists King et Iron : derniers serveurs connus repris tout de suite. Le fournisseur n'est interrogé (comme son
+        // application) que si aucun serveur n'est connu (réponse attendue), sinon au plus une fois par jour en arrière-plan,
+        // ou quand la playlist ne charge plus (plus bas). Une playlist dont le serveur n'est plus annoncé passe sur le
+        // nouveau et se relit.
         val hosts = container.providerHosts
         withContext(Dispatchers.IO) { runCatching { hosts.restore() } }
-        val followedPlaylist = hosts.followed.isNotEmpty() && container.playlistStore.getSources().any { source ->
-            val url = (source.location as? SourceLocation.Remote)?.url
-            url != null && hosts.followed.any { it.owns(url) }
-        }
-        // Fournisseur dont aucun serveur n'est encore connu (application fabriquée sans eux, premier lancement) : sa réponse
-        // est attendue aussi, sinon ni son onglet ni ses playlists ne seraient reconnus à ce lancement.
-        if (followedPlaylist || hosts.followed.any { !it.available }) {
+        if (hosts.mustAsk) {
             withTimeoutOrNull((ProviderHosts.LOOKUP_TIMEOUT_SECONDS + 1) * 1000) { runCatching { hosts.refresh() } }
-        } else if (hosts.followed.isNotEmpty()) {
-            container.applicationScope.launch { runCatching { hosts.refresh() } }
+        } else if (hosts.checkDue()) {
+            container.applicationScope.launch {
+                if (runCatching { hosts.refresh() }.getOrDefault(false)) {
+                    for (provider in integratedProviders) runCatching { provider.syncMirrors(container.playlistStore) }
+                }
+            }
         }
         val moved = mutableSetOf<Long>()
         for (provider in integratedProviders) runCatching { moved += provider.syncMirrors(container.playlistStore) }
@@ -141,7 +140,15 @@ class StartupViewModel(
             // Jamais pendant une lecture : lancée avant la fin de l'actualisation, celle-ci reprend après (un film
             // regardé en même temps s'arrêtait et reprenait toutes les quelques secondes).
             if (stale) {
-                container.refreshController.refresh(source.id, background = true) { recordVersions(it, true) }
+                container.refreshController.refresh(source.id, background = true) { result ->
+                    recordVersions(result, true)
+                    // King / Iron qui ne charge plus : nouveau serveur demandé au fournisseur, playlist relue dessus.
+                    if (result is RefreshResult.Failure && Mirrors.isServerProblem(result.error) &&
+                        hosts.followMoved(container.playlistStore, source.id)
+                    ) {
+                        container.refreshController.refresh(source.id, background = true) { recordVersions(it, true) }
+                    }
+                }
             } else {
                 container.refreshController.refreshEpg(source.id, force = reimportGuide, background = true) { recordVersions(it, false) }
             }
@@ -149,7 +156,13 @@ class StartupViewModel(
             return
         }
         // Premier chargement, ou adresse modifiée : playlist puis guide, avec la progression à l'écran.
-        val result = container.sourceRepository.refresh(source.id, includeEpg = true, progress = listener)
+        var result = container.sourceRepository.refresh(source.id, includeEpg = true, progress = listener)
+        // King / Iron qui ne charge plus : le fournisseur a peut-être changé de serveur ; nouveau serveur demandé, un essai.
+        if (result is RefreshResult.Failure && Mirrors.isServerProblem(result.error) &&
+            hosts.followMoved(container.playlistStore, source.id)
+        ) {
+            result = container.sourceRepository.refresh(source.id, includeEpg = true, progress = listener)
+        }
         recordVersions(result, true)
         if (result is RefreshResult.Failure) {
             val message = resources.describe(result.error)

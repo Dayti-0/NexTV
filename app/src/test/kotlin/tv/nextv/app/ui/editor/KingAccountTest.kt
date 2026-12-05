@@ -255,6 +255,55 @@ class KingAccountTest {
         }
     }
 
+    /**
+     * Serveur connu : rien n'est redemandé au démarrage, sauf une vérification par jour ; la playlist ne charge plus →
+     * le fournisseur est interrogé et elle passe sur le serveur annoncé. Une autre playlist n'est jamais touchée.
+     */
+    @Test
+    fun `the provider is asked again only once a day or when its playlist stops loading`() = runBlocking {
+        val lookup = MockWebServer()
+        lookup.enqueue(MockResponse.Builder().body("""{"su":"http:\/\/iron-new.test:8080"}""").build())
+        lookup.enqueue(MockResponse.Builder().body("""{"su":"http:\/\/iron-newer.test:8080"}""").build())
+        lookup.start()
+        val previousLookup = Iron.hostLookup
+        try {
+            var now = 1_000_000_000_000L
+            Iron.servers = emptyList()
+            Iron.hostLookup = lookup.url("/api/host.php").toString()
+            val container = AppContainer(RuntimeEnvironment.getApplication())
+            val store = container.playlistStore
+            val directory = java.io.File(RuntimeEnvironment.getApplication().filesDir, "providers-daily")
+            val hosts = tv.nextv.app.ProviderHosts(directory, { okhttp3.OkHttpClient() }, { listOf(Iron) }, { now })
+
+            // Premier lancement : aucun serveur, il faut demander.
+            assertTrue(hosts.mustAsk)
+            assertTrue(hosts.refresh())
+            assertTrue(!hosts.mustAsk)
+            assertTrue(!hosts.checkDue())
+            now += 25L * 60 * 60 * 1000
+            assertTrue(hosts.checkDue())
+
+            val iron = container.sourceRepository.add(
+                SourceInput("Iron TV", SourceLocation.Remote("http://iron-new.test:8080/get.php?username=moi&password=secret&type=m3u_plus")),
+            )
+            val other = container.sourceRepository.add(SourceInput("Autre", SourceLocation.Remote("http://autre.test/get.php?username=a&password=b")))
+            assertTrue(!hosts.followMoved(store, other))
+            assertEquals(1, lookup.requestCount)
+
+            // La playlist Iron ne charge plus : nouveau serveur demandé, playlist déplacée.
+            assertTrue(hosts.followMoved(store, iron))
+            assertEquals(
+                "http://iron-newer.test:8080/get.php?username=moi&password=secret&type=m3u_plus",
+                (store.getSource(iron)!!.location as SourceLocation.Remote).url,
+            )
+            assertTrue(!hosts.checkDue())
+        } finally {
+            Iron.hostLookup = previousLookup
+            Iron.formerServers = emptyList()
+            lookup.close()
+        }
+    }
+
     @Test
     fun `only bare server addresses are read from a lookup answer`() {
         assertEquals(

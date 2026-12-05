@@ -635,4 +635,6 @@ Commandes :
   dans `files/providers/` ; une playlist sur un serveur qui n'est plus annoncé passe sur le nouveau (`syncMirrors`,
   `formerServers`) et se relit. Lecture des réponses : `announcedServers` (adresses sans chemin).
   Le 5/12/2026, l'utilisateur a supprimé le secret `NEXTV_IRON_SERVERS` : Iron ne connaît ses serveurs que par cette
-  réponse (attendue au démarrage tant qu'aucun n'est connu, puis gardée dans le fichier).
+  réponse (attendue au démarrage tant qu'aucun n'est connu, puis gardée dans le fichier). 3.0.46, à sa demande : ensuite, pas de
+  question à chaque démarrage ; redemandée quand la playlist ne charge plus (`followMoved`, `StartupViewModel`) et au plus une
+  fois par jour en arrière-plan (`checkDue`). King : son appli demande ses serveurs en https (api02.ottrun.com), illisible.
