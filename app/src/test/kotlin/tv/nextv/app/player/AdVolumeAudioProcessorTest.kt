@@ -35,7 +35,12 @@ import kotlin.random.Random
 class AdVolumeAudioProcessorTest {
 
     private val random = Random(5)
-    private val control = AdVolumeControl().apply { enabled = true }
+    // Son entendu daté par l'horloge simulée de l'essai : avec celle de la machine, une machine de CI démarrée depuis peu
+    // (horloge plus petite que le temps simulé) voyait « pas de son » (échecs au hasard sur la CI, 5/12/2026).
+    private val control = AdVolumeControl().apply {
+        enabled = true
+        soundClock = { now }
+    }
     private val processor = AdVolumeAudioProcessor(control).apply {
         configure(AudioProcessor.AudioFormat(SAMPLE_RATE, 2, C.ENCODING_PCM_16BIT))
         flush()
