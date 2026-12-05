@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import tv.nextv.app.Iron
 import tv.nextv.app.King
 import tv.nextv.app.R
 import tv.nextv.app.ui.common.appViewModel
@@ -190,6 +191,9 @@ fun SourceEditorContent(
                                 if (King.available || state.mode == LocationMode.KING) {
                                     add(ModeChoice(LocationMode.KING, Icons.Filled.Star, R.string.editor_mode_king_short, R.string.editor_mode_king_hint))
                                 }
+                                if (Iron.available || state.mode == LocationMode.IRON) {
+                                    add(ModeChoice(LocationMode.IRON, Icons.Filled.Star, R.string.editor_mode_iron_short, R.string.editor_mode_king_hint))
+                                }
                                 add(ModeChoice(LocationMode.FILE, NexTvIcons.Folder, R.string.editor_mode_file_short, R.string.editor_mode_file_hint))
                             }
                             val perRow = if (window.widthDp < 600 && modes.size > 3) 2 else modes.size
@@ -221,7 +225,8 @@ fun SourceEditorContent(
                                     serverError = errorText(SourceInputField.LOCATION),
                                     usernameMissing = state.errors.containsKey(SourceInputField.USERNAME),
                                 )
-                                LocationMode.KING -> KingFields(
+                                LocationMode.KING, LocationMode.IRON -> KingFields(
+                                    help = stringResource(if (state.mode == LocationMode.IRON) R.string.editor_iron_help else R.string.editor_king_help),
                                     state = state,
                                     onEdit = onEdit,
                                     usernameMissing = state.errors.containsKey(SourceInputField.USERNAME),
@@ -252,13 +257,13 @@ fun SourceEditorContent(
                                 UserAgentFields(state, onEdit, errorText(SourceInputField.USER_AGENT))
                             }
                         }
-                        if (state.mode == LocationMode.XTREAM || state.mode == LocationMode.KING) {
+                        if (state.mode == LocationMode.XTREAM || state.mode.provider != null) {
                             SectionCard(stringResource(R.string.editor_section_connection), icon = Icons.Filled.Lock) {
                                 UserAgentFields(state, onEdit, errorText(SourceInputField.USER_AGENT))
                             }
                         }
-                        // King : serveurs de secours intégrés, rien à saisir.
-                        if (state.mode != LocationMode.FILE && state.mode != LocationMode.KING) {
+                        // King, Iron : serveurs de secours intégrés, rien à saisir.
+                        if (state.mode != LocationMode.FILE && state.mode.provider == null) {
                             SectionCard(
                                 stringResource(R.string.editor_section_mirrors),
                                 subtitle = stringResource(R.string.editor_mirrors_help),
@@ -445,11 +450,11 @@ private fun XtreamFields(
 
 private class ModeChoice(val mode: LocationMode, val icon: ImageVector, val title: Int, val hint: Int)
 
-/** Compte King : identifiant et mot de passe seulement, les serveurs sont dans l'application. */
+/** Compte King ou Iron : identifiant et mot de passe seulement, les serveurs sont dans l'application. */
 @Composable
-private fun KingFields(state: EditorState, onEdit: ((EditorState) -> EditorState) -> Unit, usernameMissing: Boolean) {
+private fun KingFields(help: String, state: EditorState, onEdit: ((EditorState) -> EditorState) -> Unit, usernameMissing: Boolean) {
     Text(
-        stringResource(R.string.editor_king_help),
+        help,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

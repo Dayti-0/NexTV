@@ -40,6 +40,10 @@ android {
         val kingServers = providers.environmentVariable("NEXTV_KING_SERVERS").orNull.orEmpty()
             .split(Regex("[\\s,;]+")).filter { it.isNotBlank() }.joinToString(" ") { it.replace("\"", "").replace("\\", "") }
         buildConfigField("String", "KING_SERVERS", "\"$kingServers\"")
+        // Serveurs du fournisseur Iron TV, de la même façon (secret CI `NEXTV_IRON_SERVERS`). Vide : pas d'onglet « Iron ».
+        val ironServers = providers.environmentVariable("NEXTV_IRON_SERVERS").orNull.orEmpty()
+            .split(Regex("[\\s,;]+")).filter { it.isNotBlank() }.joinToString(" ") { it.replace("\"", "").replace("\\", "") }
+        buildConfigField("String", "IRON_SERVERS", "\"$ironServers\"")
 
         // Dépôt GitHub dont les versions publiées servent de mises à jour (lecture anonyme : dépôt public).
         val updateRepository = providers.gradleProperty("nextv.updateRepo").orNull ?: "Dayti-0/NexTV"

@@ -80,12 +80,14 @@ object ChannelNames {
         val own = identityWords(COUNTRY_TAG.replace(channelName, " "))
         if (own.isEmpty() || guideNames.isEmpty()) return false
         val ownJoined = own.joinToString("")
+        // Numéros écrits en chiffres dans le nom : « Game One » ne partage pas le « 1 » de « 01TV » (Tech&Co).
+        val ownDigits = tokens(COUNTRY_TAG.replace(channelName, " ")).filter { it.all(Char::isDigit) }.toSet()
         return guideNames.all { guideName ->
             val guide = identityWords(CAMEL_CASE.replace(guideName, " "))
             if (guide.isEmpty()) return@all false
             val guideJoined = guide.joinToString("")
             val shared = own.intersect(guide.toSet())
-            val sameWord = shared.any { it.all(Char::isDigit) || it !in GROUP_WORDS }
+            val sameWord = shared.any { if (it.all(Char::isDigit)) it in ownDigits else it !in GROUP_WORDS }
             val glued = minOf(ownJoined.length, guideJoined.length) >= 2 && (ownJoined in guideJoined || guideJoined in ownJoined)
             !sameWord && !glued
         }
@@ -255,6 +257,11 @@ object ChannelNames {
         "Nouvelle Caledonie Premiere" to listOf("Nouvelle Caledonie 1ère"),
         "Wallis et Futuna Premiere" to listOf("Wallis et Futuna 1ère"),
         "Saint Pierre et Miquelon Premiere" to listOf("Saint Pierre et Miquelon 1ère"),
+        // Iron TV : chaînes écrites sans leur « + ».
+        "Infosport" to listOf("InfosportPlus", "Infosport+"),
+        "Teletoon" to listOf("TeleToonPlus", "TéléToon+"),
+        "Nick4teens" to listOf("Nickelodeon4Teen", "Nickelodeon Teen"),
+        "Sport en FR" to listOf("Sport en France"),
         "Le Figaro Paris" to listOf("Le Figaro TV Ile-de-France", "Le Figaro TV", "BFM Paris Ile-de-France", "BFM Paris"),
     ).mapNotNull { (alias, targets) -> key(alias)?.let { it to targets.mapNotNull(::key) } }.toMap()
 }

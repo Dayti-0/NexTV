@@ -9,6 +9,69 @@ import tv.nextv.core.model.ContentKind
  */
 object LiveVariants {
 
+    /**
+     * Nom de chaîne lisible quand la playlist écrit les mots séparés par des points, sans espace (Iron TV :
+     * « FR:Canal.Cinema.QHD » → « FR: Canal Cinema QHD », « beIN:Sport1.4K » → « beIN: Sport1 4K ») : les points entre
+     * deux mots deviennent des espaces, et une espace suit le pays écrit en tête (« FR:Netflix » → « FR: Netflix »). Les
+     * points d'un nom qui a déjà des espaces restent (« Reggae.fr Webradio ») ; « FR| TF1 FHD » ne change pas.
+     */
+    fun readableName(name: String): String {
+        val prefix = DOTTED_PREFIX.find(name)
+        val rest = prefix?.let { name.substring(it.range.last + 1) } ?: name
+        val dotted = '.' in rest && rest.isNotBlank() && rest.trim().none { it.isWhitespace() } && DOT_BETWEEN_WORDS.containsMatchIn(rest)
+        val words = if (dotted) rest.trim().split('.').filter { it.isNotBlank() }.joinToString(" ") else rest
+        val spaced = when {
+            prefix != null && (dotted || prefix.value.last() == ':') -> "${prefix.groupValues[1]}: ${words.trim()}"
+            dotted -> words
+            else -> name
+        }
+        return TYPOS.fold(spaced) { text, (wrong, right) -> if (wrong.containsMatchIn(text)) wrong.replace(text, right) else text }
+    }
+
+    /**
+     * Fautes de frappe et noms raccourcis de la playlist Iron TV, corrigés pour que la chaîne soit reconnue comme dans les
+     * autres playlists (rubrique, nom propre, guide) : « Lige1+2 » → « Ligue1+ 2 », « Canal Cinema » → « Canal+ Cinema »,
+     * « TF1 F S » → « TF1 Series Films », « Equipe21 » → « L'Equipe »…
+     */
+    private val TYPOS: List<Pair<Regex, String>> = listOf(
+        Regex("""\bLige1\+\s*""", RegexOption.IGNORE_CASE) to "Ligue 1+ ",
+        Regex("""\bLige1\b""", RegexOption.IGNORE_CASE) to "Ligue 1+",
+        Regex("""\bDisny\+\s*""", RegexOption.IGNORE_CASE) to "Disney+ ",
+        Regex("""\bDecouerte\b""", RegexOption.IGNORE_CASE) to "Decouverte",
+        Regex("""\bTeleTonn""", RegexOption.IGNORE_CASE) to "Teletoon",
+        Regex("""\bCartonito\b""", RegexOption.IGNORE_CASE) to "Cartoonito",
+        Regex("""\bRMC Sp Live\s*""", RegexOption.IGNORE_CASE) to "RMC Sport Live ",
+        Regex("""\bTF1\s+(?:S\s*F|F\s*S)\b""", RegexOption.IGNORE_CASE) to "TF1 Series Films",
+        Regex("""\bL?'?Equipe\s*21\b""", RegexOption.IGNORE_CASE) to "L'Equipe",
+        Regex("""\bLEquipe\b""", RegexOption.IGNORE_CASE) to "L'Equipe",
+        // « FR: Planet+ » (pas « Animal Planet » ni « AL: Planet »).
+        Regex("""^(\s*FR:\s*)Planet(?=\+|\s|$)""", RegexOption.IGNORE_CASE) to "$1Planete",
+        Regex("""\bSciences\s+(?:et\s+)?Vie\b""", RegexOption.IGNORE_CASE) to "Science et Vie",
+        // « Canal » seul pour Canal+ (« FR: Canal Cinema SD », « FR: Canal HD ») ; pas Canal J, Canal 32, Canal News…
+        Regex(
+            """^(\s*FR:\s*)Canal(?=\s+(?:Cinema|Docs|Kids|Box\w*|Grand|Sport|Foot|Series|SD|HD|FHD|QHD|UHD|4K)\b|\s*$)""",
+            RegexOption.IGNORE_CASE,
+        ) to "$1Canal+",
+        // « FR: Novo 4k », « FR: Paris 4k » : Novo19, Paris Première (rien d'autre que la qualité après le nom).
+        Regex("""^(\s*FR:\s*)Novo(?=\s+(?:SD|HD|FHD|QHD|UHD|4K)\s*$|\s*$)""", RegexOption.IGNORE_CASE) to "$1Novo19",
+        Regex("""^(\s*FR:\s*)Paris(?=\s+(?:SD|HD|FHD|QHD|UHD|4K)\s*$|\s*$)""", RegexOption.IGNORE_CASE) to "$1Paris Premiere",
+        Regex("""^(\s*FR:\s*)Toute histoire\b""", RegexOption.IGNORE_CASE) to "$1Toute l'Histoire",
+        // Chaînes Canal+ écrites d'un seul mot (« Canal+Live1 », « Canal+360 », « Canal+Pre league »).
+        Regex("""^(\s*FR:\s*)Canal\+\s*360\b""", RegexOption.IGNORE_CASE) to "$1Canal+ Sport 360",
+        Regex("""^(\s*FR:\s*)Canal\+\s*Pre league\b""", RegexOption.IGNORE_CASE) to "$1Canal+ Premier League",
+        Regex("""^(\s*FR:\s*)Canal\+(?=[A-Za-z0-9])""", RegexOption.IGNORE_CASE) to "$1Canal+ ",
+        // beIN Sports 4 à 10 (« FR: beINSport4 ») : comme beIN Sports MAX 4 à 10 des autres playlists.
+        Regex("""^(\s*FR:\s*)beIN\s*Sports?\s*(\d{1,2})\b""", RegexOption.IGNORE_CASE) to "$1beIN Sports $2",
+        // Numéro collé (« Canal+ Live1 », « DAZN3 », « Skweek12 ») : séparé, comme dans les autres playlists.
+        Regex("""^(\s*FR:.*\b(?:Live|Events?|DAZN|Skweek|Sport))(\d{1,2})\b""", RegexOption.IGNORE_CASE) to "$1 $2",
+    )
+
+    /** Pays ou bouquet en tête d'un nom à points (« FR: », « beIN: », « SPO: »). */
+    private val DOTTED_PREFIX = Regex("""^\s*([A-Za-z][A-Za-z0-9]{1,5})\s*:\s*""")
+
+    /** Point entre deux lettres ou chiffres (« Canal.Cinema », « TF1.HD ») : pas un simple point final. */
+    private val DOT_BETWEEN_WORDS = Regex("""[\p{L}\p{Nd}+'&]\.+[\p{L}\p{Nd}]""")
+
     /** Mot ajouté ou omis d'un nom à l'autre sans changer de chaîne (« LE FIGARO TV IDF », « LE FIGARO IDF »). */
     private const val GENERIC = "tv"
 

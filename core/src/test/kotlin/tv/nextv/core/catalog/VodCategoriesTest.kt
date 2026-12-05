@@ -151,4 +151,30 @@ class VodCategoriesTest {
         assertTrue(VodCategories.isFrench("Séries coréennes"))
         assertTrue(VodCategories.isFrench(null))
     }
+
+    /** Catégories de films et de séries de la playlist Iron TV (relevées le 5/12/2026). */
+    @Test
+    fun ironTvCategories() {
+        val iron = listOf(
+            "ACTION FR", "ADVENTURES", "ANCIENS FR", "ANIMES FR", "ANIMES SUB", "ARABIC", "COMEDIE FR", "DISNEY FR", "DOCUMENTAIRE FR",
+            "DRAME FR", "ENGLISH SUB", "FAVORITE FULL.HD", "HORROR FR", "NOUVEAUTES FR 2026", "SCIENCE FICTION FR", "SPECTACLE AR",
+            "SPECTACLE FR", "THRILLER FR", "TURQUES SUB", "WESTERN FR", "DISNEY+", "RAMADAN  2026", "SERIES AMAZON PRIME",
+            "SERIES ANIME FR", "SERIES AR", "SERIES Apple TV+ FR", "SERIES DOC FR", "SERIES FR", "SERIES NETFLIX FR", "SERIES TURQUES",
+            "SERIES VOST FR", "TELE REALITE",
+        )
+        for (group in iron) {
+            val name = checkNotNull(VodCategories.properName(group))
+            assertTrue("$group → $name", name.any { it.isLowerCase() } || name.length <= 8)
+            assertFalse("$group → $name", name.endsWith(" fr", ignoreCase = true))
+            assertEquals(group, name, VodCategories.properName(name))
+            assertEquals(group, VodCategories.isFrench(group), VodCategories.isFrench(name))
+        }
+        assertEquals("Nouveautés 2026", VodCategories.properName("NOUVEAUTES FR 2026"))
+        assertEquals("Séries", VodCategories.properName("SERIES FR"))
+        assertEquals("Apple TV+", VodCategories.properName("SERIES Apple TV+ FR"))
+        assertEquals(
+            setOf("Films arabes", "Spectacles arabes", "Films turcs en VOST", "Ramadan 2026", "Séries arabes", "Séries turques"),
+            iron.filterNot(VodCategories::isFrench).map { VodCategories.properName(it) }.toSet(),
+        )
+    }
 }

@@ -27,6 +27,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import tv.nextv.core.repository.SourceInput
 import tv.nextv.app.AppContainer
+import tv.nextv.app.Iron
 import tv.nextv.app.King
 import tv.nextv.app.PlaylistImport
 import tv.nextv.app.ui.phonesetup.PhoneImportResult
@@ -45,15 +46,38 @@ class KingAccountTest {
     val compose = createComposeRule()
 
     private val previous = King.servers
+    private val previousIron = Iron.servers
 
     @Before
     fun servers() {
         King.servers = King.parse("http://king-a.test:80\nhttp://king-b.test:80, http://king-c.test")
+        Iron.servers = Iron.parse("http://iron-a.test:8080 http://iron-b.test:8080")
     }
 
     @After
     fun restore() {
         King.servers = previous
+        Iron.servers = previousIron
+    }
+
+    @Test
+    fun `an Iron account is saved with its built-in servers and reopens in the Iron tab`() {
+        val container = AppContainer(RuntimeEnvironment.getApplication())
+        val editor = SourceEditorViewModel(container, SavedStateHandle())
+        editor.edit { it.withMode(LocationMode.IRON).copy(xtreamUsername = "moi", xtreamPassword = "secret") }
+        editor.save()
+        idleUntil { editor.state.value.saved != null }
+
+        val source = runBlocking { container.playlistStore.getSources() }.single()
+        assertEquals("Iron TV", source.name)
+        val url = (source.location as SourceLocation.Remote).url
+        assertTrue(url, url.startsWith("http://iron-a.test:8080/get.php?username=moi&password=secret&"))
+        assertEquals(listOf("http://iron-b.test:8080"), source.mirrors)
+
+        val reopened = SourceEditorViewModel(container, SavedStateHandle(mapOf(SourceEditorViewModel.ARG_SOURCE_ID to source.id)))
+        idleUntil { !reopened.state.value.loading && reopened.state.value.sourceId != null }
+        assertEquals(LocationMode.IRON, reopened.state.value.mode)
+        assertEquals("moi", reopened.state.value.xtreamUsername)
     }
 
     private fun idleUntil(condition: () -> Boolean) {
@@ -126,6 +150,12 @@ class KingAccountTest {
         compose.onNodeWithText("Identifiant").assertExists()
         compose.onNodeWithText("Adresse du serveur").assertDoesNotExist()
         compose.onNodeWithText("Ajouter un serveur").assertDoesNotExist()
+        // Onglet Iron à côté, même formulaire.
+        compose.onNodeWithText("Iron").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(LocationMode.IRON, state.mode)
+        compose.onNodeWithText("Identifiant").assertExists()
+        compose.onNodeWithText("Adresse du serveur").assertDoesNotExist()
     }
 
     /**

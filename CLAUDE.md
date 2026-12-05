@@ -621,4 +621,11 @@ Commandes :
   catégories, `tvg-id`, forme des adresses `live/u/p/123.ts`, sans serveur ni identifiants) → page filebin
   `nixtv-liste-<code>`, fichier `liste.m3u.gz` (code de 8 signes affiché, en minuscules sans tiret dans l'adresse).
   Rangement par l'appli : `PlaylistLineupTool` (`LINEUP_PLAYLIST` = adresse locale de la liste, `LINEUP_OUT` = TSV) ;
-  guide : `EpgProbeTool`.
+  guide : `EpgProbeTool`. 3.0.43 (liste du 5/12/2026, ~103 000 entrées) : noms « FR:Canal.Cinema.QHD » et fautes de frappe
+  corrigés à la lecture (`LiveVariants.readableName`, table `TYPOS`, seulement les noms « FR: » pour les règles risquées) ;
+  écritures d'une même chaîne regroupées par `ChannelLineup.mergeVersions` (identité : numéro TNT, chaîne connue, Canal+,
+  sinon clé sans espaces, parenthèses comprises ; jamais une radio ajoutée par l'appli) avec favoris rattachés par
+  `keyIdentity` (`ItemKeyRelinker`) ; « CR: » dans une catégorie d'outre-mer (« CANAL+ CARAIBE ») = Outre-mer ; chaîne « FR: »
+  sans thème d'une catégorie gardée (« FRANCE VIP ») reste française. Sur King, seulement 7 clés changées (vérifié avant /
+  après). Onglet « Iron » de l'éditeur : `IntegratedProvider` (`King.kt`, objets `King` et `Iron`), serveurs par le secret
+  CI `NEXTV_IRON_SERVERS` (l'utilisateur doit l'ajouter lui-même : la session n'a pas accès aux secrets GitHub).

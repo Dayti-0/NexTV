@@ -4,6 +4,12 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.43
+- Playlist Iron TV rangée comme King avec « Rassembler les chaînes » : noms écrits avec des points (« FR:Canal.Cinema.QHD ») et fautes de frappe (« Lige1 », « TF1 F S », « Equipe21 »…) lus correctement, versions d'une même chaîne regroupées même quand le nom change d'une qualité à l'autre (« BFMTV » / « BFM TV », « Cinéfrisson » / « Cine+Frisson »), chaînes d'outre-mer de Canal+ Caraïbes reconnues comme françaises, qualité « QHD » lue comme HD
+- Films et séries d'Iron TV : catégories aux noms propres (« ACTION FR » → « Action », « SERIES NETFLIX FR » → « Netflix »), catégories arabes et turques masquées par « Contenus français seulement »
+- Ajout d'une playlist : onglet « Iron » à côté de « King » (identifiant et mot de passe seulement) quand l'appli connaît les serveurs Iron TV
+- Favoris et chaînes récentes enregistrés sous une ancienne écriture d'une chaîne retrouvés après le regroupement
+
 ## 3.0.42
 - Réglages › Playlist : « Envoyer la liste pour analyse » envoie les noms des chaînes, films et séries de la playlist et leurs catégories (jamais l'adresse du serveur ni les identifiants) et affiche un code à donner à Claude, pour ranger une playlist dont le serveur refuse le cloud
 

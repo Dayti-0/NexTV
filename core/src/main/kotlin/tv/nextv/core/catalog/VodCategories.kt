@@ -66,8 +66,8 @@ object VodCategories {
     private val DIACRITICS = Regex("""\p{Mn}+""")
     private val NON_WORD = Regex("""[^A-Z0-9+']+""")
 
-    /** Catégories d'autres pays (clé [key]) : arabes, maghrébines, turques, polonaises, ramadan. */
-    private val FOREIGN = Regex("""\b(ARABES?|ARABIC|MAGHREB\w*|TURQUES?|TURKISH|RAMADAN|POLONAISES?)\b|^PL\b""")
+    /** Catégories d'autres pays (clé [key]) : arabes (« SERIES AR »), maghrébines, turques, polonaises, ramadan. */
+    private val FOREIGN = Regex("""\b(ARABES?|ARABIC|MAGHREB\w*|TURQUES?|TURCS?|TURKISH|RAMADAN|POLONAISES?)\b|^PL\b|\bAR$""")
 
     /** Noms rencontrés dans les playlists (clé [key] du nom nettoyé). */
     private val NAMES: Map<String, String> = mapOf(
@@ -153,6 +153,36 @@ object VodCategories {
         "TOP SELECTION" to "Top sélection",
         "SERIES TURQUES" to "Séries turques",
         "SERIES ARABES" to "Séries arabes",
+        // Iron TV (films).
+        "ACTION FR" to "Action",
+        "ADVENTURES" to "Aventure",
+        "ANCIENS FR" to "Classiques",
+        "ANIMES FR" to "Animés",
+        "ANIMES SUB" to "Animés en VOST",
+        "ARABIC" to "Films arabes",
+        "COMEDIE FR" to "Comédie",
+        "DISNEY FR" to "Disney",
+        "DOCUMENTAIRE FR" to "Documentaires",
+        "DRAME FR" to "Drame",
+        "ENGLISH SUB" to "Films en VOST",
+        "FAVORITE FULL HD" to "Favoris Full HD",
+        "HORROR FR" to "Horreur",
+        "SCIENCE FICTION FR" to "Science-fiction",
+        "SPECTACLE AR" to "Spectacles arabes",
+        "SPECTACLE FR" to "Spectacles",
+        "THRILLER FR" to "Thriller",
+        "TURQUES SUB" to "Films turcs en VOST",
+        "WESTERN FR" to "Western",
+        // Iron TV (séries).
+        "SERIES AMAZON PRIME" to "Prime Video",
+        "SERIES ANIME FR" to "Séries animées",
+        "SERIES APPLE TV+ FR" to "Apple TV+",
+        "SERIES AR" to "Séries arabes",
+        "SERIES DOC FR" to "Documentaires",
+        "SERIES FR" to "Séries",
+        "SERIES NETFLIX FR" to "Netflix",
+        "SERIES VOST FR" to "Séries en VOST",
+        "TELE REALITE" to "Téléréalité",
     )
 
     /** Noms qui changent (mois, année) : clé [key] → nom propre. */
@@ -160,5 +190,6 @@ object VodCategories {
         Regex("""^NOTRE SELECTION DU MOIS\b""") to { _ -> "Sélection du mois" },
         Regex("""^OSCARS? (\d{4})\b""") to { m -> "Oscars ${m.groupValues[1]}" },
         Regex("""\bRAMADAN (\d{4})\b""") to { m -> "Ramadan ${m.groupValues[1]}" },
+        Regex("""^NOUVEAUTES(?: FR)? (\d{4})$""") to { m -> "Nouveautés ${m.groupValues[1]}" },
     )
 }

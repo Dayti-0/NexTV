@@ -11,6 +11,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import tv.nextv.app.AppContainer
+import tv.nextv.core.catalog.ChannelLineup
 import tv.nextv.core.catalog.LiveVariants
 import tv.nextv.core.catalog.QualityParser
 import tv.nextv.core.model.Channel
@@ -99,6 +100,29 @@ class LiveVersionsTest {
         container.channelFilters.apply(id, hideUhd = false, france3Region = region)
         assertEquals(listOf("FR| TF1 FHD", "FR| FRANCE 3 PARIS ILE DE FRANCE FHD", "FR| LE FIGARO IDF FHD", "FR| BFM TV FHD"), listed(id))
         assertEquals(listOf("alsace", "paris ile de france", "poitou charentes"), container.channelFilters.france3Regions(id).map { it.key })
+    }
+
+    /**
+     * Même chaîne écrite de deux façons selon la qualité (Iron TV : « FR: OCS Max HD » et « FR: OCS SD », « FR: BFMTV SD »
+     * et « FR: BFM TV HD ») : une seule vignette, et le favori enregistré sous l'autre écriture la suit.
+     */
+    @Test
+    fun spellingsOfAKnownChannelShareOneKeyAndKeepTheirFavorites() = runBlocking {
+        val id = container.sourceRepository.add(SourceInput("P", SourceLocation.Remote("http://example.com/p.m3u")))
+        val channels = ChannelLineup.mergeVersions(
+            LiveVariants.unify(
+                listOf(live("FR: OCS SD"), live("FR: OCS HD"), live("FR: OCS Max HD"), live("FR: BFMTV SD"), live("FR: BFM TV HD"), live("FR: BFM TV FHD")),
+            ),
+        )
+        assertEquals(listOf("fr ocs", "fr ocs", "fr ocs", "fr bfm tv", "fr bfm tv", "fr bfm tv"), channels.map { it.variantKey })
+        container.playlistStore.replaceChannels(id, channels) {}
+        assertEquals(listOf("FR: OCS HD", "FR: BFM TV FHD"), listed(id))
+
+        container.favorites.toggle(id, ContentKind.LIVE, "live:fr ocs max", "FR: OCS Max", null)
+        container.favorites.toggle(id, ContentKind.LIVE, "live:fr bfmtv", "FR: BFMTV", null)
+        container.itemKeyRelinker.relink(id)
+
+        assertEquals(setOf("live:fr ocs", "live:fr bfm tv"), container.favorites.observeKeys(id).first().toSet())
     }
 
     /** 4K masquée : le lecteur, les favoris et les chaînes récentes montrent la version FHD et son logo, pas « M6 4K ». */

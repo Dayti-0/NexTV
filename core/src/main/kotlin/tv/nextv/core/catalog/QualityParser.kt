@@ -26,9 +26,10 @@ object QualityParser {
      * noms propres des chaînes rassemblées ; 12 : radios Internet ajoutées aux chaînes en direct ; 16 : noms propres
      * des catégories de films et de séries, et celles d'autres pays repérées, voir VodCategories ; 17 : vrai logo des radios
      * connues à la place de l'image de la playlist, logos de Dublab, Alpha Boys School Radio, Sensi Hip Hop ; 18 : mention
-     * Dolby Vision « [VISION] » retirée des titres des films ; 19 : images des radios Hotmix).
+     * Dolby Vision « [VISION] » retirée des titres des films ; 19 : images des radios Hotmix ; 20 : noms à points d'Iron TV
+     * (« FR:Canal.Cinema.QHD »), qualités « QHD », « QSD » et collées par un « + » (« Polar+SD »)).
      */
-    const val VERSION = 19
+    const val VERSION = 20
 
     data class Result(
         /** Nom sans les mentions de qualité ni de codec. */
@@ -59,8 +60,9 @@ object QualityParser {
         // HDR : diffusé en 4K par les chaînes françaises (« TF1 HDR », logo « TF1 4K »).
         listOf("4K", "UHD", "2160P", "2160", "8K", "4K+", "UHD+", "HDR", "HDR10", "HDR10+", "HLG", "DOLBYVISION").forEach { put(it, StreamQuality.UHD) }
         listOf("FHD", "FULLHD", "1080P", "1080I", "1080", "FHD+").forEach { put(it, StreamQuality.FHD) }
-        listOf("HD", "720P", "720", "HDTV", "HD+").forEach { put(it, StreamQuality.HD) }
-        listOf("SD", "576P", "576", "480P", "480").forEach { put(it, StreamQuality.SD) }
+        // « QHD », « QSD » : autres versions HD et SD d'Iron TV (« FR:TF1.QHD » à côté de « FR:TF1.HD »).
+        listOf("HD", "720P", "720", "HDTV", "HD+", "QHD").forEach { put(it, StreamQuality.HD) }
+        listOf("SD", "576P", "576", "480P", "480", "QSD").forEach { put(it, StreamQuality.SD) }
         listOf("LOW", "LQ", "LD", "360P", "240P", "MOBILE").forEach { put(it, StreamQuality.LOW) }
     }
 
@@ -121,7 +123,7 @@ object QualityParser {
         var nouns = 0
         var backup = false
         var audio = 0
-        val tokens = TOKEN.findAll(normalized).map { it.value }.toList()
+        val tokens = TOKEN.findAll(normalized).flatMap { splitGluedQuality(it.value) }.toList()
         var i = 0
         while (i < tokens.size) {
             val token = tokens[i]
@@ -154,7 +156,7 @@ object QualityParser {
             val quality = QUALITY_TOKENS[upper] ?: upper.takeIf { it.endsWith('+') }?.let { QUALITY_TOKENS[it.trimEnd('+')] }
             when {
                 quality != null -> best = maxQuality(best, quality)
-                upper in CODEC_TOKENS -> Unit
+                upper in CODEC_TOKENS || upper.trimEnd('+') in CODEC_TOKENS -> Unit
                 BACKUP_TOKEN.matches(upper) -> backup = true
                 else -> {
                     kept += token
@@ -178,6 +180,19 @@ object QualityParser {
         val shared = words.joinToString(" ")
         val key = if (best != null && words.any { it in SEPARATE_FEEDS }) "$shared ${best.label.lowercase()}" else shared
         return Result(baseName = baseName, quality = best, variantKey = key, audioRank = audio)
+    }
+
+    /**
+     * Qualité collée au nom par un « + » (« POLAR+SD », « CINÉ WESTERN+HD ») : deux mots, le nom avec son « + » et la
+     * qualité. « CANAL+ » ou « FHD+ » restent tels quels.
+     */
+    private fun splitGluedQuality(token: String): List<String> {
+        val plus = token.lastIndexOf('+', token.length - 2)
+        if (plus <= 0) return listOf(token)
+        val tail = token.substring(plus + 1)
+        val upper = tail.uppercase()
+        if (QUALITY_TOKENS[upper] == null && QUALITY_TOKENS[upper.trimEnd('+')] == null) return listOf(token)
+        return listOf(token.substring(0, plus + 1), tail)
     }
 
     private fun maxQuality(a: StreamQuality?, b: StreamQuality): StreamQuality =

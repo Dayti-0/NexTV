@@ -1052,6 +1052,10 @@ interface ChannelDao {
     @Query("SELECT EXISTS (SELECT 1 FROM channels WHERE sourceId = :sourceId AND kind = :kind AND itemKey = :itemKey)")
     suspend fun hasItem(sourceId: Long, kind: String, itemKey: String): Boolean
 
+    /** Clés de toutes les chaînes en direct de la playlist (« live:… »). */
+    @Query("SELECT DISTINCT itemKey FROM channels WHERE sourceId = :sourceId AND kind = 'LIVE'")
+    suspend fun liveItemKeys(sourceId: Long): List<String>
+
     /** Clés de la playlist comprises entre [from] (incluse) et [until] (exclue) : celles d'un titre, toutes années confondues. */
     @Query(
         """

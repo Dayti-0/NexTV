@@ -60,6 +60,8 @@
     <string name="editor_mode_xtream_hint">Serveur, identifiant et mot de passe</string>
     <string name="editor_mode_king_short">King</string>
     <string name="editor_mode_king_hint">Identifiant et mot de passe</string>
+    <string name="editor_mode_iron_short">Iron</string>
+    <string name="editor_iron_help">Les adresses des serveurs Iron TV sont déjà dans l’application : il suffit de l’identifiant et du mot de passe.</string>
     <string name="editor_king_help">Les adresses des serveurs King (principal et secours) sont déjà dans l’application : il suffit de l’identifiant et du mot de passe.</string>
     <string name="editor_xtream_server">Adresse du serveur</string>
     <string name="editor_xtream_server_help">Donnée par le fournisseur, avec le port s’il y en a un (« :8080 »).</string>

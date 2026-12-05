@@ -8,6 +8,7 @@ import tv.nextv.app.data.db.NexTvDatabase
 import tv.nextv.app.data.progress.ProgressRepository
 import tv.nextv.app.data.progress.WatchedRepository
 import tv.nextv.app.data.settings.SettingsRepository
+import tv.nextv.core.catalog.ChannelLineup
 import tv.nextv.core.catalog.ContentClassifier
 import tv.nextv.core.catalog.LiveVariants
 import tv.nextv.core.catalog.QualityParser
@@ -34,6 +35,7 @@ class ItemKeyRelinker(
     private val tmdb = database.tmdbDao()
 
     suspend fun relink(sourceId: Long) {
+        liveIdentities = null
         // Ancienne clé → nouvelle (`null` : rien à changer), cherchée une fois par titre.
         val found = HashMap<String, String?>()
         suspend fun target(key: String): String? {
@@ -123,10 +125,21 @@ class ItemKeyRelinker(
         if (channels.hasItem(sourceId, kind, key)) return null
         val written = key.removePrefix(LIVE_PREFIX)
         val current = LiveVariants.key(QualityParser.parse(written).variantKey)
-        return listOfNotNull(current.takeIf { it != written }, LiveVariants.withoutGeneric(current))
+        listOfNotNull(current.takeIf { it != written }, LiveVariants.withoutGeneric(current))
             .map { LIVE_PREFIX + it }
             .firstOrNull { channels.hasItem(sourceId, kind, it) }
+            ?.let { return it }
+        // Versions rassemblées sous la clé d'une autre écriture (« fr ocs max » → « fr ocs », « fr bfm tv » → « fr bfmtv ») :
+        // la seule clé de la playlist qui désigne la même chaîne.
+        val identity = ChannelLineup.keyIdentity(current) ?: return null
+        val byIdentity = liveIdentities ?: channels.liveItemKeys(sourceId)
+            .groupBy { ChannelLineup.keyIdentity(it.removePrefix(LIVE_PREFIX)) }
+            .also { liveIdentities = it }
+        return byIdentity[identity]?.singleOrNull()
     }
+
+    /** Clés des chaînes de la playlist par identité ([ChannelLineup.keyIdentity]), lues une fois par rattachement. */
+    private var liveIdentities: Map<String?, List<String>>? = null
 
     private companion object {
         const val MOVIE_PREFIX = "movie:"

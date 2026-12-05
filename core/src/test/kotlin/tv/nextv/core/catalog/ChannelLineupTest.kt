@@ -380,4 +380,42 @@ class ChannelLineupTest {
         )
         assertEquals(listOf("TF1", "France 2", "M6", "Canal+", "Paris Première", "beIN Sports 1", "Une chaîne pour enfants"), lineup(channels))
     }
+
+    /** Playlist Iron TV : noms à points, fautes de frappe, écritures qui changent d'une qualité à l'autre, outre-mer « CR: ». */
+    @Test
+    fun `an Iron TV playlist is arranged like the others`() {
+        val channels = load(
+            "FRANCE SD" to "FR: BFMTV SD", "FRANCE NEWS" to "FR: BFM TV HD", "FRANCE NEWS" to "FR: BFM TV FHD",
+            "FRANCE SD" to "FR: Cinéfrisson SD", "FRANCE HD" to "FR: Cine+Frisson HD", "FRANCE HD" to "FR: Cine+Frisson FHD",
+            "FRANCE SD" to "FR: M6 SD", "WORLD CUP 2026" to "M6 HD", "FRANCE SD" to "FR: TF1 F S SD", "FRANCE HD" to "FR:Canal.Cinema.QHD",
+            "SPORTS FR" to "FR: Equipe21 SD", "FRANCE HD" to "FR: Planet Ci HD", "LIGUE 1 FR" to "FR: Lige1+2 HD", "LIGUE 1 FR" to "FR: Lige1+3 HD", "LIGUE 1 FR" to "FR: Lige1+4 HD", "LIGUE 1 FR" to "FR: Lige1+5 HD",
+            "CANAL+ CARAIBE" to "CR: Martinique 1Ere", "CANAL+ CARAIBE" to "CR: TF1-5h", "FRANCE VIP" to "FR: Molotov Blood",
+            "CROATIA" to "HR: HRT 1", "FRANCE HD" to "FR: Canal+360 HD", "FRANCE HD" to "FR: beINSport1 HD", "FRANCE HD" to "FR: beINSport4 HD",
+            "FRANCE HD" to "FR: beINSport5 HD", "FRANCE HD" to "FR: beINSport6 HD", "FRANCE HD" to "FR: beINSport7 HD",
+        )
+        fun of(name: String) = channels.single { it.name == name }
+        assertEquals(1, setOf(of("FR: BFMTV SD"), of("FR: BFM TV HD"), of("FR: BFM TV FHD")).map { it.variantKey }.toSet().size)
+        assertEquals(of("FR: Cine+Frisson HD").variantKey, of("FR: Cinéfrisson SD").variantKey)
+        assertEquals(of("FR: M6 SD").variantKey, of("M6 HD").variantKey)
+        assertEquals("TF1 Séries Films", of("FR: TF1 Series Films SD").niceTitle)
+        assertEquals("Canal+ Cinéma(s)", of("FR: Canal+ Cinema QHD").niceTitle)
+        assertEquals(StreamQuality.HD, of("FR: Canal+ Cinema QHD").quality)
+        assertEquals("L'Équipe", of("FR: L'Equipe SD").niceTitle)
+        assertEquals("Planète+ Crime Investigation", of("FR: Planete Ci HD").niceTitle)
+        assertEquals("Matchs en direct", of("FR: Ligue 1+ 2 HD").theme)
+        assertEquals("Canal+ Sport 360", of("FR: Canal+ Sport 360 HD").niceTitle)
+        assertEquals("Matchs en direct", of("FR: beIN Sports 4 HD").theme)
+        assertEquals("beIN Sports 1", of("FR: beIN Sports 1 HD").niceTitle)
+        with(of("CR: Martinique 1Ere")) {
+            assertEquals("Outre-mer", theme)
+            assertEquals("Martinique 1Ere", niceTitle)
+            assertTrue(french)
+        }
+        assertEquals("Outre-mer", of("CR: TF1-5h").theme)
+        // Chaîne française sans thème d'une catégorie gardée telle quelle : toujours française.
+        assertTrue(of("FR: Molotov Blood").french)
+        assertFalse(of("HR: HRT 1").french)
+        val order = listOf("TF1 Séries Films", "L'Équipe", "Canal+ Cinéma(s)", "Ciné+ Frisson", "Planète+ Crime Investigation")
+        assertEquals(order, channels.sortedBy { it.lineup }.mapNotNull { it.niceTitle }.distinct().filter { it in order })
+    }
 }

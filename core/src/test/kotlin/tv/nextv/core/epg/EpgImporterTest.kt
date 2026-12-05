@@ -99,6 +99,28 @@ class EpgImporterTest {
         )
     }
 
+    /**
+     * Iron TV : identifiants de guide d'autres chaînes (« FR: Game One » avec celui de Tech&Co, « 01TV.fr » ; le « One » ne
+     * vaut pas le « 01 ») ignorés, et chaînes écrites sans leur « + » (« Infosport », « Teletoon ») reliées par leur nom.
+     */
+    @Test
+    fun `Iron TV wrong guide ids are ignored and names without their plus are found`() {
+        val guide = listOf(
+            XmltvChannel("01TV.fr", listOf("TECH & CO")),
+            XmltvChannel("InfosportPlus.fr", listOf("Infosport+")),
+            XmltvChannel("TeleToonPlus.fr", listOf("TéléToon+")),
+        )
+        val channels = listOf(
+            EpgChannelRef(1, tvgId = "01TV.fr", tvgName = "FR:Game.One.HD", name = "FR: Game One HD"),
+            EpgChannelRef(2, tvgId = "Studio_Comedy.fr", tvgName = "FR:Infosport.SD", name = "FR: Infosport SD"),
+            EpgChannelRef(3, tvgId = "TeleTOON.fr", tvgName = "FR:Teletoon.HD", name = "FR: Teletoon HD"),
+        )
+
+        val mapping = EpgImporter(parserFactory = { KXmlParser() }).match(channels, guide, emptySet())
+
+        assertEquals(mapOf(2L to "infosportplus.fr", 3L to "teletoonplus.fr"), mapping)
+    }
+
     /** Radio du même nom qu'une chaîne de télé (« RTL ») : aucun guide, même avec un identifiant. */
     @Test
     fun `radios never take a television guide`() {

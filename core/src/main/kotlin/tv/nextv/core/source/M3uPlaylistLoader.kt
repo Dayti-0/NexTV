@@ -173,8 +173,9 @@ class M3uPlaylistLoader(
             if (unsupported) add(SourceWarning.UNSUPPORTED_STREAMS)
         }
         // Versions d'une chaîne écrites différemment d'une qualité à l'autre (« … TV IDF » et « … IDF ») : regroupées.
+        // Même chaîne écrite autrement selon la qualité (« BFMTV » / « BFM TV », « Cinéfrisson » / « Cine+Frisson ») : regroupée.
         // Versions « Double audio » ou « Dolby Digital » d'une chaîne : ouvertes avant la version au son ordinaire.
-        val grouped = LiveVariants.preferBetterAudio(LiveVariants.unify(channels))
+        val grouped = LiveVariants.preferBetterAudio(ChannelLineup.mergeVersions(LiveVariants.unify(channels)))
         // Ordre rangé (TNT, Canal+, cinéma…), catégorie par thème et nom propre de chaque chaîne, utilisés quand les
         // chaînes sont rassemblées (réglages).
         val arrangements = ChannelLineup.arrange(grouped)
@@ -202,13 +203,16 @@ class M3uPlaylistLoader(
             ?: attributes["tvg-name"]?.takeIf { it.isNotBlank() }
             ?: stream.url.substringBefore('?').trimEnd('/').substringAfterLast('/').takeIf { it.isNotBlank() }
             ?: "#${position + 1}"
-        val classification = ContentClassifier.classify(name, stream.url, entry.group, attributes)
+        val classified = ContentClassifier.classify(name, stream.url, entry.group, attributes)
+        // Chaîne au nom écrit avec des points (« FR:Canal.Cinema.QHD ») : lu avec des espaces, comme les autres.
+        val readable = if (classified.kind == ModelContentKind.LIVE) LiveVariants.readableName(name) else name
+        val classification = if (readable == name) classified else ContentClassifier.classify(readable, stream.url, entry.group, attributes)
         val live = classification.kind == ModelContentKind.LIVE
-        val quality = if (live) QualityParser.parse(name) else null
+        val quality = if (live) QualityParser.parse(readable) else null
         val key = quality?.variantKey?.let(LiveVariants::key).orEmpty()
         return Channel(
             position = position,
-            name = name,
+            name = if (live) readable else name,
             stream = stream,
             // Films et séries : nom propre de la catégorie (« SC FICTION | HORREUR » → « Science-fiction et horreur »).
             groupTitle = (if (live) entry.group else VodCategories.properName(entry.group))?.let { strings.getOrPut(it) { it } },
