@@ -634,3 +634,5 @@ Commandes :
   l'adresse du secret `NEXTV_IRON_HOST_LOOKUP` (`NEXTV_KING_HOST_LOOKUP` pour King, pas encore trouvée), garde les serveurs
   dans `files/providers/` ; une playlist sur un serveur qui n'est plus annoncé passe sur le nouveau (`syncMirrors`,
   `formerServers`) et se relit. Lecture des réponses : `announcedServers` (adresses sans chemin).
+  Le 5/12/2026, l'utilisateur a supprimé le secret `NEXTV_IRON_SERVERS` : Iron ne connaît ses serveurs que par cette
+  réponse (attendue au démarrage tant qu'aucun n'est connu, puis gardée dans le fichier).

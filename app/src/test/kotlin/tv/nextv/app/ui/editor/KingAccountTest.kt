@@ -231,6 +231,30 @@ class KingAccountTest {
         }
     }
 
+    /** Application fabriquée sans serveurs Iron, seulement l'adresse de recherche : l'onglet apparaît avec la réponse. */
+    @Test
+    fun `without built-in servers the Iron tab comes with the lookup answer`() = runBlocking {
+        val lookup = MockWebServer()
+        lookup.enqueue(MockResponse.Builder().body("""{"su":"http:\/\/iron-new.test:8080"}""").build())
+        lookup.start()
+        val previousLookup = Iron.hostLookup
+        try {
+            Iron.servers = emptyList()
+            Iron.hostLookup = lookup.url("/api/host.php").toString()
+            assertTrue(!Iron.available)
+            val directory = java.io.File(RuntimeEnvironment.getApplication().filesDir, "providers-empty")
+            val hosts = tv.nextv.app.ProviderHosts(directory, { okhttp3.OkHttpClient() }, { listOf(Iron) })
+            hosts.restore()
+            assertTrue(hosts.refresh())
+            assertTrue(Iron.available)
+            assertTrue(Iron.owns("http://iron-new.test:8080/get.php?username=moi&password=secret"))
+        } finally {
+            Iron.hostLookup = previousLookup
+            Iron.formerServers = emptyList()
+            lookup.close()
+        }
+    }
+
     @Test
     fun `only bare server addresses are read from a lookup answer`() {
         assertEquals(

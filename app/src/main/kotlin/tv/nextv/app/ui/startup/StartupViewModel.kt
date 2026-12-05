@@ -90,7 +90,7 @@ class StartupViewModel(
     private suspend fun run() {
         report(StartupStep.PREPARING, 0f)
         // Playlists King et Iron : serveurs du moment demandés au fournisseur, comme son application (attendus au plus
-        // quelques secondes quand une de ses playlists est enregistrée, sinon en arrière-plan), puis adresse et serveurs de
+        // quelques secondes quand il le faut, sinon en arrière-plan), puis adresse et serveurs de
         // secours à jour. Une playlist dont le serveur n'est plus annoncé passe sur le nouveau et se relit.
         val hosts = container.providerHosts
         withContext(Dispatchers.IO) { runCatching { hosts.restore() } }
@@ -98,7 +98,9 @@ class StartupViewModel(
             val url = (source.location as? SourceLocation.Remote)?.url
             url != null && hosts.followed.any { it.owns(url) }
         }
-        if (followedPlaylist) {
+        // Fournisseur dont aucun serveur n'est encore connu (application fabriquée sans eux, premier lancement) : sa réponse
+        // est attendue aussi, sinon ni son onglet ni ses playlists ne seraient reconnus à ce lancement.
+        if (followedPlaylist || hosts.followed.any { !it.available }) {
             withTimeoutOrNull((ProviderHosts.LOOKUP_TIMEOUT_SECONDS + 1) * 1000) { runCatching { hosts.refresh() } }
         } else if (hosts.followed.isNotEmpty()) {
             container.applicationScope.launch { runCatching { hosts.refresh() } }
