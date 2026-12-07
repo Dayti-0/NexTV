@@ -81,6 +81,8 @@ import tv.nextv.core.log.Redactor
 import tv.nextv.core.meta.TmdbClient
 import tv.nextv.core.meta.Translator
 import tv.nextv.core.model.PlaylistSource
+import tv.nextv.core.net.DnsPins
+import tv.nextv.core.net.DnsProvider
 import tv.nextv.core.net.HttpClientProvider
 import tv.nextv.core.net.NetworkSettings
 import tv.nextv.core.repository.RefreshResult
@@ -119,6 +121,9 @@ class AppContainer(context: Context) {
         networkSettings = NetworkSettings(
             defaultUserAgent = "NixTV/${BuildConfig.VERSION_NAME} (Linux; Android ${Build.VERSION.RELEASE})",
         ),
+        // DNS de secours retenus par serveur (lecture impossible à l'adresse donnée par le DNS habituel), gardés d'un
+        // lancement à l'autre ; fichier lu à la première résolution, hors du fil principal.
+        dnsPins = DnsPins { File(appContext.filesDir, "dns/serveurs.tsv") },
     )
 
     /** Serveurs du moment de King et d'Iron TV, demandés au fournisseur comme son application ([ProviderHosts]). */
@@ -207,7 +212,13 @@ class AppContainer(context: Context) {
         store = playlistStore,
         credentialStore = EncryptedCredentialStore(database.credentialDao(), cipher, logger),
         loaders = PlaylistLoaderRegistry(
-            listOf(M3uPlaylistLoader(contentOpener, ioDispatcher = LoadingThreads.dispatcher, usesProxy = httpClients::usesProxy, internetRadios = true)),
+            listOf(
+                M3uPlaylistLoader(
+                    contentOpener, ioDispatcher = LoadingThreads.dispatcher, usesProxy = httpClients::usesProxy, internetRadios = true,
+                    // Playlist injoignable ou page de blocage à sa place : redemandée avec un autre DNS s'il la trouve ailleurs.
+                    rescueDns = { host -> httpClients.rescueDns(host, RequestPurpose.PLAYLIST) != null },
+                ),
+            ),
         ),
         epgLoader = EpgLoader(
             opener = contentOpener,
@@ -607,11 +618,16 @@ class AppContainer(context: Context) {
             }
         }
         applicationScope.launch {
+            var dnsBefore: DnsProvider? = null
             combine(settings.proxySettings, settings.dnsProvider, ::Pair).collect { (proxy, dns) ->
                 proxy.credentials?.let {
                     redactor.registerSecret(it.username)
                     redactor.registerSecret(it.password)
                 }
+                // Autre DNS choisi dans les réglages : le choix de l'utilisateur vaut de nouveau pour tous les serveurs
+                // (DNS de secours oubliés). Pas au lancement : c'est le réglage enregistré, pas un changement.
+                if (dnsBefore != null && dnsBefore != dns) httpClients.dnsPins.clear()
+                dnsBefore = dns
                 httpClients.update(proxySettings = proxy, networkSettings = httpClients.networkSettings.copy(dns = dns))
             }
         }

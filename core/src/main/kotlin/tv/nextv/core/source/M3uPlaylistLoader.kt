@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tv.nextv.core.catalog.ChannelLineup
 import tv.nextv.core.catalog.InternetRadios
 import tv.nextv.core.catalog.ContentClassifier
@@ -56,6 +57,11 @@ class M3uPlaylistLoader(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     /** Ajoute les radios Internet ([InternetRadios]) aux chaînes en direct d'une playlist qui en a. */
     private val internetRadios: Boolean = false,
+    /**
+     * DNS de secours ([tv.nextv.core.net.HttpClientProvider.rescueDns]) : vrai si un autre DNS donne une autre adresse à
+     * ce serveur (il est alors retenu pour lui). Bloquant.
+     */
+    private val rescueDns: (host: String) -> Boolean = { false },
 ) : PlaylistLoader {
 
     override val type = SourceType.M3U
@@ -70,7 +76,7 @@ class M3uPlaylistLoader(
             var firstError: SourceException? = null
             for (location in Mirrors.locations(source.location, source.mirrors)) {
                 try {
-                    return@withContext loadFrom(source, location, credentials, progress)
+                    return@withContext loadOrRescue(source, location, credentials, progress)
                 } catch (e: SourceException) {
                     if (!Mirrors.isServerProblem(e.error)) throw e
                     if (firstError == null) firstError = e
@@ -78,6 +84,24 @@ class M3uPlaylistLoader(
             }
             throw checkNotNull(firstError)
         }
+
+    /**
+     * [loadFrom] ; serveur qui ne donne rien de lisible (injoignable, page de blocage à la place de la playlist) : un autre
+     * DNS qui le donne à une autre adresse ([rescueDns] ; « j'ai changé le DNS, ça a fonctionné direct », 7/12/2026), et la
+     * playlist y est redemandée une fois.
+     */
+    private suspend fun loadOrRescue(
+        source: PlaylistSource,
+        location: SourceLocation,
+        credentials: Credentials?,
+        progress: ProgressListener?,
+    ): LoadedPlaylist = try {
+        loadFrom(source, location, credentials, progress)
+    } catch (e: SourceException) {
+        val host = (location as? SourceLocation.Remote)?.url?.toHttpUrlOrNull()?.host
+        if (host == null || !Mirrors.isServerProblem(e.error) || !rescueDns(host)) throw e
+        loadFrom(source, location, credentials, progress)
+    }
 
     private suspend fun loadFrom(
         source: PlaylistSource,

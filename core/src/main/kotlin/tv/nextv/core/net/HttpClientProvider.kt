@@ -31,6 +31,8 @@ class HttpClientProvider(
     private val logger: Logger = Logger.None,
     proxySettings: ProxySettings = ProxySettings(),
     networkSettings: NetworkSettings = NetworkSettings(),
+    /** DNS de secours retenus par serveur ([rescueDns]) : gardés quand les clients sont recréés. */
+    val dnsPins: DnsPins = DnsPins(),
 ) {
 
     @Volatile
@@ -44,7 +46,11 @@ class HttpClientProvider(
     private val clients = ConcurrentHashMap<RequestPurpose, OkHttpClient>()
 
     @Volatile
-    private var resolver: Dns? = null
+    private var resolver: FallbackDns? = null
+
+    /** Résolveur de chaque DNS (DNS sur HTTPS, ou celui de l'appareil) ; remplacé par les essais ([useResolvers]). */
+    @Volatile
+    private var resolverOf: (DnsProvider, Boolean) -> Dns = ::single
 
     fun update(proxySettings: ProxySettings = this.proxySettings, networkSettings: NetworkSettings = this.networkSettings) {
         this.proxySettings = proxySettings
@@ -96,10 +102,44 @@ class HttpClientProvider(
     }
 
     /** Résolveur partagé par tous les clients, recréé quand le réglage change. */
-    private fun resolver(): Dns = resolver ?: buildResolver(networkSettings.dns).also { resolver = it }
+    private fun resolver(): FallbackDns = resolver ?: buildResolver(networkSettings.dns).also { resolver = it }
 
-    private fun buildResolver(provider: DnsProvider): Dns =
-        FallbackDns(provider.withFallbacks().mapIndexed { index, it -> it to single(it, fallback = index > 0) }, logger)
+    private fun buildResolver(provider: DnsProvider): FallbackDns {
+        val main = provider.withFallbacks()
+        return FallbackDns(
+            resolvers = main.mapIndexed { index, it -> it to resolverOf(it, index > 0) },
+            logger = logger,
+            spares = DnsProvider.entries.filter { it !in main }.map { it to resolverOf(it, true) },
+            pins = dnsPins,
+        )
+    }
+
+    /**
+     * DNS de secours : rien ne se lit sur [host] (connexion impossible, refus, page au lieu du flux) alors qu'il a été
+     * trouvé. Si un autre DNS le donne à une autre adresse, il est retenu pour ce serveur ([FallbackDns.rescue]) et les
+     * connexions gardées ouvertes sont fermées : la suivante part vers la nouvelle adresse. Rien quand les requêtes de
+     * ce type passent par un proxy (c'est lui qui trouve les serveurs), pour une adresse IP ou un serveur du réseau local.
+     * Bloquant (requêtes DNS) : hors du fil principal.
+     *
+     * @return le DNS retenu ; `null` si le DNS n'y est pour rien (ou déjà vérifié il y a peu).
+     */
+    fun rescueDns(host: String, purpose: RequestPurpose = RequestPurpose.STREAM): DnsProvider? {
+        if (!mayRescueDns(host, purpose)) return null
+        val provider = resolver().rescue(host) ?: return null
+        baseClient.connectionPool.evictAll()
+        return provider
+    }
+
+    /** Le DNS de secours peut aider pour [host] : un nom de serveur public, trouvé par l'appli (sans proxy). */
+    fun mayRescueDns(host: String, purpose: RequestPurpose = RequestPurpose.STREAM): Boolean =
+        !usesProxy(purpose) && !isIpAddress(host) && !LocalAddresses.isLocal(host)
+
+    /** Pour les essais : résolveur de chaque DNS (serveurs locaux sous un nom). Les clients sont recréés. */
+    fun useResolvers(factory: (DnsProvider) -> Dns) {
+        resolverOf = { provider, _ -> factory(provider) }
+        resolver = null
+        clients.clear()
+    }
 
     private fun single(provider: DnsProvider, fallback: Boolean): Dns {
         val url = provider.dohUrl ?: return Dns.SYSTEM
@@ -118,6 +158,10 @@ class HttpClientProvider(
 
     private companion object {
         const val TAG = "HttpClientProvider"
+        val IPV4 = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
+
+        /** Adresse IP écrite telle quelle (aucun DNS ne s'en mêle). */
+        fun isIpAddress(host: String): Boolean = ':' in host || IPV4.matches(host.trim('[', ']'))
     }
 }
 

@@ -69,6 +69,7 @@ import tv.nextv.core.model.SourceLocation
 import tv.nextv.core.model.StreamFormat
 import tv.nextv.core.model.StreamQuality
 import tv.nextv.core.model.StreamSupport
+import tv.nextv.core.net.DnsProvider
 import tv.nextv.core.net.RequestPurpose
 import tv.nextv.core.source.Mirrors
 import tv.nextv.core.stream.QualityTarget
@@ -217,6 +218,14 @@ class PlayerViewModel(
     /** Serveurs déjà essayés pour la chaîne en cours (remis à zéro quand un flux joue ou à un choix de l'utilisateur). */
     private val serversTried = mutableSetOf<String>()
 
+    /**
+     * DNS de secours ([checkOtherDns]) : serveurs déjà vérifiés dans cet écran, et serveurs qui y ont joué (leur adresse
+     * est bonne, rien à vérifier).
+     */
+    private val dnsChecked = mutableSetOf<String>()
+    private val hostsPlayed = mutableSetOf<String>()
+    private var dnsJob: Job? = null
+
     // Lecteur ExoPlayer : lecture, pistes, infos techniques (lu aussi par les tests).
     internal val engine: PlayerEngine = PlayerEngine(
         container = container,
@@ -232,6 +241,7 @@ class PlayerViewModel(
             override fun onReady() {
                 session.retryAfterPreview = false
                 serversTried.clear()
+                session.request?.let(::hostOf)?.let(hostsPlayed::add)
                 quality.onReady()
                 rememberServer()
                 liveIsPlaying()
@@ -1112,6 +1122,7 @@ class PlayerViewModel(
     /** @param automatic chaîne ouverte par le lecteur lui-même (bascule vers une autre chaîne du match), pas par l'utilisateur. */
     private fun load(id: Long, automatic: Boolean = false) {
         matchStartJob?.cancel()
+        dnsJob?.cancel()
         // Choix de l'utilisateur (zapping, menu…) : toutes les chaînes du match peuvent de nouveau être essayées.
         if (!automatic) matchChannelsFailed.clear()
         if (!automatic) serversTried.clear()
@@ -1461,6 +1472,19 @@ class PlayerViewModel(
             return
         }
         if (failure != null && recoverFromCodecFailure(failure, player)) return
+        // Rien n'a encore joué sur ce serveur : son adresse est peut-être fausse (DNS du fournisseur d'accès qui le détourne ;
+        // « j'ai changé le DNS, ça a fonctionné direct », 7/12/2026). Un autre DNS qui le donne ailleurs est essayé tout de
+        // suite, avant les autres qualités et serveurs de secours (sur ce même serveur, elles échoueraient de même).
+        if (failure == null && checkOtherDns(playbackRequest, error)) return
+        afterStreamError(error, playbackRequest, failure)
+    }
+
+    /**
+     * Suite d'une erreur de lecture : chaîne suivante du match, nouvel essai du direct, qualité inférieure, serveur de
+     * secours, sinon le message d'erreur.
+     */
+    private fun afterStreamError(error: PlaybackException, playbackRequest: PlaybackRequest, failure: CodecFailure?) {
+        val format = playbackRequest.stream.format
         // Chaîne d'un match qui n'a encore rien montré : la suivante du match, sans attendre (demande de l'utilisateur).
         if (nextMatchChannel(error.errorCodeName)) return
         // Direct qui jouait, coupé (réseau, serveur) : d'abord rouvert dans la même qualité (deux fois). Une coupure
@@ -1484,6 +1508,49 @@ class PlayerViewModel(
         val message = failure?.let { resources.describeCodecFailure(it) } ?: resources.describePlaybackError(error, viaProxy)
         mutableState.update { it.copy(buffering = false, error = message) }
         if (failure == null) explainRefusal(error, message)
+    }
+
+    /**
+     * DNS de secours : le flux n'a rien donné, et rien n'a encore joué sur son serveur dans cet écran. Les autres DNS
+     * sont interrogés hors du fil principal ([tv.nextv.core.net.HttpClientProvider.rescueDns]) ; si l'un d'eux donne une
+     * autre adresse, il est retenu pour ce serveur (aussi aux lancements suivants) et le flux est rouvert avec lui. Sinon,
+     * la suite habituelle ([afterStreamError]). @return faux sans vérification à faire (erreur qui ne vient pas de
+     * l'adresse, serveur déjà vérifié ou qui a joué, adresse IP, réseau local, proxy, moteur VLC).
+     */
+    private fun checkOtherDns(request: PlaybackRequest, error: PlaybackException): Boolean {
+        if (error.errorCode !in DNS_SUSPECT_ERRORS || vlc != null) return false
+        val host = hostOf(request) ?: return false
+        if (host in hostsPlayed || !container.httpClients.mayRescueDns(host) || !dnsChecked.add(host)) return false
+        container.logger.info(TAG, "Lecture impossible (${error.errorCodeName}) : adresse du serveur comparée avec les autres DNS")
+        mutableState.update { it.copy(buffering = true, error = null) }
+        dnsJob?.cancel()
+        dnsJob = viewModelScope.launch {
+            val other = withContext(Dispatchers.IO) { runCatching { container.httpClients.rescueDns(host) }.getOrNull() }
+            // Autre titre ou autre version ouverts entre-temps : plus rien à faire ici.
+            if (session.request !== request) return@launch
+            if (other == null) {
+                afterStreamError(error, request, failure = null)
+                return@launch
+            }
+            container.logger.info(TAG, "Autre adresse du serveur donnée par le DNS $other : nouvel essai")
+            // Même version, dans son format d'origine (une page reçue à la place du flux a pu faire essayer le HLS).
+            session.triedHlsFallback = false
+            quality.onUserRestart()
+            mutableState.update { it.copy(qualityNotice = resources.getString(R.string.player_other_dns, dnsName(other))) }
+            start(forceHls = false)
+        }
+        return true
+    }
+
+    /** Serveur du flux (nom ou adresse) ; `null` hors HTTP (RTSP, multicast). */
+    private fun hostOf(request: PlaybackRequest): String? = request.stream.url.toHttpUrlOrNull()?.host
+
+    /** Nom d'un DNS dans les messages du lecteur. */
+    private fun dnsName(provider: DnsProvider): String = when (provider) {
+        DnsProvider.SYSTEM -> resources.getString(R.string.player_dns_device)
+        DnsProvider.QUAD9 -> "Quad9"
+        DnsProvider.CLOUDFLARE -> "Cloudflare"
+        DnsProvider.GOOGLE -> "Google"
     }
 
     /**
@@ -2029,6 +2096,12 @@ class PlayerViewModel(
             PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
             PlaybackException.ERROR_CODE_TIMEOUT,
         )
+
+        /**
+         * Erreurs qu'une fausse adresse du serveur peut donner (DNS de secours) : serveur injoignable, refus, page reçue
+         * à la place du flux.
+         */
+        private val DNS_SUSPECT_ERRORS = SERVER_ERRORS + UNREADABLE_STREAM_ERRORS
     }
 }
 

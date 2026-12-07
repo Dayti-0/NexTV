@@ -224,6 +224,18 @@ Commandes :
   secours seulement quand aucune ne passe (`switchServer` : chaîne rouverte sur ce serveur depuis sa version de départ,
   `serversTried`) ; avant, le serveur de secours passait en premier. Qualité qui a joué 1 min : toujours retenue 1 h
   (`rememberWorkingQuality`).
+- DNS de secours (3.0.51, demande du 7/12/2026 : « j'ai changé le DNS, ça a fonctionné direct ») : `FallbackDns` passait déjà au
+  DNS suivant pour un serveur introuvable ou donné en 0.0.0.0, mais pas pour une fausse adresse (page de blocage, adresse
+  périmée). Première erreur d'un flux dont le serveur n'a pas encore joué dans l'écran (`PlayerViewModel.checkOtherDns`, avant
+  chaîne suivante du match, qualité inférieure et serveur de secours ; `DNS_SUSPECT_ERRORS`) → `HttpClientProvider.rescueDns` →
+  `FallbackDns.rescue` : les autres DNS (Cloudflare, Google, Quad9, appareil ; hors des 3 habituels = `spares`) ; le premier qui
+  donne d'autres adresses IPv4 (`otherServers`) est retenu pour ce serveur (`DnsPins`, `files/dns/serveurs.tsv`, effacé quand
+  l'utilisateur change de DNS) et le flux rouvert avec lui. Une vérification par serveur et par écran, une toutes les 10 min
+  au plus, 5 s au plus ; rien pour une adresse IP, un serveur local ou derrière un proxy (`mayRescueDns`). Playlist injoignable
+  ou page HTML à sa place : `M3uPlaylistLoader.loadOrRescue` la redemande après un secours réussi (avant les serveurs de
+  secours). VLC n'utilise pas ces DNS (celui de l'appareil). Essais : `DnsProviderTest`, `PlaylistDnsRescueTest`,
+  `PlayerViewModelTest.aServerSentToAWrongAddressIsReopenedWithAnotherDns` (nom en `.localhost` : 127.0.0.2 = page de blocage,
+  127.0.0.1 = bon serveur, même porte ; `HttpClientProvider.useResolvers`).
 - Actualisations automatiques (playlist, guide) : `RefreshController` (dans `AppContainer.kt`) avec `background = true`
   passe par `BackgroundWork` : rien pendant qu'un lecteur est ouvert (`AppContainer.playbackOpen`), une actualisation
   en cours est abandonnée quand une lecture démarre et refaite après. Mémoire tampon : `PlayerFactory.loadControl()`

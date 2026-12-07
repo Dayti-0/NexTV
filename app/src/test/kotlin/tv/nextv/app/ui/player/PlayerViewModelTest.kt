@@ -1175,6 +1175,58 @@ class PlayerViewModelTest {
         }
     }
 
+    /**
+     * Serveur donné par le DNS de l'appareil à une fausse adresse (DNS du fournisseur d'accès qui le détourne vers une
+     * page de blocage : rien ne se lit) : un autre DNS le donne ailleurs, et la chaîne est rouverte tout de suite avec
+     * lui, retenu pour ce serveur (« j'ai changé le DNS, ça a fonctionné direct », 7/12/2026).
+     */
+    @Test
+    fun aServerSentToAWrongAddressIsReopenedWithAnotherDns() {
+        val server = mockwebserver3.MockWebServer()
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest) = mockwebserver3.MockResponse.Builder().code(404).build()
+        }
+        server.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
+        // Page de blocage : même porte, autre adresse de la machine, et autre chose qu'une vidéo.
+        val blockPage = java.net.ServerSocket(server.port, 50, java.net.InetAddress.getByName("127.0.0.2"))
+        Thread {
+            while (!blockPage.isClosed) {
+                val client = runCatching { blockPage.accept() }.getOrNull() ?: continue
+                client.use {
+                    runCatching {
+                        it.getInputStream().bufferedReader().readLine()
+                        val body = "<html><body>Ce site est bloqué</body></html>".repeat(100).toByteArray()
+                        it.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray() + body)
+                        it.getOutputStream().flush()
+                    }
+                }
+            }
+        }.apply { isDaemon = true }.start()
+        try {
+            val wrong = java.net.InetAddress.getByAddress("tv.localhost", byteArrayOf(127, 0, 0, 2))
+            val right = java.net.InetAddress.getByAddress("tv.localhost", byteArrayOf(127, 0, 0, 1))
+            container.httpClients.useResolvers { dns -> okhttp3.Dns { if (dns == tv.nextv.core.net.DnsProvider.SYSTEM) listOf(wrong) else listOf(right) } }
+            val (live, _) = playlist(liveUrl = "http://tv.localhost:${server.port}/live/1.ts")
+            val (viewModel, store) = open(live)
+            viewModel.onStart()
+            var notice: String? = null
+            val deadline = System.nanoTime() + 30_000_000_000L
+            do {
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+                Thread.sleep(20)
+                viewModel.state.value.qualityNotice?.takeIf { "DNS" in it }?.let { notice = it }
+            } while (server.requestCount == 0 && System.nanoTime() < deadline)
+            assertTrue("le bon serveur n'a pas été appelé", server.requestCount > 0)
+            assertEquals("Serveur injoignable : nouvel essai avec le DNS Cloudflare", notice)
+            assertEquals(tv.nextv.core.net.DnsProvider.CLOUDFLARE, container.httpClients.dnsPins.of("tv.localhost"))
+            store.clear()
+            idle()
+        } finally {
+            server.close()
+            blockPage.close()
+        }
+    }
+
     /** Chaîne d'un match illisible avant d'avoir rien montré : la suivante du match s'ouvre tout de suite. */
     @Test
     fun aMatchChannelThatFailsOpensTheNextChannelOfTheMatch() {

@@ -4,6 +4,11 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.51
+- Chaîne ou programme qui ne s'ouvre pas : l'appli demande aussitôt l'adresse du serveur à d'autres DNS (Cloudflare, Google, Quad9) ; si l'un d'eux le trouve ailleurs (DNS du fournisseur d'accès qui détourne le serveur), la lecture repart tout de suite avec lui, sans rien changer à la main
+- Le DNS qui a marché est gardé pour ce serveur, même après un redémarrage ; choisir un autre DNS dans Réglages › Réseau le remet à zéro
+- Playlist qui ne se télécharge plus, ou page de blocage reçue à sa place : même essai avec un autre DNS avant le message d'erreur
+
 ## 3.0.50
 - Playlist Atlas rangée comme King et Iron avec « Rassembler les chaînes » : les versions d'une chaîne réparties dans les catégories par qualité (« FRANCE HD », « FRANCE FHD », « FRANCE SD », « FRANCE H265 », « 4K UHD ») ne font plus qu'une seule chaîne, avec son vrai nom, son thème et son guide
 - Qualité « SUPER HD » écrite en lettres cerclées ou en exposant (« ⓈⓊⓅⒺⓇⒽⒹ ») reconnue comme Full HD

@@ -372,6 +372,8 @@
     <string name="player_replay_unavailable">Ce programme n’est pas disponible en replay.</string>
     <string name="player_match_next_channel">%1$s ne marchait pas : chaîne suivante du match</string>
     <string name="player_backup_server">Serveur principal injoignable : lecture par un serveur de secours</string>
+    <string name="player_other_dns">Serveur injoignable : nouvel essai avec le DNS %1$s</string>
+    <string name="player_dns_device">de l’appareil</string>
     <string name="player_channel_list">Chaînes</string>
     <string name="player_paused">En pause</string>
     <string name="player_delay">Différé −%1$s</string>
@@ -887,7 +889,7 @@
     <string name="settings_dns">DNS (résolution des adresses)</string>
     <string name="settings_dns_system">Celui de l’appareil (fournisseur d’accès)</string>
     <string name="settings_dns_public">%1$s (%2$s), chiffré</string>
-    <string name="settings_dns_fallback">Si ce DNS ne trouve pas un serveur (Quad9 en bloque certains), l’appli essaie seule un autre DNS.</string>
+    <string name="settings_dns_fallback">Si ce DNS ne trouve pas un serveur (Quad9 en bloque certains), ou si rien ne se lit à l’adresse qu’il donne, l’appli essaie seule un autre DNS et le garde pour ce serveur.</string>
     <string name="settings_proxy_configure">Configurer le proxy</string>
     <string name="settings_version">NixTV version %1$s</string>
     <string name="settings_update">Mise à jour</string>
