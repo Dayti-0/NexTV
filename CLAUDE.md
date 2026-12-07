@@ -107,6 +107,9 @@ Commandes :
   (`settingsEvaluated { … repositories.addFirst(...) }`).
 - Image Coil dans une capture : `LocalInspectionMode` + `LocalAsyncImagePreviewHandler` (`Screenshots.radioVinylCover`),
   sans fondu (`crossfade`), sinon l'image reste transparente.
+- Capture d'une fenêtre (`Dialog`, `AlertDialog`) : sur la CI, Roborazzi ne la trouve pas toujours, même au second essai
+  (« Unable to find the image of the target root component », job « Screenshots ») : capturer son contenu seul
+  (`WhatsNewCard`, `ReminderCard`). Reste une vraie fenêtre : `updatePrompt` (`UpdateDialog`).
 
 ## Pièges déjà rencontrés
 
