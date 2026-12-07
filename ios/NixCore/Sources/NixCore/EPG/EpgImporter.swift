@@ -30,7 +30,7 @@ public struct EpgImportOptions: Sendable {
     }
 }
 
-public struct EpgImportResult {
+public struct EpgImportResult: Sendable {
     /// Chaîne de la playlist → identifiant de chaîne du guide (seulement celles qui ont des programmes).
     public let mapping: [Int: String]
     public let programmes: [Programme]

@@ -74,6 +74,10 @@ enum Palette {
         [Color(red: 1.0, green: 0.75, blue: 0.2), Color(red: 1.0, green: 0.4, blue: 0.2)],
     ]
 
+    /// Dégradé du logo, pour la catégorie choisie et les barres d'avancement.
+    static let brand = LinearGradient(colors: [Color(red: 0.62, green: 0.2, blue: 1.0), Color(red: 0.15, green: 0.45, blue: 1.0)],
+                                      startPoint: .leading, endPoint: .trailing)
+
     static func gradient(for text: String) -> LinearGradient {
         let index = text.unicodeScalars.reduce(0) { $0 + Int($1.value) } % gradients.count
         return LinearGradient(colors: gradients[index], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -104,7 +108,7 @@ struct ThinProgress: View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.15))
-                Capsule().fill(Palette.gradient(for: "NixTV")).frame(width: max(0, min(1, value)) * geometry.size.width)
+                Capsule().fill(Palette.brand).frame(width: max(0, min(1, value)) * geometry.size.width)
             }
         }
         .frame(height: 3)
@@ -145,7 +149,7 @@ struct CategoryBar: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
                 .background(
-                    Capsule().fill(selected ? AnyShapeStyle(Palette.gradient(for: "NixTV")) : AnyShapeStyle(Color.white.opacity(0.1)))
+                    Capsule().fill(selected ? AnyShapeStyle(Palette.brand) : AnyShapeStyle(Color.white.opacity(0.1)))
                 )
                 .foregroundStyle(.white)
         }

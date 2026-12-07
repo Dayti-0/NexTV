@@ -31,6 +31,32 @@ Application IPTV Android en Kotlin / Jetpack Compose (Media3). Elle s'appelait N
 - Point en attente : plantage du guide sur la Fire TV après la 25e chaîne, non reproduit. Il faut la photo de la
   carte « Dernier incident » (Réglages) pour en connaître la cause.
 
+## Version iPhone (`ios/`, depuis le 7/12/2026)
+
+- Appli SwiftUI native (`ios/NixTV`), à côté de l'appli Android (rien de partagé). La logique utile est reprise en Swift
+  dans le paquet `ios/NixCore` (M3U, Xtream, `QualityParser`, `LiveVariants`, `FranceRegions`, `ChannelLineup`,
+  `ContentClassifier`, `VodCategories`, `ChannelNames`, `EpgImporter`, XMLTV), avec les tests Kotlin portés en Swift
+  (mêmes entrées, mêmes résultats). Une règle changée dans `core` (rangement, qualités, guide) : la reporter dans NixCore
+  et son test. `swift test` marche aussi ici : Swift 6.1 pour Ubuntu 24.04 (download.swift.org) décompressé dans le
+  scratchpad. Plan et suite prévue : `ios/README.md`.
+- Pas de Mac : workflow « iOS » (`.github/workflows/ios.yml`, seulement pour `ios/**`) sur macOS de GitHub : XcodeGen
+  (`project.yml`) + CocoaPods (MobileVLCKit 3.7) ; tests NixCore, essais sur simulateur (`NixTVUITests`, contenu de
+  démonstration `-NixTVDemo`, `-NixTVEmpty`, `-NixTVEngine vlc|apple`) avec captures (artefact `captures-iphone`), `.ipa`
+  non signé (artefact `NixTV-iPhone`, et pré-version GitHub `ios-essai` depuis `main`). Lire les résultats par `gh api`
+  (`actions/runs?head_sha=…`, `actions/jobs/<id>/logs`, `actions/artifacts/<id>/zip`) et regarder les captures.
+- `ios-essai` : pré-version jamais « latest » et sans `.apk`, donc ignorée par les mises à jour Android
+  (`UpdateChecker.parseReleases`, essai `the iPhone pre-release without apk is never offered`). Ne jamais y mettre d'APK
+  ni la marquer « latest » ; ne pas toucher au workflow « Release » ni aux branches `release/*` pour l'iPhone.
+- Installation : Sideloadly + identifiant Apple gratuit, à refaire tous les 7 jours (`ios/INSTALLER.md`). TestFlight
+  prêt mais pas activé (`ios/TESTFLIGHT.md`, workflow manuel « iOS TestFlight », secrets App Store Connect).
+- Pièges : les structures de NixCore créées par l'appli doivent avoir un constructeur `public` (celui de Swift est
+  interne) ; dans un test Swift, la fermeture `"""` d'un texte XML doit être alignée sur son contenu (sinon la
+  déclaration `<?xml` n'est plus au début et XMLParser perd des morceaux) ; Foundation hors Apple est lente
+  (`trimmingCharacters`, décomposition des accents) : `KRegex` compile une seule fois, `trimmedK` et `TextFold` sont
+  écrits en Swift, la playlist est convertie sur tous les cœurs (100 000 entrées : 24 s → 7 s ici). Lecteur : VLC pour
+  le MPEG-TS et le MKV (`stop()` jamais sur le fil principal), lecteur d'Apple pour le HLS ; App Transport Security ouvert
+  (flux en http).
+
 ## Règles
 
 - Ne jamais écrire dans le code, les commits, les journaux ou les réponses : les clés TMDB ou football-data.org,

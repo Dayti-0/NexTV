@@ -54,22 +54,20 @@ final class ScreenshotTests: XCTestCase {
         app.tabBars.buttons["Films"].tap()
         sleep(1)
         shot("04-films")
-        let firstMovie = app.scrollViews.buttons.firstMatch
-        if firstMovie.waitForExistence(timeout: 5) {
-            firstMovie.tap()
-            sleep(1)
-            shot("05-fiche-film")
-        }
+        let movie = app.buttons["movie-Intouchables"]
+        XCTAssertTrue(movie.waitForExistence(timeout: 5))
+        movie.tap()
+        XCTAssertTrue(app.buttons["playMovie"].waitForExistence(timeout: 5))
+        shot("05-fiche-film")
 
         app.tabBars.buttons["Séries"].tap()
         sleep(1)
         shot("06-series")
-        let firstSeries = app.scrollViews.buttons.firstMatch
-        if firstSeries.waitForExistence(timeout: 5) {
-            firstSeries.tap()
-            sleep(1)
-            shot("07-fiche-serie")
-        }
+        let series = app.buttons["series-Lupin"]
+        XCTAssertTrue(series.waitForExistence(timeout: 5))
+        series.tap()
+        sleep(1)
+        shot("07-fiche-serie")
 
         app.tabBars.buttons["Guide"].tap()
         sleep(2)
@@ -107,6 +105,12 @@ final class ScreenshotTests: XCTestCase {
     private func play(engine: String, shotName: String) {
         let app = launch(["-NixTVEngine", engine])
         waitForChannels(app)
+        // RMC Story est loin dans la liste (chaîne 23) : retrouvée par la recherche.
+        let search = app.searchFields.firstMatch
+        if !search.exists { app.swipeDown() }
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("rmc story")
         let channel = app.buttons["channel-RMC Story"]
         XCTAssertTrue(channel.waitForExistence(timeout: 5))
         channel.tap()

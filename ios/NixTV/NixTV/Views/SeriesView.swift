@@ -30,6 +30,7 @@ struct SeriesView: View {
                                     }
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("series-\(show.title)")
                             }
                         }
                         .padding()

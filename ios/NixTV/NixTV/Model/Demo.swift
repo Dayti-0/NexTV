@@ -44,7 +44,7 @@ enum Demo {
         live("|FR| CANAL J HD", "FR TV HD", "\(fake)/96.ts", id: "CanalJ.fr")
         live("|FR| FRANCE 3 ALPES HD", "FR TV HD", "\(fake)/97.ts")
         for (index, film) in ["À la dérive (Truefrench) (2018)", "Le Grand Voyage (2019)", "Dune (2021) 4K", "Les Choristes (2004)", "Intouchables (2011) FHD", "OSS 117 (2006)"].enumerated() {
-            lines.append("#EXTINF:-1 group-title=\"VOD | COMEDIE\",\(film)")
+            lines.append("#EXTINF:-1 group-title=\"COMEDIE\",\(film)")
             lines.append("http://exemple.invalid/movie/demo/demo/\(200 + index).mkv")
         }
         for season in 1...2 {

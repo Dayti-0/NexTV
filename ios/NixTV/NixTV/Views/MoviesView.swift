@@ -33,6 +33,7 @@ struct MoviesView: View {
                                     }
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("movie-\(movie.title)")
                             }
                         }
                         .padding()

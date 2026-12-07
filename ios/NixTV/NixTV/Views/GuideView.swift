@@ -83,10 +83,11 @@ struct GuideView: View {
     private var windowStart: Int64 {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         let halfHour: Int64 = 30 * 60_000
-        return now - now % halfHour - 2 * halfHour
+        return now - now % halfHour
     }
 
-    private var slotCount: Int { 26 }
+    /// 12 heures à partir de la demi-heure en cours.
+    private var slotCount: Int { 24 }
 
     private var grid: some View {
         let start = windowStart
@@ -126,7 +127,7 @@ struct GuideView: View {
                         }
                         .overlay(alignment: .topLeading) { nowLine(start: start) }
                     }
-                    .onAppear { proxy.scrollTo(1, anchor: .leading) }
+                    .onAppear { proxy.scrollTo(0, anchor: .leading) }
                 }
             }
         }
