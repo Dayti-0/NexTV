@@ -617,11 +617,15 @@ abstract class ScreenshotSuite(private val device: String) {
     /** Rappel d'un programme qui commence, par-dessus l'écran. */
     @Test
     fun reminderDialog() = capture("10e_rappel") {
-        tv.nextv.app.ui.guide.ReminderDialog(
-            tv.nextv.app.data.reminders.ProgrammeReminder(7, "Ciné Club", "Le Grand Voyage", SampleData.NOW, SampleData.NOW + 7_200_000L),
-            onWatch = {},
-            onDismiss = {},
-        )
+        // Contenu seul : la fenêtre (`Dialog`) n'était pas toujours trouvée par Roborazzi sur la CI, même au second essai
+        // (7/12/2026, comme « Nouveautés » le 5/12/2026).
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp), contentAlignment = Alignment.Center) {
+            tv.nextv.app.ui.guide.ReminderCard(
+                tv.nextv.app.data.reminders.ProgrammeReminder(7, "Ciné Club", "Le Grand Voyage", SampleData.NOW, SampleData.NOW + 7_200_000L),
+                onWatch = {},
+                onDismiss = {},
+            )
+        }
     }
 
     /** Programme avec image et longue description : description entière, boutons compris. */
