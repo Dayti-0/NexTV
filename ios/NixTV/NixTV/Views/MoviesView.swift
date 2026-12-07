@@ -18,6 +18,16 @@ struct MoviesView: View {
                                message: query.isEmpty ? "La playlist ne contient pas de films." : nil)
                 } else {
                     ScrollView {
+                        if query.isEmpty && category == nil && !started.isEmpty {
+                            ResumeRow(title: "À reprendre") {
+                                ForEach(started) { movie in
+                                    NavigationLink(value: movie) {
+                                        ResumeCard(posterUrl: movie.posterUrl, title: movie.title, fraction: model.resumePoint(movie.id)?.fraction ?? 0)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
                         LazyVGrid(columns: columns, spacing: 16) {
                             ForEach(movies) { movie in
                                 NavigationLink(value: movie) {
@@ -47,6 +57,14 @@ struct MoviesView: View {
                 MovieDetailView(movie: movie)
             }
         }
+    }
+
+    /// Films commencés, du plus récent au plus ancien (10 au plus).
+    private var started: [Movie] {
+        let keys = model.continueWatching.map { $0.key }
+        guard !keys.isEmpty else { return [] }
+        let byId = Dictionary(model.library.movies.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return Array(keys.compactMap { byId[$0] }.prefix(10))
     }
 
     private var movies: [Movie] {
@@ -125,5 +143,36 @@ struct MovieDetailView: View {
         let version = ContentClassifier.versionOf(copy.name, copy.title).tag ?? "VF"
         let quality = copy.quality?.label
         return [version, quality].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+/// Rangée qui défile de côté, avec un titre.
+struct ResumeRow<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline).padding(.horizontal)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) { content() }.padding(.horizontal)
+            }
+        }
+        .padding(.top, 8)
+    }
+}
+
+/// Affiche réduite avec l'avancement de la lecture.
+struct ResumeCard: View {
+    let posterUrl: String?
+    let title: String
+    let fraction: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            PosterView(url: posterUrl, title: title).frame(width: 96)
+            ThinProgress(value: fraction).frame(width: 96)
+            Text(title).font(.caption2).lineLimit(1).frame(width: 96, alignment: .leading)
+        }
     }
 }

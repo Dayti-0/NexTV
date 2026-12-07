@@ -18,6 +18,16 @@ struct SeriesView: View {
                                message: query.isEmpty ? "La playlist ne contient pas de séries." : nil)
                 } else {
                     ScrollView {
+                        if query.isEmpty && category == nil && !started.isEmpty {
+                            ResumeRow(title: "À reprendre") {
+                                ForEach(started) { entry in
+                                    NavigationLink(value: entry.show) {
+                                        ResumeCard(posterUrl: entry.show.posterUrl, title: entry.show.title, fraction: entry.point.fraction)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
                         LazyVGrid(columns: columns, spacing: 16) {
                             ForEach(series) { show in
                                 NavigationLink(value: show) {
@@ -44,6 +54,23 @@ struct SeriesView: View {
                 SeriesDetailView(series: show)
             }
         }
+    }
+
+    /// Séries dont un épisode est commencé, de la plus récente à la plus ancienne (10 au plus).
+    private var started: [StartedSeries] {
+        let points = model.continueWatching
+        guard !points.isEmpty else { return [] }
+        let byId = Dictionary(model.library.series.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var seen = Set<String>()
+        var result: [StartedSeries] = []
+        for (key, point) in points {
+            // Clé d'un épisode : « série|saison|épisode ».
+            let seriesId = String(key.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
+            guard let show = byId[seriesId], seen.insert(seriesId).inserted else { continue }
+            result.append(StartedSeries(show: show, point: point))
+            if result.count == 10 { break }
+        }
+        return result
     }
 
     private var series: [Series] {
@@ -174,4 +201,11 @@ struct EpisodeRow: View {
         }
         .contentShape(Rectangle())
     }
+}
+
+/// Série commencée et l'avancement de son dernier épisode.
+struct StartedSeries: Identifiable {
+    let show: Series
+    let point: ResumePoint
+    var id: String { show.id }
 }

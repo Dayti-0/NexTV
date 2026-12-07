@@ -136,22 +136,25 @@ public struct M3uParser {
         return result ?? M3uPlaylist(headerAttributes: header, entries: [], hasHeader: headerSeen, truncated: truncated, isHlsMedia: false)
     }
 
-    /// Lignes séparées par `\n`, `\r\n` ou `\r` ; [body] rend faux pour arrêter.
+    /// Lignes séparées par `\n`, `\r\n` ou `\r` ; [body] rend faux pour arrêter. Parcours des octets UTF-8 (bien plus
+    /// rapide que les caractères pour une playlist de 100 Mo) : les fins de ligne sont des octets ASCII.
     private func forEachLine(_ text: String, _ body: (String) throws -> Bool) throws {
-        var start = text.startIndex
-        var index = text.startIndex
-        // « \r\n » est un seul caractère Swift : il est traité comme une fin de ligne.
-        while index < text.endIndex {
-            let c = text[index]
-            if c == "\n" || c == "\r" || c == "\r\n" {
+        let bytes = text.utf8
+        var start = bytes.startIndex
+        var index = bytes.startIndex
+        while index < bytes.endIndex {
+            let byte = bytes[index]
+            if byte == 0x0A || byte == 0x0D {
                 if try !body(String(text[start..<index])) { return }
-                index = text.index(after: index)
-                start = index
+                var next = bytes.index(after: index)
+                if byte == 0x0D && next < bytes.endIndex && bytes[next] == 0x0A { next = bytes.index(after: next) }
+                index = next
+                start = next
             } else {
-                index = text.index(after: index)
+                index = bytes.index(after: index)
             }
         }
-        if start < text.endIndex { _ = try body(String(text[start...])) }
+        if start < bytes.endIndex { _ = try body(String(text[start...])) }
     }
 
     private func parseVlcOption(_ option: String) -> (String, String)? {

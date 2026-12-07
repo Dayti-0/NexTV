@@ -114,8 +114,10 @@ final class ApplePlayerEngine: PlayerEngine {
     func load(_ url: URL, headers: [String: String], startAt millis: Int64) {
         failed = false
         ended = false
-        var options: [String: Any] = [:]
-        if !headers.isEmpty { options["AVURLAssetHTTPHeaderFieldsKey"] = headers }
+        // Même agent que sur la télé (« NixTV/1.0 ») sauf si la playlist en donne un : certains fournisseurs refusent les autres.
+        var allHeaders = headers
+        if allHeaders["User-Agent"] == nil { allHeaders["User-Agent"] = Network.userAgent }
+        let options: [String: Any] = ["AVURLAssetHTTPHeaderFieldsKey": allHeaders]
         let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
         item.preferredForwardBufferDuration = 4
         for observer in observers { NotificationCenter.default.removeObserver(observer) }

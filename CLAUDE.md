@@ -43,7 +43,8 @@ Application IPTV Android en Kotlin / Jetpack Compose (Media3). Elle s'appelait N
   (`project.yml`) + CocoaPods (MobileVLCKit 3.7) ; tests NixCore, essais sur simulateur (`NixTVUITests`, contenu de
   démonstration `-NixTVDemo`, `-NixTVEmpty`, `-NixTVEngine vlc|apple`) avec captures (artefact `captures-iphone`), `.ipa`
   non signé (artefact `NixTV-iPhone`, et pré-version GitHub `ios-essai` depuis `main`). Lire les résultats par `gh api`
-  (`actions/runs?head_sha=…`, `actions/jobs/<id>/logs`, `actions/artifacts/<id>/zip`) et regarder les captures.
+  (`actions/runs?head_sha=…`, `actions/jobs/<id>/logs`, `actions/artifacts/<id>/zip`) et regarder les captures. Une seule
+  tâche macOS : GitHub en manque parfois (tâches annulées « capacity constraints », ou 30 min d'attente).
 - `ios-essai` : pré-version jamais « latest » et sans `.apk`, donc ignorée par les mises à jour Android
   (`UpdateChecker.parseReleases`, essai `the iPhone pre-release without apk is never offered`). Ne jamais y mettre d'APK
   ni la marquer « latest » ; ne pas toucher au workflow « Release » ni aux branches `release/*` pour l'iPhone.
