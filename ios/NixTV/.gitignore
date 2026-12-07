@@ -1,0 +1,7 @@
+NixTV.xcodeproj/
+NixTV.xcworkspace/
+Pods/
+Podfile.lock
+build/
+DerivedData/
+NixTV/Info.plist

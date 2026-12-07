@@ -3,7 +3,10 @@ name: CI
 on:
   push:
     branches: [main, "claude/**"]
+    # Appli iPhone : son propre workflow (ios.yml), rien à refaire côté Android.
+    paths-ignore: ["ios/**", ".github/workflows/ios.yml"]
   pull_request:
+    paths-ignore: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
 
 concurrency:

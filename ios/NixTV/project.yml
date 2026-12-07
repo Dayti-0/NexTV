@@ -1,0 +1,82 @@
+# Projet Xcode de l'appli iPhone, fabriqué par XcodeGen sur la CI (`xcodegen generate`), puis `pod install` (VLC).
+name: NixTV
+options:
+  bundleIdPrefix: tv.nextv
+  deploymentTarget:
+    iOS: "16.0"
+  developmentLanguage: fr
+packages:
+  NixCore:
+    path: ../NixCore
+targets:
+  NixTV:
+    type: application
+    platform: iOS
+    sources:
+      - path: NixTV
+    dependencies:
+      - package: NixCore
+    info:
+      path: NixTV/Info.plist
+      properties:
+        CFBundleDisplayName: NixTV
+        CFBundleDevelopmentRegion: fr
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen:
+          UIColorName: ""
+        UIApplicationSupportsIndirectInputEvents: true
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIUserInterfaceStyle: Dark
+        UIBackgroundModes: [audio]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # Les flux IPTV sont presque toujours en http : sans cela, iOS refuse de les ouvrir.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsArbitraryLoadsForMedia: true
+        NSLocalNetworkUsageDescription: NixTV lit les chaînes de votre abonnement, parfois servies sur le réseau local.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tv.nextv.ios
+        PRODUCT_NAME: NixTV
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_BITCODE: NO
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+  NixTVUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: NixTVUITests
+    dependencies:
+      - target: NixTV
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tv.nextv.ios.uitests
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  NixTV:
+    build:
+      targets:
+        NixTV: all
+        NixTVUITests: [test]
+    test:
+      targets:
+        - NixTVUITests
+      gatherCoverageData: false

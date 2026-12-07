@@ -178,4 +178,22 @@ class UpdateCheckerTest {
         assertEquals("arm64-v8a", UpdateChecker.abiOf("NexTV-v0.2.103.arm64-v8a.apk"))
         assertEquals("armeabi-v7a", UpdateChecker.abiOf("NexTV-v0.2.103.armeabi-v7a.apk"))
     }
+
+    /**
+     * Pré-version de l'appli iPhone (« ios-essai », un .ipa seulement, déposée par le workflow « iOS ») : jamais
+     * proposée comme mise à jour aux télés Android.
+     */
+    @Test
+    fun `the iPhone pre-release without apk is never offered`() {
+        val json = """
+            [
+              {"tag_name":"ios-essai","draft":false,"prerelease":true,"body":"Appli iPhone","assets":[
+                {"name":"NixTV-iPhone.ipa","size":1,"browser_download_url":"https://example.com/NixTV-iPhone.ipa"},
+                {"name":"NixTV-iPhone.ipa.sha256","size":1,"browser_download_url":"https://example.com/NixTV-iPhone.ipa.sha256"}
+              ]},
+              {"tag_name":"v3.0.49","draft":false,"body":"","assets":[{"name":"NexTV-v3.0.49.apk","size":1,"browser_download_url":"https://example.com/a.apk"}]}
+            ]
+        """.trimIndent()
+        assertEquals(listOf("3.0.49"), UpdateChecker.parseReleases(json).map { it.version })
+    }
 }

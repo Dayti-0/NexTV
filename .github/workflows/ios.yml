@@ -1,0 +1,194 @@
+name: iOS
+
+# Appli iPhone (dossier ios/), fabriquée sur les machines macOS gratuites de GitHub (le dépôt est public) :
+#  - tests de la logique (paquet Swift NixCore) ;
+#  - appli sur un simulateur d'iPhone : parcours des écrans et captures (artefact « captures-iphone ») ;
+#  - .ipa non signé (artefact « NixTV-iPhone ») : Sideloadly le signe avec l'identifiant Apple de l'utilisateur.
+# Sur main, le .ipa est aussi déposé dans la pré-version GitHub « ios-essai » (jamais marquée « latest », sans .apk :
+# l'appli Android ne la voit pas, voir UpdateChecker.parseReleases).
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  MARKETING_VERSION: "0.1.0"
+
+jobs:
+  core:
+    name: NixCore tests (Swift)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Swift version
+        run: swift --version
+      - name: Test NixCore
+        working-directory: ios/NixCore
+        run: swift test
+
+  simulator:
+    name: App on the iPhone simulator (UI tests + screenshots)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tools
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          pod --version || sudo gem install cocoapods
+      - uses: actions/cache@v4
+        with:
+          path: ios/NixTV/Pods
+          key: pods-${{ runner.os }}-${{ hashFiles('ios/NixTV/Podfile') }}
+      - name: Generate the Xcode project
+        working-directory: ios/NixTV
+        run: |
+          xcodegen generate
+          pod install
+      - name: Pick a simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          phones = [(runtime, d) for runtime, items in devices.items() if "iOS" in runtime for d in items if d["name"].startswith("iPhone")]
+          phones.sort(key=lambda p: (p[0], "Pro" not in p[1]["name"], p[1]["name"]), reverse=True)
+          print(phones[0][1]["udid"])
+          ')
+          echo "Simulator: $UDID"
+          xcrun simctl list devices | grep "$UDID"
+          echo "SIMULATOR=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+      - name: Build and run the UI tests
+        working-directory: ios/NixTV
+        env:
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ github.workspace }}/screenshots
+        run: |
+          mkdir -p "$TEST_RUNNER_SCREENSHOT_DIR"
+          xcodebuild test \
+            -workspace NixTV.xcworkspace -scheme NixTV \
+            -destination "id=$SIMULATOR" \
+            -resultBundlePath build/tests.xcresult \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            > build-test.log 2>&1 && status=0 || status=$?
+          grep -E "error:|Test Case|Executed|\*\* TEST" build-test.log || true
+          exit $status
+      - name: Export screenshots from the test report
+        if: always()
+        working-directory: ios/NixTV
+        run: |
+          mkdir -p "${{ github.workspace }}/screenshots/rapport"
+          xcrun xcresulttool export attachments --path build/tests.xcresult \
+            --output-path "${{ github.workspace }}/screenshots/rapport" || true
+          ls -la "${{ github.workspace }}/screenshots" "${{ github.workspace }}/screenshots/rapport" || true
+      - name: Show build errors
+        if: failure()
+        working-directory: ios/NixTV
+        run: grep -E "error:|failed|Failing|XCTAssert" build-test.log | head -150 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-iphone
+          path: screenshots/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-report
+          path: |
+            ios/NixTV/build/tests.xcresult
+            ios/NixTV/build-test.log
+
+  ipa:
+    name: Unsigned .ipa (to sign with Sideloadly)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tools
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          pod --version || sudo gem install cocoapods
+      - uses: actions/cache@v4
+        with:
+          path: ios/NixTV/Pods
+          key: pods-${{ runner.os }}-${{ hashFiles('ios/NixTV/Podfile') }}
+      - name: Generate the Xcode project
+        working-directory: ios/NixTV
+        run: |
+          xcodegen generate
+          pod install
+      - name: Archive without signing
+        working-directory: ios/NixTV
+        run: |
+          xcodebuild archive \
+            -workspace NixTV.xcworkspace -scheme NixTV -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath build/NixTV.xcarchive \
+            MARKETING_VERSION=$MARKETING_VERSION CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            > build-archive.log 2>&1 && status=0 || status=$?
+          grep -E "error:|\*\* ARCHIVE" build-archive.log || true
+          exit $status
+      - name: Package the .ipa
+        working-directory: ios/NixTV
+        run: |
+          rm -rf Payload
+          mkdir Payload
+          cp -R build/NixTV.xcarchive/Products/Applications/NixTV.app Payload/
+          zip -qry "NixTV-iPhone.ipa" Payload
+          shasum -a 256 NixTV-iPhone.ipa | tee NixTV-iPhone.ipa.sha256
+          ls -la NixTV-iPhone.ipa
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" -c "Print :CFBundleVersion" Payload/NixTV.app/Info.plist
+      - name: Show build errors
+        if: failure()
+        working-directory: ios/NixTV
+        run: grep -E "error:" build-archive.log | head -100 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NixTV-iPhone
+          path: |
+            ios/NixTV/NixTV-iPhone.ipa
+            ios/NixTV/NixTV-iPhone.ipa.sha256
+
+  publish:
+    name: Update the "ios-essai" pre-release
+    needs: [core, ipa]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: NixTV-iPhone
+      - name: Upload to the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=ios-essai
+          cat > notes.md <<NOTES
+          Appli NixTV pour iPhone (essai), fabriquée le $(date -u +'%d/%m/%Y à %H:%M') UTC depuis ${GITHUB_SHA::7} (n° ${{ github.run_number }}).
+
+          Fichier à installer avec Sideloadly depuis le PC : **NixTV-iPhone.ipa** (guide pas à pas : ios/INSTALLER.md du dépôt).
+          Cette pré-version n'est pas une version de l'appli Android.
+          NOTES
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "NixTV iPhone (essai)" --notes-file notes.md
+          fi
+          gh release upload "$TAG" NixTV-iPhone.ipa NixTV-iPhone.ipa.sha256 --clobber
+          gh release edit "$TAG" --prerelease --latest=false --notes-file notes.md

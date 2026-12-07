@@ -1,0 +1,15 @@
+# Lecteur VLC pour les flux que le lecteur d'Apple ne lit pas (MPEG-TS des abonnements, MKV, RTMP…).
+platform :ios, '16.0'
+install! 'cocoapods', :warn_for_unused_master_specs_repo => false
+
+target 'NixTV' do
+  pod 'MobileVLCKit', '~> 3.7'
+end
+
+post_install do |installer|
+  installer.pods_project.targets.each do |target|
+    target.build_configurations.each do |config|
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.0'
+    end
+  end
+end
