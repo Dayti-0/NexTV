@@ -69,14 +69,19 @@ public final class KRegex: @unchecked Sendable {
     /// Le texte entier correspond.
     public func matches(_ text: String) -> Bool { matchEntire(text) != nil }
 
+    /// Même expression, obligée d'aller jusqu'au bout du texte (compilée une fois, au premier besoin).
+    private lazy var entireRegex: NSRegularExpression = {
+        (try? NSRegularExpression(pattern: "(?:\(pattern))\\z", options: regex.options)) ?? regex
+    }()
+    private let entireLock = NSLock()
+
     public func matchEntire(_ text: String) -> KMatch? {
         let whole = nsRange(text)
-        guard let result = regex.firstMatch(in: text, options: [.anchored], range: whole) else { return nil }
-        // Recherche ancrée au début : la correspondance doit aussi aller jusqu'au bout. Sinon, un essai avec une fin forcée.
-        if result.range.length == whole.length { return makeMatch(result, in: text) }
-        guard let full = try? NSRegularExpression(pattern: "(?:\(pattern))\\z", options: regex.options),
-              let anchored = full.firstMatch(in: text, options: [.anchored], range: whole) else { return nil }
-        return makeMatch(anchored, in: text)
+        entireLock.lock()
+        let full = entireRegex
+        entireLock.unlock()
+        guard let result = full.firstMatch(in: text, options: [.anchored], range: whole), result.range.length == whole.length else { return nil }
+        return makeMatch(result, in: text)
     }
 
     /// Remplacement avec `$1`… comme en Kotlin.

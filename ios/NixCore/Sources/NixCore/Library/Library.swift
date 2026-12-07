@@ -59,8 +59,10 @@ public struct Episode: Identifiable, Hashable, Sendable {
     /// Clé de reprise (« série|saison|épisode »).
     public let key: String
     public let number: Int?
-    public let title: String?
     public let channel: Channel
+
+    /// Titre propre de l'épisode (calculé à l'affichage : coûteux pour les 60 000 épisodes d'une grosse playlist).
+    public var title: String? { ContentClassifier.episodeTitle(channel.name) }
 }
 
 /// Réglages qui changent les listes.
@@ -248,7 +250,6 @@ public struct Library: Sendable {
                     Episode(
                         key: "\(key)|\(number)|\(channel.episode?.episode.map(String.init) ?? "p\(channel.position)")",
                         number: channel.episode?.episode,
-                        title: ContentClassifier.episodeTitle(channel.name),
                         channel: channel
                     )
                 })

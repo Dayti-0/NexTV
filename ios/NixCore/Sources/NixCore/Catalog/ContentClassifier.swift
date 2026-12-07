@@ -49,7 +49,6 @@ public enum ContentClassifier {
         "RO", "GR", "SE", "DK", "NO", "FI", "IN", "HI", "JP", "KR", "CN", "AL", "VO",
     ]
     private static let NON_WORD = KRegex("[^A-Z0-9]+")
-    private static let SPACES = KRegex("\\s{2,}")
 
     private enum GroupHint { case SERIES, MOVIE, NONE }
 
@@ -184,10 +183,21 @@ public enum ContentClassifier {
         var title = name.trimmedK()
         for _ in 0..<2 { title = LANGUAGE_PREFIX.replace(title, "") }
         title = stripVersionBrackets(title)
-        title = DANGLING_SEPARATOR.replace(title, "")
-        title = TRAILING_NOISE.replace(title, "")
+        if title.contains(where: { DANGLING_CHARACTERS.contains($0) }) { title = DANGLING_SEPARATOR.replace(title, "") }
+        if mayEndWithVersion(title) { title = TRAILING_NOISE.replace(title, "") }
         title = QualityParser.parse(title).baseName.ifBlank(title).trimmedK()
-        return TRAILING_NOISE.replace(title, "").ifBlank(title).trimmedK()
+        return (mayEndWithVersion(title) ? TRAILING_NOISE.replace(title, "") : title).ifBlank(title).trimmedK()
+    }
+
+    private static let DANGLING_CHARACTERS: Set<Character> = ["-", "–", "|", ":"]
+
+    /// Fins possibles d'une mention de version (« … VOSTFR », « … (MULTI) ») : l'expression n'est cherchée que pour elles.
+    private static let VERSION_ENDINGS = ["vostfr", "vost", "stfr", "vf", "vff", "vfq", "vfi", "vf2", "vo", "multi", "subs", "sub",
+                                          "french", "fr", "dual"]
+
+    private static func mayEndWithVersion(_ title: String) -> Bool {
+        let end = String(title.suffix(12)).lowercased().trimEndChars([" ", ")", "]", "\t"])
+        return VERSION_ENDINGS.contains { end.hasSuffix($0) }
     }
 
     private static func stripVersionBrackets(_ title: String) -> String {
@@ -282,7 +292,7 @@ public enum ContentClassifier {
         let year = Int(match.groupValues[1])
         var withoutYear = title
         withoutYear.removeSubrange(match.range)
-        withoutYear = SPACES.replace(withoutYear, " ")
+        withoutYear = QualityParser.collapseSpaces(withoutYear)
         return (trimSeparators(withoutYear).ifBlank(title.trimmedK()), year)
     }
 

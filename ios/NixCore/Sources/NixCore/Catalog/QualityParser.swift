@@ -58,6 +58,12 @@ public enum QualityParser {
     /// [word] (en majuscules) est une mention de qualité ou de codec (« FHD », « 1080P », « HEVC »).
     static func isTechnical(_ word: String) -> Bool { QUALITY_TOKENS[word] != nil || CODEC_TOKENS.contains(word) }
 
+    /// Mot du nom, avec sa place dans le texte.
+    private struct Token {
+        let text: String
+        let range: Range<String.Index>
+    }
+
     public static func parse(_ name: String) -> Result {
         let normalized = normalizeSuperscripts(name)
         var best: StreamQuality?
@@ -66,17 +72,20 @@ public enum QualityParser {
         var nouns = 0
         var backup = false
         var audio = 0
-        let tokens = TOKEN.findAll(normalized).flatMap { splitGluedQuality($0.value) }
+        var tokens: [Token] = []
+        for match in TOKEN.findAll(normalized) {
+            for part in splitGluedQuality(match.value, match.range, in: normalized) { tokens.append(part) }
+        }
         var i = 0
         while i < tokens.count {
-            let token = tokens[i]
+            let token = tokens[i].text
             let upper = token.uppercased()
-            if upper == "FULL" && i + 1 < tokens.count && tokens[i + 1].uppercased() == "HD" {
+            if upper == "FULL" && i + 1 < tokens.count && tokens[i + 1].text.uppercased() == "HD" {
                 best = maxQuality(best, .FHD)
                 i += 2
                 continue
             }
-            if MULTI_AUDIO_PREFIXES.contains(upper) && i + 1 < tokens.count && tokens[i + 1].uppercased() == "AUDIO" {
+            if MULTI_AUDIO_PREFIXES.contains(upper) && i + 1 < tokens.count && tokens[i + 1].text.uppercased() == "AUDIO" {
                 audio = max(audio, AUDIO_MULTI)
                 i += 2
                 continue
@@ -89,7 +98,7 @@ public enum QualityParser {
             if DOLBY_TOKENS.contains(upper) {
                 audio = max(audio, AUDIO_DOLBY)
                 i += 1
-                while upper == "DOLBY" && i < tokens.count && DOLBY_SUFFIXES.contains(tokens[i].uppercased()) { i += 1 }
+                while upper == "DOLBY" && i < tokens.count && DOLBY_SUFFIXES.contains(tokens[i].text.uppercased()) { i += 1 }
                 continue
             }
             let quality = QUALITY_TOKENS[upper] ?? (upper.hasSuffix("+") ? QUALITY_TOKENS[upper.trimEndChars(["+"])] : nil)
@@ -116,8 +125,8 @@ public enum QualityParser {
             }
         }
         let baseName = stripTokens(
-            normalized, hasTokens: kept.count != tokens.count, dropDescriptive: dropDescriptive, dropQualifiers: dropQualifiers,
-            backup: backup, audio: audio != 0
+            normalized, tokens: tokens, hasTokens: kept.count != tokens.count, dropDescriptive: dropDescriptive,
+            dropQualifiers: dropQualifiers, backup: backup, audio: audio != 0
         ).ifBlank(name.trimmedK())
         let words = kept.map { foldAccents($0.lowercased()) }
         let shared = words.joined(separator: " ")
@@ -131,20 +140,21 @@ public enum QualityParser {
     }
 
     /// Qualité collée au nom par un « + » (« POLAR+SD ») : deux mots ; « CANAL+ » ou « FHD+ » restent tels quels.
-    private static func splitGluedQuality(_ token: String) -> [String] {
+    private static func splitGluedQuality(_ token: String, _ range: Range<String.Index>, in text: String) -> [Token] {
         let chars = Array(token)
-        guard chars.count >= 2 else { return [token] }
+        guard chars.count >= 2 else { return [Token(text: token, range: range)] }
         var plus = -1
         var index = chars.count - 2
         while index >= 0 {
             if chars[index] == "+" { plus = index; break }
             index -= 1
         }
-        if plus <= 0 { return [token] }
+        if plus <= 0 { return [Token(text: token, range: range)] }
         let tail = String(chars[(plus + 1)...])
         let upper = tail.uppercased()
-        if QUALITY_TOKENS[upper] == nil && QUALITY_TOKENS[upper.trimEndChars(["+"])] == nil { return [token] }
-        return [String(chars[0...plus]), tail]
+        if QUALITY_TOKENS[upper] == nil && QUALITY_TOKENS[upper.trimEndChars(["+"])] == nil { return [Token(text: token, range: range)] }
+        let middle = text.index(range.lowerBound, offsetBy: plus + 1)
+        return [Token(text: String(chars[0...plus]), range: range.lowerBound..<middle), Token(text: tail, range: middle..<range.upperBound)]
     }
 
     private static func maxQuality(_ a: StreamQuality?, _ b: StreamQuality) -> StreamQuality {
@@ -152,18 +162,10 @@ public enum QualityParser {
         return b.rank > a.rank ? b : a
     }
 
-    private static let STRIP: KRegex = {
-        let tokens = (Array(QUALITY_TOKENS.keys) + Array(CODEC_TOKENS)).sorted { lhs, rhs in
-            lhs.count != rhs.count ? lhs.count > rhs.count : lhs < rhs
-        }
-        return KRegex("(?i)(?<![\\p{L}\\p{Nd}])(?:full\\s*hd|" + tokens.map(KRegex.escape).joined(separator: "|") + ")\\+*(?![\\p{L}\\p{Nd}])")
-    }()
-
     private static let AUDIO = KRegex(
         "(?i)(?<![\\p{L}\\p{Nd}])(?:(?:double|dual|multi)[\\s_-]*audio|dolby(?:\\s+(?:digital|plus|atmos|audio))*|e?ac3|dd\\+)(?![\\p{L}\\p{Nd}+])"
     )
     private static let BACKUP = KRegex("(?i)(?<![\\p{L}\\p{Nd}])(?:bkp|backup)\\d*(?![\\p{L}\\p{Nd}])")
-    private static let EXCLUSIVE_CHANNEL = KRegex("(?i)(?<![\\p{L}\\p{Nd}])cha[iî]ne(?=\\s+exclu)")
     private static let DESCRIPTIVE = KRegex(
         "(?i)(?<![\\p{L}\\p{Nd}])(?:r[eé]solution|qualit[eé]|quality|r[eé]el(?:le)?|nati(?:ve|f)|d[eé]finition)(?![\\p{L}\\p{Nd}])"
     )
@@ -171,25 +173,90 @@ public enum QualityParser {
     private static let EMPTY_BRACKETS = KRegex("[\\[(][\\s:.,;|/_-]*[\\])]")
     private static let OPENING_SPACES = KRegex("([\\[(])\\s+")
     private static let CLOSING_SPACES = KRegex("\\s+([\\])])")
-    private static let SPACES = KRegex("\\s{2,}")
+
+    /// Mot retiré du nom : mention de qualité ou de codec (avec ses « + »), « FULL » de « FULL HD », « chaîne » de
+    /// « chaîne exclusive ». Même effet que les expressions de la version Kotlin, sans les chercher partout dans le nom.
+    private static func strippedTokenIndices(_ tokens: [Token], in text: String) -> [Int] {
+        var result: [Int] = []
+        for (index, token) in tokens.enumerated() {
+            let upper = token.text.uppercased()
+            let trimmed = upper.trimEndChars(["+"])
+            if QUALITY_TOKENS[trimmed] != nil || CODEC_TOKENS.contains(trimmed) {
+                result.append(index)
+                continue
+            }
+            guard index + 1 < tokens.count else { continue }
+            let next = tokens[index + 1]
+            let between = text[token.range.upperBound..<next.range.lowerBound]
+            if upper == "FULL" && next.text.uppercased() == "HD" && between.allSatisfy({ $0.isWhitespaceK }) {
+                result.append(index)
+            } else if (upper == "CHAINE" || upper == "CHAÎNE") && next.text.uppercased().hasPrefix("EXCLU") &&
+                        !between.isEmpty && between.allSatisfy({ $0.isWhitespaceK }) {
+                result.append(index)
+            }
+        }
+        return result
+    }
 
     private static func stripTokens(
-        _ name: String, hasTokens: Bool, dropDescriptive: Bool, dropQualifiers: Bool, backup: Bool, audio: Bool
+        _ name: String, tokens: [Token], hasTokens: Bool, dropDescriptive: Bool, dropQualifiers: Bool, backup: Bool, audio: Bool
     ) -> String {
-        let withoutQuality = hasTokens ? STRIP.replace(EXCLUSIVE_CHANNEL.replace(name, " "), " ") : name
+        var withoutQuality = name
+        if hasTokens {
+            let stripped = strippedTokenIndices(tokens, in: name)
+            if !stripped.isEmpty {
+                var output = ""
+                var cursor = name.startIndex
+                for index in stripped {
+                    output += name[cursor..<tokens[index].range.lowerBound]
+                    output += " "
+                    cursor = tokens[index].range.upperBound
+                }
+                output += name[cursor...]
+                withoutQuality = output
+            }
+        }
         let withoutAudio = audio ? AUDIO.replace(withoutQuality, " ") : withoutQuality
         let stripped = backup ? BACKUP.replace(withoutAudio, " ") : withoutAudio
         let described = dropDescriptive ? DESCRIPTIVE.replace(stripped, " ") : stripped
         var text = dropQualifiers ? QUALIFIERS.replace(described, " ") : described
-        text = EMPTY_BRACKETS.replace(text, " ")
-        text = OPENING_SPACES.replace(text, "$1")
-        text = CLOSING_SPACES.replace(text, "$1")
-        text = SPACES.replace(text, " ")
+        if text.contains("(") || text.contains("[") || text.contains(")") || text.contains("]") {
+            text = EMPTY_BRACKETS.replace(text, " ")
+            text = OPENING_SPACES.replace(text, "$1")
+            text = CLOSING_SPACES.replace(text, "$1")
+        }
+        text = collapseSpaces(text)
         return text.trimmedK().trimChars(["-", "|", ":", "_", ".", "/", " "]).trimmedK()
     }
 
+    /// Suites d'au moins deux espaces ramenées à une seule (`\s{2,}` → « »), sans expression régulière.
+    static func collapseSpaces(_ text: String) -> String {
+        var previousSpace = false
+        var needed = false
+        for c in text {
+            if c.isWhitespace {
+                if previousSpace { needed = true; break }
+                previousSpace = true
+            } else {
+                previousSpace = false
+            }
+        }
+        if !needed { return text }
+        var output = ""
+        var run: [Character] = []
+        func flush() {
+            if run.count >= 2 { output.append(" ") } else { output.append(contentsOf: run) }
+            run.removeAll(keepingCapacity: true)
+        }
+        for c in text {
+            if c.isWhitespace { run.append(c) } else { flush(); output.append(c) }
+        }
+        flush()
+        return output
+    }
+
     private static func normalizeSuperscripts(_ text: String) -> String {
-        if !text.contains(where: { SUPERSCRIPTS[$0] != nil }) { return text }
+        if text.utf8.allSatisfy({ $0 < 0x80 }) || !text.contains(where: { SUPERSCRIPTS[$0] != nil }) { return text }
         var out = ""
         var previousWasSuperscript = false
         for c in text {

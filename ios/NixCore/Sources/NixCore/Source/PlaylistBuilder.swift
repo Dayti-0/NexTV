@@ -91,22 +91,22 @@ public enum PlaylistBuilder {
 
     /// [text] : contenu de la playlist ; [baseUrl] : adresse effective (après redirections) pour les adresses relatives.
     public static func build(text: String, baseUrl: String?, parser: M3uParser = M3uParser()) throws -> LoadedPlaylist {
-        let head = text.prefix(512).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let head = String(text.prefix(512)).trimmedK().lowercased()
         if head.isEmpty { throw PlaylistError.empty }
         if head.hasPrefix("<!doctype html") || head.hasPrefix("<html") { throw PlaylistError.htmlInsteadOfPlaylist }
         if head.hasPrefix("<?xml") || head.hasPrefix("<tv") || head.hasPrefix("{") || head.hasPrefix("[") { throw PlaylistError.notAPlaylist }
 
-        var channels: [Channel] = []
-        var groupQualities: [String: StreamQuality?] = [:]
+        var entries: [M3uEntry] = []
         let playlist: M3uPlaylist
         do {
             playlist = try parser.parse(text) { entry, headerSeen in
                 if !headerSeen && !entry.hasExtInf && !entry.url.contains("://") { return }
-                channels.append(toChannel(channels.count, entry, baseUrl, &groupQualities))
+                entries.append(entry)
             }
         } catch {
             throw PlaylistError.notAPlaylist
         }
+        let channels = convert(entries, baseUrl: baseUrl)
         if playlist.isHlsMedia, let base = baseUrl {
             let stream = StreamUrlInspector.inspect(base, baseUrl: nil)
             let single = Channel(position: 0, name: "Flux", stream: stream.format == .UNKNOWN ? StreamDescriptor(base, format: .HLS) : stream)
@@ -114,6 +114,29 @@ public enum PlaylistBuilder {
         }
         if channels.isEmpty { throw playlist.hasHeader ? PlaylistError.noChannels : PlaylistError.notAPlaylist }
         return LoadedPlaylist(channels: arrange(channels), epgUrls: playlist.epgUrls, truncated: playlist.truncated)
+    }
+
+    /// Entrées converties en chaînes, films et épisodes, par morceaux sur tous les cœurs du processeur (une grosse
+    /// playlist compte 100 000 entrées) ; l'ordre de la playlist est gardé.
+    static func convert(_ entries: [M3uEntry], baseUrl: String?) -> [Channel] {
+        let count = entries.count
+        if count == 0 { return [] }
+        let chunkSize = 2_000
+        let chunks = (count + chunkSize - 1) / chunkSize
+        var results = [[Channel]](repeating: [], count: chunks)
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: chunks) { chunk in
+            let start = chunk * chunkSize
+            let end = min(count, start + chunkSize)
+            var groupQualities: [String: StreamQuality?] = [:]
+            var converted: [Channel] = []
+            converted.reserveCapacity(end - start)
+            for index in start..<end { converted.append(toChannel(index, entries[index], baseUrl, &groupQualities)) }
+            lock.lock()
+            results[chunk] = converted
+            lock.unlock()
+        }
+        return results.flatMap { $0 }
     }
 
     /// Versions regroupées, ordre rangé, catégorie par thème et nom propre de chaque chaîne.

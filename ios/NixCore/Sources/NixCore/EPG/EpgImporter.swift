@@ -40,6 +40,14 @@ public struct EpgImportResult {
     public let lateChannels: [XmltvChannel]
 
     public var programmeCount: Int { programmes.count }
+
+    public init(mapping: [Int: String], programmes: [Programme], skippedProgrammes: Int, coveredEpgIds: Set<String>, lateChannels: [XmltvChannel]) {
+        self.mapping = mapping
+        self.programmes = programmes
+        self.skippedProgrammes = skippedProgrammes
+        self.coveredEpgIds = coveredEpgIds
+        self.lateChannels = lateChannels
+    }
 }
 
 /// Importe un guide XMLTV pour les chaînes d'une playlist : `tvg-id`, puis `tvg-name` et nom de la chaîne comparés aux
