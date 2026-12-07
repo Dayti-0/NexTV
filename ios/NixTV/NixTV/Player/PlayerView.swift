@@ -72,7 +72,9 @@ private struct PlayerScreen: View {
                 Spacer()
                 if player.isLive { liveBar } else { vodBar }
             }
-            .padding()
+            .padding(.vertical)
+            // Marge de côté plus large : en paysage, les coins arrondis de l'écran coupaient le badge de qualité.
+            .padding(.horizontal, 24)
             if player.canZap {
                 HStack {
                     Spacer()
