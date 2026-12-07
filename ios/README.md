@@ -54,4 +54,5 @@ cd ios/NixCore && swift test        # logique, n'importe où (Swift 6 pour Linux
 
 Sur la CI (macOS) : `xcodegen generate && pod install`, puis `xcodebuild test` (simulateur, captures dans l'artefact
 « captures-iphone ») et `xcodebuild archive` sans signature (artefact « NixTV-iPhone », et pré-version GitHub
-« ios-essai » depuis `main`).
+« ios-essai » depuis `main`). GitHub manque parfois de machines macOS : la tâche est alors annulée sans avoir démarré
+(« capacity constraints ») ; la relancer depuis l'onglet Actions (« Re-run jobs ») ou par un nouvel envoi.
