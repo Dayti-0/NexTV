@@ -515,4 +515,46 @@ class FranceRegionsTest {
         assertEquals("L'impératrice remariée", ContentClassifier.seriesTitle("L'impératrice remariée (MULTI) FHD S01 E01"))
         assertEquals("Fairy Tail", ContentClassifier.seriesTitle("FR: Fairy Tail (2009)"))
     }
+
+    @Test
+    fun `atlas names are read like the others`() {
+        assertEquals("Faites entrer l'accusé", LiveVariants.readableName("742. Faites entrer l'accusé"))
+        // Numéro à deux chiffres : une chaîne « événement » numérotée, gardé.
+        assertEquals("01. Rugby | No Event", LiveVariants.readableName("01. Rugby | No Event"))
+        assertEquals("BFM TV", LiveVariants.readableName("NEWS | BFM TV"))
+        assertEquals("FR | PIWI", LiveVariants.readableName("KIDS-FR | PIWI"))
+        assertEquals("LIGUE1+ 2", LiveVariants.readableName("DAZN | LIGUE1+ 2"))
+        assertEquals("DAZN FR+ 1", LiveVariants.readableName("DAZN FR+ 1"))
+        assertEquals(StreamQuality.FHD, QualityParser.parse("CANAL+ ⓈⓊⓅⒺⓇⒽⒹ").quality)
+        assertEquals(StreamQuality.FHD, QualityParser.parse("BEIN SPORT 1 ˢᵁᴾᴱᴿᴴᴰ").quality)
+        assertEquals(StreamQuality.FHD, QualityParser.parse("TF1 SUPER HD").quality)
+        assertEquals(QualityParser.parse("CANAL+ HD").variantKey, QualityParser.parse("CANAL+ ⓈⓊⓅⒺⓇⒽⒹ").variantKey)
+    }
+
+    @Test
+    fun `event channels are keyed by their slot`() {
+        val dazn = "DAZN FR 14|  Venise vs. Sassuolo | Serie A Enilive (2026-12-07 18:30:00)"
+        assertEquals("DAZN FR 14", LiveVariants.eventSlot(dazn))
+        assertEquals("DAZN FR 14 · Venise vs. Sassuolo · Serie A Enilive (07/12 18:30)", LiveVariants.eventTitle(dazn))
+        assertEquals("AFL 01", LiveVariants.eventSlot("AFL 01 | No Event"))
+        assertEquals("US (BTN+ 01)", LiveVariants.eventSlot("US (BTN+ 01) | Cross Country: Wisconsin Invitational (2025-10-17 11:10:00)"))
+        // Pas un programme après la barre : pas un créneau.
+        assertNull(LiveVariants.eventSlot("BEIN SPORTS 1 | HD"))
+        assertNull(LiveVariants.eventSlot("4K | TF1"))
+        assertNull(LiveVariants.eventSlot("FR | TF1"))
+        assertNull(LiveVariants.eventTitle("FR | TF1"))
+    }
+
+    @Test
+    fun `ici editions of france 3 are regions, the ici radios are not`() {
+        assertEquals("Alsace", FranceRegions.regionOfIci("ICI Alsace")?.label)
+        assertEquals("Paris Île-de-France", FranceRegions.regionOfIci("ICI Paris-Ile-de-France")?.label)
+        assertNull(FranceRegions.regionOfIci("ICI TOUT COMMENCE"))
+        assertEquals("fr france 3 alsace", FranceRegions.iciVariantKey("fr ici alsace"))
+        assertNull(FranceRegions.iciVariantKey("ici tout commence"))
+        assertEquals(LiveVariants.key("france 3 alsace"), LiveVariants.key("ici alsace"))
+        // Radio « ICI Alsace » (ex-France Bleu) : son propre nom.
+        assertEquals("ici alsace", LiveVariants.key("ici alsace", radio = true))
+        assertEquals("Alsace", FranceRegions.regionOfKey("france 3 alsace")?.label)
+    }
 }

@@ -26,7 +26,8 @@ public enum QualityParser {
     private static let QUALITY_TOKENS: [String: StreamQuality] = {
         var map: [String: StreamQuality] = [:]
         for token in ["4K", "UHD", "2160P", "2160", "8K", "4K+", "UHD+", "HDR", "HDR10", "HDR10+", "HLG", "DOLBYVISION"] { map[token] = .UHD }
-        for token in ["FHD", "FULLHD", "1080P", "1080I", "1080", "FHD+"] { map[token] = .FHD }
+        // « SUPER HD » (Atlas : « CANAL+ ⓈⓊⓅⒺⓇⒽⒹ », « BEIN SPORT 1 ˢᵁᴾᴱᴿᴴᴰ ») : la version en 1080p de la chaîne.
+        for token in ["FHD", "FULLHD", "1080P", "1080I", "1080", "FHD+", "SUPERHD"] { map[token] = .FHD }
         for token in ["HD", "720P", "720", "HDTV", "HD+", "QHD"] { map[token] = .HD }
         for token in ["SD", "576P", "576", "480P", "480", "QSD"] { map[token] = .SD }
         for token in ["LOW", "LQ", "LD", "360P", "240P", "MOBILE"] { map[token] = .LOW }
@@ -50,6 +51,13 @@ public enum QualityParser {
         for (s, c) in zip("ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ", "abcdefghijklmnoprstuvwxyz") { map[s] = c }
         for (s, c) in zip("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789") { map[s] = c }
         map["ᶠ"] = "F"
+        // Lettres cerclées (« ⓈⓊⓅⒺⓇⒽⒹ » d'Atlas) : Ⓐ à Ⓩ (U+24B6 à U+24CF) et ⓐ à ⓩ (U+24D0 à U+24E9).
+        for index in 0..<26 {
+            let upper = Character(Unicode.Scalar(UInt32(0x41 + index))!)
+            let lower = Character(Unicode.Scalar(UInt32(0x61 + index))!)
+            map[Character(Unicode.Scalar(UInt32(0x24B6 + index))!)] = upper
+            map[Character(Unicode.Scalar(UInt32(0x24D0 + index))!)] = lower
+        }
         return map
     }()
 
@@ -80,7 +88,8 @@ public enum QualityParser {
         while i < tokens.count {
             let token = tokens[i].text
             let upper = token.uppercased()
-            if upper == "FULL" && i + 1 < tokens.count && tokens[i + 1].text.uppercased() == "HD" {
+            // « FULL HD », « SUPER HD » en deux mots.
+            if (upper == "FULL" || upper == "SUPER") && i + 1 < tokens.count && tokens[i + 1].text.uppercased() == "HD" {
                 best = maxQuality(best, .FHD)
                 i += 2
                 continue
@@ -174,8 +183,9 @@ public enum QualityParser {
     private static let OPENING_SPACES = KRegex("([\\[(])\\s+")
     private static let CLOSING_SPACES = KRegex("\\s+([\\])])")
 
-    /// Mot retiré du nom : mention de qualité ou de codec (avec ses « + »), « FULL » de « FULL HD », « chaîne » de
-    /// « chaîne exclusive ». Même effet que les expressions de la version Kotlin, sans les chercher partout dans le nom.
+    /// Mot retiré du nom : mention de qualité ou de codec (avec ses « + »), « FULL » de « FULL HD », « SUPER » de « SUPER
+    /// HD », « chaîne » de « chaîne exclusive ». Même effet que les expressions de la version Kotlin, sans les chercher
+    /// partout dans le nom.
     private static func strippedTokenIndices(_ tokens: [Token], in text: String) -> [Int] {
         var result: [Int] = []
         for (index, token) in tokens.enumerated() {
@@ -188,7 +198,7 @@ public enum QualityParser {
             guard index + 1 < tokens.count else { continue }
             let next = tokens[index + 1]
             let between = text[token.range.upperBound..<next.range.lowerBound]
-            if upper == "FULL" && next.text.uppercased() == "HD" && between.allSatisfy({ $0.isWhitespaceK }) {
+            if (upper == "FULL" || upper == "SUPER") && next.text.uppercased() == "HD" && between.allSatisfy({ $0.isWhitespaceK }) {
                 result.append(index)
             } else if (upper == "CHAINE" || upper == "CHAÎNE") && next.text.uppercased().hasPrefix("EXCLU") &&
                         !between.isEmpty && between.allSatisfy({ $0.isWhitespaceK }) {

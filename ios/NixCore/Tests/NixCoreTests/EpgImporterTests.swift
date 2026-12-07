@@ -95,6 +95,20 @@ final class EpgImporterTest: XCTestCase {
         XCTAssertEqual([2: "infosportplus.fr", 3: "teletoonplus.fr"], mapping)
     }
 
+    /** Atlas : chaîne de Samsung TV Plus (identifiant « FR1400002XF ») au nom d'une chaîne Pluto TV : seulement le guide
+     *  de Samsung TV Plus, par son identifiant ; la chaîne Pluto TV garde le sien. */
+    func test_samsung_tv_plus_channels_are_only_linked_by_their_id() {
+        let pluto = [XmltvChannel("662a622b5e2370000800f392", ["Faites entrer l'accusé"])]
+        let samsung = [XmltvChannel("FR1400002XF", ["Faites entrer l'accusé"])]
+        let channels = [EpgChannelRef(channelId: 1, tvgId: "FR1400002XF", tvgName: "742. Faites entrer l'accusé", name: "Faites entrer l'accusé"),
+            EpgChannelRef(channelId: 2, tvgId: "662a622b5e2370000800f392", tvgName: nil, name: "Faites entrer l'accusé")]
+
+        let importer = EpgImporter()
+        // Guides dans l'ordre de l'appli : Pluto TV, puis Samsung TV Plus pour les chaînes encore sans programme.
+        XCTAssertEqual([2: "662a622b5e2370000800f392"], importer.match(channels, pluto, []))
+        XCTAssertEqual([1: "fr1400002xf"], importer.match(Array(channels.prefix(1)), samsung, []))
+    }
+
     /** Radio du même nom qu'une chaîne de télé (« RTL ») : aucun guide, même avec un identifiant. */
     func test_radios_never_take_a_television_guide() {
         let guide = [XmltvChannel("RTL.de", ["RTL"]), XmltvChannel("M6.fr", ["M6"])]

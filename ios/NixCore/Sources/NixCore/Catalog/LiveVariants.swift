@@ -5,7 +5,18 @@ import Foundation
 public enum LiveVariants {
 
     /// Nom lisible quand la playlist écrit les mots séparés par des points (« FR:Canal.Cinema.QHD » → « FR: Canal Cinema QHD »).
-    public static func readableName(_ name: String) -> String {
+    /// Le numéro de la chaîne sur Samsung TV Plus, en tête du nom (Atlas : « 742. Faites entrer l'accusé »), est retiré,
+    /// comme le nom de la catégorie répété devant celui de la chaîne (Atlas : « NEWS | BFM TV » → « BFM TV ») ; un pays qui
+    /// le suit reste (« KIDS-FR | PIWI » → « FR | PIWI »).
+    public static func readableName(_ written: String) -> String {
+        let numbered = SERVICE_NUMBER.find(written).map { String(written[$0.range.upperBound...]) } ?? written
+        let name: String
+        if let tag = LEADING_TAG.find(numbered) {
+            let country = tag.groupValues[1].uppercased()
+            name = (country.isEmpty ? "" : "\(country) | ") + String(numbered[tag.range.upperBound...])
+        } else {
+            name = numbered
+        }
         let prefix = DOTTED_PREFIX.find(name)
         let rest = prefix.map { String(name[$0.range.upperBound...]) } ?? name
         let dotted = rest.contains(".") && !rest.isBlank && !rest.trimmedK().contains(where: { $0.isWhitespaceK }) &&
@@ -52,14 +63,56 @@ public enum LiveVariants {
         (KRegex("^(\\s*FR:.*\\b(?:Live|Events?|DAZN|Skweek|Sport))(\\d{1,2})\\b", ignoreCase: true), "$1 $2"),
     ]
 
+    /// Numéro de chaîne d'un service gratuit écrit en tête du nom (« 742. », « 1979. ») : trois ou quatre chiffres et un
+    /// point, suivis d'un nom. Les numéros à deux chiffres restent (« 01. Rugby | No Event », chaînes « événement »).
+    private static let SERVICE_NUMBER = KRegex("^\\s*\\d{3,4}\\.\\s+(?=\\S*\\p{L})")
+
+    /// Nom de la catégorie écrit devant celui de la chaîne (« NEWS | », « KIDS-FR | », « DAZN | »), avec le pays qui suit.
+    private static let LEADING_TAG = KRegex("^\\s*(?:NEWS|KIDS|DAZN)(?:\\s*-\\s*([A-Za-z]{2,3}))?\\s*\\|\\s*(?=\\S)", ignoreCase: true)
+
+    /// Créneau d'une chaîne « événement » qui écrit dans son nom le programme du moment (Atlas : « DAZN FR 14|  Venise vs.
+    /// Sassuolo | Serie A Enilive (2026-12-07 18:30:00) », « AFL 01 | No Event ») : son nom fixe (« DAZN FR 14 »), qui donne
+    /// la clé de la chaîne (sinon une nouvelle chaîne chaque jour). `nil` pour un autre nom.
+    public static func eventSlot(_ name: String) -> String? {
+        guard let found = EVENT_SLOT.find(name), EVENT_TEXT.containsMatchIn(found.groupValues[2]) else { return nil }
+        return found.groupValues[1].trimmedK()
+    }
+
+    /// Nom affiché d'une chaîne « événement » ([eventSlot]) : « DAZN FR 14 · Venise vs. Sassuolo · Serie A Enilive (07/12
+    /// 18:30) ». `nil` pour un autre nom.
+    public static func eventTitle(_ name: String) -> String? {
+        guard let slot = eventSlot(name), let found = EVENT_SLOT.find(name) else { return nil }
+        let programme = EVENT_DATE.replace(found.groupValues[2]) { date in
+            "(\(date.groupValues[3])/\(date.groupValues[2]) \(date.groupValues[4]):\(date.groupValues[5]))"
+        }
+        let parts = programme.splitK("|").map { SPACES.replace($0.trimmedK(), " ") }.filter { !$0.isEmpty }
+        return ([SPACES.replace(slot, " ")] + parts).joined(separator: " · ")
+    }
+
+    /// Créneau (lettres puis numéro, « DAZN FR 14 », « D+ CL 001 », « US (BTN+ 01) »), barre, puis le programme.
+    private static let EVENT_SLOT = KRegex("^\\s*([^|]{1,24}?\\d{1,3}\\)?)\\s*\\|\\s*(\\S.*)$")
+
+    /// Programme du moment écrit après le créneau : date et heure, « vs », « @ », ou « No Event ».
+    private static let EVENT_TEXT = KRegex("\\(\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}|\\bno event\\b|\\bvs?\\.?\\s|\\s@\\s", ignoreCase: true)
+
+    /// Date et heure du programme (« (2026-12-07 18:30:00) »).
+    private static let EVENT_DATE = KRegex("\\((\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):(\\d{2})(?::\\d{2})?\\)")
+
+    private static let SPACES = KRegex("\\s+")
+
     private static let DOTTED_PREFIX = KRegex("^\\s*([A-Za-z][A-Za-z0-9]{1,5})\\s*:\\s*")
     private static let DOT_BETWEEN_WORDS = KRegex("[\\p{L}\\p{Nd}+'&]\\.+[\\p{L}\\p{Nd}]")
     private static let GENERIC = "tv"
     private static let MIN_KEY_LENGTH = 4
 
-    /// Clé de version : une édition régionale de France 3 porte le nom de son antenne ; les autres noms sont ramenés à
-    /// une seule écriture ([spelling]).
-    public static func key(_ variantKey: String) -> String { FranceRegions.variantKey(variantKey) ?? spelling(variantKey) }
+    /// Clé de version : une édition régionale de France 3 porte le nom de son antenne (« ICI Alsace » aussi, sauf pour une
+    /// radio : [radio], les radios « ICI » ex-France Bleu portent les mêmes noms) ; les autres noms sont ramenés à une
+    /// seule écriture ([spelling]).
+    public static func key(_ variantKey: String, radio: Bool = false) -> String {
+        if let region = FranceRegions.variantKey(variantKey) { return region }
+        if !radio, let ici = FranceRegions.iciVariantKey(variantKey) { return ici }
+        return spelling(variantKey)
+    }
 
     /// Écritures d'un même nom ramenées à une seule (« + » collé, « et » omis, pluriels, zéros de tête).
     public static func spelling(_ variantKey: String) -> String {

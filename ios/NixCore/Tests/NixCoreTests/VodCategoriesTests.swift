@@ -162,4 +162,46 @@ final class VodCategoriesTest: XCTestCase {
             Set(iron.filter { !VodCategories.isFrench($0) }.map { VodCategories.properName($0)! })
         )
     }
+
+    /** Catégories de films et de séries de la playlist Atlas (relevées le 7/12/2026). */
+    func test_atlasCategories() {
+        let atlas = [
+            "AR · ARABE أفلام عربية", "AR · DUB أفلام مدبلجة", "AR · SUBT- AR أفلام مترجمة", "Bollywood", "DZ · ALGERIAN Films",
+            "EN · Films VO", "ES · Films", "FR · Action & Aventure", "FR · Animation", "FR · Comédie", "FR · Concerts", "FR · Disney+",
+            "FR · Documentaire", "FR · Drame", "FR · FILMS HD", "FR · Famille", "FR · Fantastique", "FR · Films CULTES", "FR · Guerre",
+            "FR · Histoire & Biopics", "FR · Horreur", "FR · Musical", "FR · Romance", "FR · Science-Fiction", "FR · Spectacles",
+            "FR · Super-Héros", "FR · Thriller & Polar", "FR · Western", "Films 4K", "IT · Films", "Karaoké", "TR · Films",
+            "VOST · Films", "Événements", "Séries ALGERIENNES", "Séries ANIMÉES POUR ADUƖTES", "Séries APPLE TV+", "Séries ARABES ",
+            "Séries ASIAN K-DRAMA", "Séries CANAL+", "Séries CARTOON ARABY", "Séries CRAVE ", "Séries DISNEY PLUS",
+            "Séries DOCUMENTAIRES", "Séries DUB-AR", "Séries HBO MAX", "Séries KIDS DESSINS ANIMÉS", "Séries MAROCCAINES",
+            "Séries NETFLIX", "Séries NOVELAS", "Séries PARAMOUNT+", "Séries PRIME VIDEO", "Séries STARZ", "Séries SUB-AR",
+            "Séries TF1+ | M6+ | FTV", "Séries TUNISIENNES", "Séries TURQUES", "Séries TURQUES SUB-AR", "Séries VARIETY", "TOP SPORTS",
+            "ÉMISSION / REALITY TV",
+        ]
+        let shouting = try! NSRegularExpression(pattern: "[A-ZÉ]{4,}")
+        for group in atlas {
+            let name = VodCategories.properName(group)!
+            XCTAssertFalse(name.hasPrefix("FR ") || name.hasPrefix("Fr ") || name.contains("·") || name.contains("|"), "\(group) → \(name)")
+            let checked = name.replacingOccurrences(of: "VOST", with: "").replacingOccurrences(of: "HBO", with: "")
+            XCTAssertNil(shouting.firstMatch(in: checked, range: NSRange(checked.startIndex..., in: checked)), "\(group) → \(name)")
+            XCTAssertEqual(name, VodCategories.properName(name), group)
+            XCTAssertEqual(VodCategories.isFrench(group), VodCategories.isFrench(name), group)
+        }
+        XCTAssertEqual("Action et aventure", VodCategories.properName("FR · Action & Aventure"))
+        XCTAssertEqual("Films HD", VodCategories.properName("FR · FILMS HD"))
+        XCTAssertEqual("Super-héros", VodCategories.properName("FR · Super-Héros"))
+        XCTAssertEqual("Séries animées pour adultes", VodCategories.properName("Séries ANIMÉES POUR ADUƖTES"))
+        XCTAssertEqual("TF1+, M6+ et France TV", VodCategories.properName("Séries TF1+ | M6+ | FTV"))
+        XCTAssertEqual("Netflix", VodCategories.properName("Séries NETFLIX"))
+        XCTAssertEqual(
+            Set([
+                "Films arabes", "Films doublés en arabe", "Films sous-titrés en arabe", "Films algériens", "Films en VO", "Films espagnols",
+                "Films italiens", "Films turcs", "Séries algériennes", "Séries arabes", "Dessins animés arabes", "Séries doublées en arabe",
+                "Séries marocaines", "Séries sous-titrées en arabe", "Séries tunisiennes", "Séries turques", "Séries turques sous-titrées en arabe",
+            ]),
+            Set(atlas.filter { !VodCategories.isFrench($0) }.map { VodCategories.properName($0)! })
+        )
+        // « VOST » : sous-titré en français, gardé.
+        XCTAssertTrue(VodCategories.isFrench("VOST · Films"))
+    }
 }

@@ -27,10 +27,14 @@ object VodCategories {
             .let(::joinFrench)
     }
 
-    /** Catégorie de films ou de séries française (ou sans pays) ; faux pour les films arabes, les séries turques… */
+    /**
+     * Catégorie de films ou de séries française (ou sans pays) ; faux pour les films arabes, les séries turques… et les
+     * catégories d'un autre pays écrit en tête (Atlas : « ES · Films », « EN · Films VO » ; pas « VOST · Films »).
+     */
     fun isFrench(group: String?): Boolean {
         if (group.isNullOrBlank()) return true
         if (ARABIC.containsMatchIn(group)) return false
+        COUNTRY_TAG.find(group)?.let { if (it.groupValues[1].uppercase() !in FRENCH_TAGS) return false }
         return !FOREIGN.containsMatchIn(key(group))
     }
 
@@ -42,8 +46,13 @@ object VodCategories {
             " et " + parts.last().lowercase()
     }
 
-    /** Sans la liste des plateformes « ( NETFLIX| PRIME | HBO … ) », sans l'arabe, sans « ! ». */
+    /**
+     * Sans la liste des plateformes « ( NETFLIX| PRIME | HBO … ) », sans l'arabe, sans « ! », sans « FR · » en tête (Atlas :
+     * « FR · Comédie »), avec un L à la place de la lettre « Ɩ » qui l'imite (Atlas : « Séries ANIMÉES POUR ADUƖTES »).
+     */
     private fun clean(group: String): String = group
+        .replace(FRENCH_TAG, "")
+        .replace('Ɩ', 'L')
         .replace(PLATFORMS, " ")
         .replace(ARABIC_WORDS, " ")
         .replace('!', ' ')
@@ -58,6 +67,11 @@ object VodCategories {
             .replace(NON_WORD, " ")
             .trim()
 
+    /** Pays écrit en tête d'une catégorie avec un point médian (Atlas : « FR · Drame », « ES · Films »). */
+    private val COUNTRY_TAG = Regex("""^\s*([A-Za-z]{2,6})\s*·""")
+    private val FRENCH_TAG = Regex("""^\s*FR\s*·\s*(?=\S)""", RegexOption.IGNORE_CASE)
+    private val FRENCH_TAGS = setOf("FR", "VF", "VFF", "VOST", "VOSTFR")
+
     private val PLATFORMS = Regex("""\(\s*(NETFLIX|PRIME|HBO|APPLE|STARZ|PARAMOUNT)[^)]*\)""", RegexOption.IGNORE_CASE)
     private val ARABIC = Regex("""[؀-ۿ]""")
     private val ARABIC_WORDS = Regex("""[؀-ۿ][؀-ۿ\s]*""")
@@ -67,7 +81,10 @@ object VodCategories {
     private val NON_WORD = Regex("""[^A-Z0-9+']+""")
 
     /** Catégories d'autres pays (clé [key]) : arabes (« SERIES AR »), maghrébines, turques, polonaises, ramadan. */
-    private val FOREIGN = Regex("""\b(ARABES?|ARABIC|MAGHREB\w*|TURQUES?|TURCS?|TURKISH|RAMADAN|POLONAISES?)\b|^PL\b|\bAR$""")
+    private val FOREIGN = Regex(
+        """\b(ARABES?|ARABIC|ARABY|MAGHREB\w*|TURQUES?|TURCS?|TURKISH|RAMADAN|POLONAISES?|ALGERIEN\w*|ALGERIAN|MAROC\w*|""" +
+            """TUNISIEN\w*|ESPAGNOL\w*|ITALIEN\w*)\b|^PL\b|\bAR$|\bEN VO$""",
+    )
 
     /** Noms rencontrés dans les playlists (clé [key] du nom nettoyé). */
     private val NAMES: Map<String, String> = mapOf(
@@ -183,6 +200,47 @@ object VodCategories {
         "SERIES NETFLIX FR" to "Netflix",
         "SERIES VOST FR" to "Séries en VOST",
         "TELE REALITE" to "Téléréalité",
+        // Atlas (films).
+        "ACTION AVENTURE" to "Action et aventure",
+        "HISTOIRE BIOPICS" to "Histoire et biopics",
+        "THRILLER POLAR" to "Thriller et polar",
+        "FILMS HD" to "Films HD",
+        "FILMS CULTES" to "Films cultes",
+        "ES FILMS" to "Films espagnols",
+        "IT FILMS" to "Films italiens",
+        "TR FILMS" to "Films turcs",
+        "EN FILMS VO" to "Films en VO",
+        "DZ ALGERIAN FILMS" to "Films algériens",
+        "VOST FILMS" to "Films en VOST",
+        "AR ARABE" to "Films arabes",
+        "AR DUB" to "Films doublés en arabe",
+        "AR SUBT AR" to "Films sous-titrés en arabe",
+        // Atlas (séries).
+        "SERIES ALGERIENNES" to "Séries algériennes",
+        "SERIES ANIMEES POUR ADULTES" to "Séries animées pour adultes",
+        "SERIES APPLE TV+" to "Apple TV+",
+        "SERIES ASIAN K DRAMA" to "Séries asiatiques",
+        "SERIES CANAL+" to "Canal+",
+        "SERIES CARTOON ARABY" to "Dessins animés arabes",
+        "SERIES CRAVE" to "Crave",
+        "SERIES DISNEY PLUS" to "Disney+",
+        "SERIES DOCUMENTAIRES" to "Documentaires",
+        "SERIES DUB AR" to "Séries doublées en arabe",
+        "SERIES HBO MAX" to "HBO Max",
+        "SERIES KIDS DESSINS ANIMES" to "Dessins animés",
+        "SERIES MAROCCAINES" to "Séries marocaines",
+        "SERIES NETFLIX" to "Netflix",
+        "SERIES NOVELAS" to "Novelas",
+        "SERIES PARAMOUNT+" to "Paramount+",
+        "SERIES PRIME VIDEO" to "Prime Video",
+        "SERIES STARZ" to "Starz",
+        "SERIES SUB AR" to "Séries sous-titrées en arabe",
+        "SERIES TF1+ M6+ FTV" to "TF1+, M6+ et France TV",
+        "SERIES TUNISIENNES" to "Séries tunisiennes",
+        "SERIES TURQUES SUB AR" to "Séries turques sous-titrées en arabe",
+        "SERIES VARIETY" to "Séries diverses",
+        "TOP SPORTS" to "Sport",
+        "EMISSION REALITY TV" to "Émissions et téléréalité",
     )
 
     /** Noms qui changent (mois, année) : clé [key] → nom propre. */

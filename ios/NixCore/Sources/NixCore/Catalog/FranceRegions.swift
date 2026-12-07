@@ -79,6 +79,12 @@ public enum FranceRegions {
 
     private static let PATTERN = KRegex("(?i)(?<![\\p{L}\\p{Nd}])(?:france\\s*3|f3)(?![\\p{L}\\p{Nd}])[\\s:|\\-–]*(.*)$")
     private static let KEY_PATTERN = KRegex("^(.*?)(?<![a-z0-9])(?:france ?3|f3) (.+)$")
+    /// « ICI » en tête du nom (après un éventuel pays : « FR| ICI Alsace »), puis le nom de la région.
+    private static let ICI_PATTERN = KRegex("(?i)^\\s*(?:[\\[(|]?\\s*[A-Za-z]{2,3}\\s*[\\])|:]\\s*)?ici\\s+(.+)$")
+    /// La même chose dans une clé de version (« ici alsace », « fr ici alsace »).
+    private static let ICI_KEY_PATTERN = KRegex("^((?:[a-z]{2,3} )?)ici (.+)$")
+    /// Lettres que doit compter un nom d'antenne raccourci après « ICI » (« ICI Pays de Savoie » n'est pas une antenne).
+    private static let MIN_ICI_LENGTH = 6
     private static let GLUED_WORDS = KRegex("(?<=[a-z])(?=[A-Z0-9])|(?<=[0-9])(?=[A-Za-z])")
 
     private static let NOT_REGIONS: Set<String> = [
@@ -100,6 +106,39 @@ public enum FranceRegions {
         if let antenna = antennaOf(key) { return Region(key: antenna.key, label: antenna.label) }
         let label = rest == rest.uppercased() ? WORD_START.replace(rest.lowercased()) { $0.value.uppercased() } : rest
         return Region(key: key, label: label)
+    }
+
+    /// Édition régionale de France 3 sous son nouveau nom, « ICI » (Atlas : « ICI Alpes », « ICI Corse ViaStella ») :
+    /// seulement quand le reste du nom est celui d'une antenne connue (« ICI TOUT COMMENCE » n'en est pas une). Les radios
+    /// « ICI » (ex-France Bleu) portent les mêmes noms (« ICI Alsace ») : à ne jamais demander pour une radio.
+    public static func regionOfIci(_ channelName: String) -> Region? {
+        let base = QualityParser.parse(channelName).baseName
+        guard let match = ICI_PATTERN.matchEntire(base) else { return nil }
+        let key = NON_WORD.replace(TextFold.removeMarks(match.groupValues[1].lowercased()), " ").trimmedK()
+        guard let antenna = iciAntenna(key) else { return nil }
+        return Region(key: antenna.key, label: antenna.label)
+    }
+
+    /// Clé de version d'une édition « ICI » de France 3 ([regionOfIci]) : « ici alsace » → « france 3 alsace », comme les
+    /// autres écritures de l'antenne. `nil` pour une autre clé ; à ne jamais demander pour une radio.
+    public static func iciVariantKey(_ variantKey: String) -> String? {
+        guard let match = ICI_KEY_PATTERN.matchEntire(variantKey), let antenna = iciAntenna(match.groupValues[2]) else { return nil }
+        return match.groupValues[1] + "france 3 " + antenna.key
+    }
+
+    /// Antenne désignée par le nom écrit après « ICI » : nom exact, ou nom approché assez long ([MIN_ICI_LENGTH]).
+    private static func iciAntenna(_ key: String) -> Antenna? {
+        if !isRegion(key) { return nil }
+        if let antenna = BY_FORM[key] { return antenna }
+        guard let antenna = antennaOf(key), key.replacingOccurrences(of: " ", with: "").count >= MIN_ICI_LENGTH else { return nil }
+        return antenna
+    }
+
+    /// Région désignée par une clé de version (« france 3 alsace », « fr france 3 paris ile de france ») : celle des
+    /// éditions « ICI » ([iciVariantKey]) dont le nom ne dit pas « France 3 ». `nil` pour une autre clé.
+    public static func regionOfKey(_ variantKey: String) -> Region? {
+        guard let match = KEY_PATTERN.matchEntire(variantKey), let antenna = BY_FORM[match.groupValues[2]] else { return nil }
+        return Region(key: antenna.key, label: antenna.label)
     }
 
     /// Région d'une chaîne du guide, d'après un de ses noms ou son identifiant sans domaine (« France3Alsace »).

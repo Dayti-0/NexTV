@@ -13,9 +13,17 @@ object LiveVariants {
      * Nom de chaîne lisible quand la playlist écrit les mots séparés par des points, sans espace (Iron TV :
      * « FR:Canal.Cinema.QHD » → « FR: Canal Cinema QHD », « beIN:Sport1.4K » → « beIN: Sport1 4K ») : les points entre
      * deux mots deviennent des espaces, et une espace suit le pays écrit en tête (« FR:Netflix » → « FR: Netflix »). Les
-     * points d'un nom qui a déjà des espaces restent (« Reggae.fr Webradio ») ; « FR| TF1 FHD » ne change pas.
+     * points d'un nom qui a déjà des espaces restent (« Reggae.fr Webradio ») ; « FR| TF1 FHD » ne change pas. Le numéro de
+     * la chaîne sur Samsung TV Plus, en tête du nom (Atlas : « 742. Faites entrer l'accusé »), est retiré, comme le nom de
+     * la catégorie répété devant celui de la chaîne (Atlas : « NEWS | BFM TV » → « BFM TV », « DAZN | LIGUE1+ 2 » →
+     * « LIGUE1+ 2 ») ; un pays qui le suit reste (« KIDS-FR | PIWI » → « FR | PIWI », « KIDS-AR | JEEM » → « AR | JEEM »).
      */
-    fun readableName(name: String): String {
+    fun readableName(written: String): String {
+        val numbered = SERVICE_NUMBER.find(written)?.let { written.substring(it.range.last + 1) } ?: written
+        val name = LEADING_TAG.find(numbered)?.let { tag ->
+            val country = tag.groupValues[1].uppercase()
+            (if (country.isEmpty()) "" else "$country | ") + numbered.substring(tag.range.last + 1)
+        } ?: numbered
         val prefix = DOTTED_PREFIX.find(name)
         val rest = prefix?.let { name.substring(it.range.last + 1) } ?: name
         val dotted = '.' in rest && rest.isNotBlank() && rest.trim().none { it.isWhitespace() } && DOT_BETWEEN_WORDS.containsMatchIn(rest)
@@ -66,6 +74,49 @@ object LiveVariants {
         Regex("""^(\s*FR:.*\b(?:Live|Events?|DAZN|Skweek|Sport))(\d{1,2})\b""", RegexOption.IGNORE_CASE) to "$1 $2",
     )
 
+    /**
+     * Numéro de chaîne d'un service gratuit écrit en tête du nom (« 742. », « 1979. ») : trois ou quatre chiffres et un
+     * point, suivis d'un nom. Les numéros à deux chiffres restent : ce sont souvent des chaînes « événement » au même nom
+     * (« 01. Rugby | No Event », « 02. Rugby | No Event »).
+     */
+    private val SERVICE_NUMBER = Regex("""^\s*\d{3,4}\.\s+(?=\S*\p{L})""")
+
+    /** Nom de la catégorie écrit devant celui de la chaîne (« NEWS | », « KIDS-FR | », « DAZN | »), avec le pays qui suit. */
+    private val LEADING_TAG = Regex("""^\s*(?:NEWS|KIDS|DAZN)(?:\s*-\s*([A-Za-z]{2,3}))?\s*\|\s*(?=\S)""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Créneau d'une chaîne « événement » qui écrit dans son nom le programme du moment (Atlas : « DAZN FR 14|  Venise vs.
+     * Sassuolo | Serie A Enilive (2026-12-07 18:30:00) », « AFL 01 | No Event ») : son nom fixe (« DAZN FR 14 »), qui donne
+     * la clé de la chaîne (sinon une nouvelle chaîne chaque jour : favoris, reprises perdus). `null` pour un autre nom.
+     */
+    fun eventSlot(name: String): String? {
+        val found = EVENT_SLOT.find(name) ?: return null
+        return found.groupValues[1].trim().takeIf { EVENT_TEXT.containsMatchIn(found.groupValues[2]) }
+    }
+
+    /**
+     * Nom affiché d'une chaîne « événement » ([eventSlot]) : « DAZN FR 14 · Venise vs. Sassuolo · Serie A Enilive (07/12
+     * 18:30) ». `null` pour un autre nom.
+     */
+    fun eventTitle(name: String): String? {
+        val slot = eventSlot(name) ?: return null
+        val programme = EVENT_SLOT.find(name)!!.groupValues[2]
+            .replace(EVENT_DATE) { "(${it.groupValues[3]}/${it.groupValues[2]} ${it.groupValues[4]}:${it.groupValues[5]})" }
+            .split('|').map { it.trim().replace(SPACES, " ") }.filter { it.isNotEmpty() }
+        return (listOf(slot.replace(SPACES, " ")) + programme).joinToString(" · ")
+    }
+
+    /** Créneau (lettres puis numéro, « DAZN FR 14 », « D+ CL 001 », « US (BTN+ 01) »), barre, puis le programme. */
+    private val EVENT_SLOT = Regex("""^\s*([^|]{1,24}?\d{1,3}\)?)\s*\|\s*(\S.*)$""")
+
+    /** Programme du moment écrit après le créneau : date et heure, « vs », « @ », ou « No Event ». */
+    private val EVENT_TEXT = Regex("""\(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}|\bno event\b|\bvs?\.?\s|\s@\s""", RegexOption.IGNORE_CASE)
+
+    /** Date et heure du programme (« (2026-12-07 18:30:00) »). */
+    private val EVENT_DATE = Regex("""\((\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::\d{2})?\)""")
+
+    private val SPACES = Regex("""\s+""")
+
     /** Pays ou bouquet en tête d'un nom à points (« FR: », « beIN: », « SPO: »). */
     private val DOTTED_PREFIX = Regex("""^\s*([A-Za-z][A-Za-z0-9]{1,5})\s*:\s*""")
 
@@ -79,10 +130,12 @@ object LiveVariants {
     private const val MIN_KEY_LENGTH = 4
 
     /**
-     * Clé de version d'une chaîne : une édition régionale de France 3 porte le nom de son antenne ; les autres noms
-     * sont ramenés à une seule écriture ([spelling]).
+     * Clé de version d'une chaîne : une édition régionale de France 3 porte le nom de son antenne (« ICI Alsace » aussi,
+     * sauf pour une radio : [radio], les radios « ICI » ex-France Bleu portent les mêmes noms) ; les autres noms sont
+     * ramenés à une seule écriture ([spelling]).
      */
-    fun key(variantKey: String): String = FranceRegions.variantKey(variantKey) ?: spelling(variantKey)
+    fun key(variantKey: String, radio: Boolean = false): String =
+        FranceRegions.variantKey(variantKey) ?: FranceRegions.iciVariantKey(variantKey)?.takeUnless { radio } ?: spelling(variantKey)
 
     /**
      * Écritures d'un même nom d'une qualité à l'autre ramenées à une seule (mots d'une clé de version) :

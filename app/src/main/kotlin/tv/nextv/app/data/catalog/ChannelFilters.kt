@@ -6,6 +6,7 @@ import tv.nextv.app.data.db.HIDDEN_FOREIGN
 import tv.nextv.app.data.db.HIDDEN_ITEM
 import tv.nextv.app.data.db.HIDDEN_UHD
 import tv.nextv.app.data.db.HiddenGroupDao
+import tv.nextv.app.data.db.ItemNameRow
 import tv.nextv.app.data.db.LineupRow
 import tv.nextv.core.catalog.ChannelLineup
 import tv.nextv.core.catalog.FranceRegions
@@ -39,7 +40,7 @@ class ChannelFilters(private val channelDao: ChannelDao, private val hiddenGroup
         replace(sourceId, HIDDEN_UHD, if (settings.hideUhd) setOf("") else emptySet())
         replace(sourceId, HIDDEN_FOREIGN, if (settings.frenchOnly) setOf("") else emptySet())
         val regions = channelDao.franceTroisCandidates(sourceId)
-            .mapNotNull { row -> FranceRegions.regionOf(row.name)?.let { row.itemKey to it.key } }
+            .mapNotNull { row -> regionOf(row)?.let { row.itemKey to it.key } }
         val hiddenRegions = when {
             settings.france3Region != null -> regions.filter { (_, key) -> key != settings.france3Region }
             settings.mergeChannels -> regions
@@ -59,9 +60,13 @@ class ChannelFilters(private val channelDao: ChannelDao, private val hiddenGroup
     /** Éditions régionales de France 3 de la playlist, par ordre alphabétique. */
     suspend fun france3Regions(sourceId: Long): List<FranceRegions.Region> =
         channelDao.franceTroisCandidates(sourceId)
-            .mapNotNull { FranceRegions.regionOf(it.name) }
+            .mapNotNull(::regionOf)
             .distinctBy { it.key }
             .sortedBy { it.key }
+
+    /** Édition régionale d'une chaîne : d'après son nom (« France 3 Alpes »), sinon sa clé (« ICI Alpes » : « france 3 alpes »). */
+    private fun regionOf(row: ItemNameRow): FranceRegions.Region? =
+        FranceRegions.regionOf(row.name) ?: FranceRegions.regionOfKey(row.itemKey.removePrefix(LIVE_PREFIX))
 
     /** Chaîne telle que le chargeur de playlist l'a donnée à ChannelLineup (ce qui sert au rangement). */
     private fun channelOf(row: LineupRow) = Channel(

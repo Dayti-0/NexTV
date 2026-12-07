@@ -77,6 +77,15 @@ object FranceRegions {
     /** La même chose dans une clé de version (mots en minuscules séparés par une espace). */
     private val KEY_PATTERN = Regex("""^(.*?)(?<![a-z0-9])(?:france ?3|f3) (.+)$""")
 
+    /** « ICI » en tête du nom (après un éventuel pays : « FR| ICI Alsace »), puis le nom de la région. */
+    private val ICI_PATTERN = Regex("""(?i)^\s*(?:[\[(|]?\s*[A-Za-z]{2,3}\s*[\])|:]\s*)?ici\s+(.+)$""")
+
+    /** La même chose dans une clé de version (« ici alsace », « fr ici alsace »). */
+    private val ICI_KEY_PATTERN = Regex("""^((?:[a-z]{2,3} )?)ici (.+)$""")
+
+    /** Lettres que doit compter un nom d'antenne raccourci après « ICI » (« ICI Pays de Savoie » n'est pas une antenne). */
+    private const val MIN_ICI_LENGTH = 6
+
     /** Identifiant du guide écrit sans espaces (« France3BasseNormandie ») : coupé entre ses mots. */
     private val GLUED_WORDS = Regex("(?<=[a-z])(?=[A-Z0-9])|(?<=[0-9])(?=[A-Za-z])")
 
@@ -106,6 +115,42 @@ object FranceRegions {
         // Région inconnue : gardée telle que la playlist l'écrit. « PARIS ÎLE-DE-FRANCE » → « Paris Île-De-France ».
         val label = if (rest == rest.uppercase()) WORD_START.replace(rest.lowercase()) { it.value.uppercase() } else rest
         return Region(key, label)
+    }
+
+    /**
+     * Édition régionale de France 3 sous son nouveau nom, « ICI » (Atlas : « ICI Alpes », « ICI Corse ViaStella ») :
+     * seulement quand le reste du nom est celui d'une antenne connue (« ICI TOUT COMMENCE » n'en est pas une). Les radios
+     * « ICI » (ex-France Bleu) portent les mêmes noms (« ICI Alsace ») : à ne jamais demander pour une radio.
+     */
+    fun regionOfIci(channelName: String): Region? {
+        val base = QualityParser.parse(channelName).baseName
+        val rest = ICI_PATTERN.matchEntire(base)?.groupValues?.get(1) ?: return null
+        val key = Normalizer.normalize(rest.lowercase(), Normalizer.Form.NFD).replace(MARKS, "").replace(NON_WORD, " ").trim()
+        if (!isRegion(key)) return null
+        val antenna = BY_FORM[key] ?: antennaOf(key)?.takeIf { key.replace(" ", "").length >= MIN_ICI_LENGTH } ?: return null
+        return Region(antenna.key, antenna.label)
+    }
+
+    /**
+     * Clé de version d'une édition « ICI » de France 3 ([regionOfIci]) : « ici alsace » → « france 3 alsace », comme les
+     * autres écritures de l'antenne. `null` pour une autre clé ; à ne jamais demander pour une radio.
+     */
+    fun iciVariantKey(variantKey: String): String? {
+        val match = ICI_KEY_PATTERN.matchEntire(variantKey) ?: return null
+        val region = match.groupValues[2]
+        if (!isRegion(region)) return null
+        val antenna = BY_FORM[region] ?: antennaOf(region)?.takeIf { region.replace(" ", "").length >= MIN_ICI_LENGTH } ?: return null
+        return match.groupValues[1] + "france 3 " + antenna.key
+    }
+
+    /**
+     * Région désignée par une clé de version (« france 3 alsace », « fr france 3 paris ile de france ») : celle des
+     * éditions « ICI » ([iciVariantKey]) dont le nom ne dit pas « France 3 ». `null` pour une autre clé.
+     */
+    fun regionOfKey(variantKey: String): Region? {
+        val match = KEY_PATTERN.matchEntire(variantKey) ?: return null
+        val antenna = BY_FORM[match.groupValues[2]] ?: return null
+        return Region(antenna.key, antenna.label)
     }
 
     /** Région d'une chaîne du guide, d'après un de ses noms ou son identifiant sans domaine (« France3Alsace »). */

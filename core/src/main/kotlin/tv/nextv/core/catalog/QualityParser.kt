@@ -27,9 +27,11 @@ object QualityParser {
      * des catégories de films et de séries, et celles d'autres pays repérées, voir VodCategories ; 17 : vrai logo des radios
      * connues à la place de l'image de la playlist, logos de Dublab, Alpha Boys School Radio, Sensi Hip Hop ; 18 : mention
      * Dolby Vision « [VISION] » retirée des titres des films ; 19 : images des radios Hotmix ; 20 : noms à points d'Iron TV
-     * (« FR:Canal.Cinema.QHD »), qualités « QHD », « QSD » et collées par un « + » (« Polar+SD »)).
+     * (« FR:Canal.Cinema.QHD »), qualités « QHD », « QSD » et collées par un « + » (« Polar+SD ») ; 21 : playlist Atlas, qualité
+     * « SUPER HD » écrite en lettres cerclées ou en exposant (« CANAL+ ⓈⓊⓅⒺⓇⒽⒹ »), numéros de Samsung TV Plus retirés
+     * (« 742. Faites entrer l'accusé »), radios séparées des chaînes de télé, éditions « ICI » de France 3).
      */
-    const val VERSION = 20
+    const val VERSION = 21
 
     data class Result(
         /** Nom sans les mentions de qualité ni de codec. */
@@ -59,7 +61,8 @@ object QualityParser {
     private val QUALITY_TOKENS: Map<String, StreamQuality> = buildMap {
         // HDR : diffusé en 4K par les chaînes françaises (« TF1 HDR », logo « TF1 4K »).
         listOf("4K", "UHD", "2160P", "2160", "8K", "4K+", "UHD+", "HDR", "HDR10", "HDR10+", "HLG", "DOLBYVISION").forEach { put(it, StreamQuality.UHD) }
-        listOf("FHD", "FULLHD", "1080P", "1080I", "1080", "FHD+").forEach { put(it, StreamQuality.FHD) }
+        // « SUPER HD » (Atlas : « CANAL+ ⓈⓊⓅⒺⓇⒽⒹ », « BEIN SPORT 1 ˢᵁᴾᴱᴿᴴᴰ ») : la version en 1080p de la chaîne.
+        listOf("FHD", "FULLHD", "1080P", "1080I", "1080", "FHD+", "SUPERHD").forEach { put(it, StreamQuality.FHD) }
         // « QHD », « QSD » : autres versions HD et SD d'Iron TV (« FR:TF1.QHD » à côté de « FR:TF1.HD »).
         listOf("HD", "720P", "720", "HDTV", "HD+", "QHD").forEach { put(it, StreamQuality.HD) }
         listOf("SD", "576P", "576", "480P", "480", "QSD").forEach { put(it, StreamQuality.SD) }
@@ -102,12 +105,20 @@ object QualityParser {
      */
     private val SEPARATE_FEEDS = setOf("fifa+")
 
-    /** Lettres en exposant fréquentes dans les playlists (« ᶠᴴᴰ », « ˢᴰ »…). */
+    /**
+     * Lettres en exposant fréquentes dans les playlists (« ᶠᴴᴰ », « ˢᴰ »…), et lettres cerclées (« ⓈⓊⓅⒺⓇⒽⒹ » d'Atlas) : un mot
+     * en lettres ordinaires.
+     */
     private val SUPERSCRIPTS: Map<Char, Char> = buildMap {
         "ᴬᴮᴰᴱᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᴿᵀᵁⱽᵂ".zip("ABDEGHIJKLMNOPRTUVW").forEach { (s, c) -> put(s, c) }
         "ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ".zip("abcdefghijklmnoprstuvwxyz").forEach { (s, c) -> put(s, c) }
         "⁰¹²³⁴⁵⁶⁷⁸⁹".zip("0123456789").forEach { (s, c) -> put(s, c) }
         put('ᶠ', 'F')
+        // Ⓐ à Ⓩ (U+24B6 à U+24CF) et ⓐ à ⓩ (U+24D0 à U+24E9).
+        for (index in 0 until 26) {
+            put('\u24B6' + index, 'A' + index)
+            put('\u24D0' + index, 'a' + index)
+        }
     }
 
     private val TOKEN = Regex("[\\p{L}\\p{Nd}+]+")
@@ -128,8 +139,8 @@ object QualityParser {
         while (i < tokens.size) {
             val token = tokens[i]
             val upper = token.uppercase()
-            // « FULL HD » en deux mots.
-            if (upper == "FULL" && i + 1 < tokens.size && tokens[i + 1].uppercase() == "HD") {
+            // « FULL HD », « SUPER HD » en deux mots.
+            if ((upper == "FULL" || upper == "SUPER") && i + 1 < tokens.size && tokens[i + 1].uppercase() == "HD") {
                 best = maxQuality(best, StreamQuality.FHD)
                 i += 2
                 continue
@@ -200,7 +211,7 @@ object QualityParser {
 
     /** Mentions de qualité et de codec, en mots entiers (compilé une seule fois : appelé pour chaque entrée). */
     private val STRIP = Regex(
-        "(?i)(?<![\\p{L}\\p{Nd}])(?:full\\s*hd|" +
+        "(?i)(?<![\\p{L}\\p{Nd}])(?:full\\s*hd|super\\s*hd|" +
             (QUALITY_TOKENS.keys + CODEC_TOKENS).sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) } +
             ")\\+*(?![\\p{L}\\p{Nd}])",
     )

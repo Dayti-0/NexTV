@@ -168,7 +168,12 @@ public enum PlaylistBuilder {
         let classification = readable == name ? classified : ContentClassifier.classify(readable, stream.url, entry.group, attributes)
         let live = classification.kind == .LIVE
         let quality = live ? QualityParser.parse(readable) : nil
-        let key = quality.map { LiveVariants.key($0.variantKey) } ?? ""
+        // Chaîne « événement » qui écrit le programme du moment dans son nom (« DAZN FR 14|  Venise vs. Sassuolo | … ») :
+        // clé tirée de son créneau, la même chaque jour.
+        let slot = live ? LiveVariants.eventSlot(readable) : nil
+        let variantKey = slot.map { QualityParser.parse($0).variantKey } ?? quality?.variantKey
+        // Radios « ICI » (ex-France Bleu) : jamais rassemblées avec l'édition régionale de France 3 du même nom.
+        let key = variantKey.map { LiveVariants.key($0, radio: ChannelLineup.mayHoldRadios(entry.group)) } ?? ""
         var logo: String?
         if let raw = attributes["tvg-logo"], !raw.isBlank {
             if (raw.startsWithIgnoringCase("https://") || raw.startsWithIgnoringCase("http://")) && !raw.contains(where: { $0.isWhitespaceK }) {
@@ -189,7 +194,7 @@ public enum PlaylistBuilder {
             tvgName: nonBlank(attributes["tvg-name"]),
             channelNumber: nonBlank(attributes["tvg-chno"]),
             kind: classification.kind,
-            title: quality?.baseName ?? classification.title,
+            title: slot.flatMap { _ in LiveVariants.eventTitle(readable) } ?? quality?.baseName ?? classification.title,
             variantKey: live && ChannelLineup.isSeparator(name) ? LiveVariants.separatorKey(key) : key,
             quality: live ? quality?.quality : vodQuality(name, entry.group, &groupQualities),
             year: classification.year,

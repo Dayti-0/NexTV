@@ -250,6 +250,12 @@ class EpgImporter(
             // Identifiant recopié par erreur (« RMC ALERTE SECOURS » avec celui de RMC Sport 2) : ignoré, le nom décide.
             val byId = allowed(channel.tvgId?.let(::normalizeId)?.takeIf { it in ids })
                 ?.takeUnless { id -> names.all { ChannelNames.contradicts(it, guideNames[id].orEmpty()) } }
+            // Chaîne de Samsung TV Plus (identifiant « FR1400002XF ») : seulement par son identifiant. Son nom est souvent
+            // aussi celui d'une chaîne Pluto TV au programme différent (Atlas : « Faites entrer l'accusé » sur les deux).
+            if (channel.tvgId?.trim()?.let(SAMSUNG_ID::matches) == true) {
+                if (byId != null) result[channel.channelId] = byId
+                continue
+            }
             val region = lazy(LazyThreadSafetyMode.NONE) { names.firstNotNullOfOrNull { nameInfo(it).region } }
             // Nom exact, puis sans préfixe de langue ni mention de qualité (« FR| LIGUE 1+ 5 FHD » → « Ligue 1+ 5 »).
             val matched = byId
@@ -271,9 +277,14 @@ class EpgImporter(
         /**
          * Version des règles d'import (association des chaînes, programmes gardés). Un guide importé
          * avec une version antérieure est réimporté dès le lancement suivant, sans attendre sa
-         * réimportation quotidienne.
+         * réimportation quotidienne. 15 : radios d'une catégorie de radios (Atlas : « FR | France Info » dans « Radio »)
+         * jamais associées au guide de la chaîne de télé du même nom ; chaînes de Samsung TV Plus seulement par leur
+         * identifiant.
          */
-        const val VERSION = 14
+        const val VERSION = 15
+
+        /** Identifiant d'une chaîne de Samsung TV Plus (« FR1400002XF », « FRBD19000095S ») : au moins cinq chiffres. */
+        private val SAMSUNG_ID = Regex("""^FR(?=(?:[A-Z]*\d){5})[0-9A-Z]{9,11}$""")
 
         /** Nom du guide de la chaîne nationale France 3 ([normalizeName]). */
         private const val FRANCE_3 = "france3"

@@ -121,6 +121,25 @@ class EpgImporterTest {
         assertEquals(mapOf(2L to "infosportplus.fr", 3L to "teletoonplus.fr"), mapping)
     }
 
+    /**
+     * Atlas : chaîne de Samsung TV Plus (identifiant « FR1400002XF ») au nom d'une chaîne Pluto TV (« Faites entrer
+     * l'accusé ») : seulement le guide de Samsung TV Plus, par son identifiant ; la chaîne Pluto TV garde le sien.
+     */
+    @Test
+    fun `samsung tv plus channels are only linked by their id`() {
+        val pluto = listOf(XmltvChannel("662a622b5e2370000800f392", listOf("Faites entrer l'accusé")))
+        val samsung = listOf(XmltvChannel("FR1400002XF", listOf("Faites entrer l'accusé")))
+        val channels = listOf(
+            EpgChannelRef(1, tvgId = "FR1400002XF", tvgName = "742. Faites entrer l'accusé", name = "Faites entrer l'accusé"),
+            EpgChannelRef(2, tvgId = "662a622b5e2370000800f392", tvgName = null, name = "Faites entrer l'accusé"),
+        )
+
+        val importer = EpgImporter(parserFactory = { KXmlParser() })
+        // Guides dans l'ordre de l'appli : Pluto TV, puis Samsung TV Plus pour les chaînes encore sans programme.
+        assertEquals(mapOf(2L to "662a622b5e2370000800f392"), importer.match(channels, pluto, emptySet()))
+        assertEquals(mapOf(1L to "fr1400002xf"), importer.match(channels.take(1), samsung, emptySet()))
+    }
+
     /** Radio du même nom qu'une chaîne de télé (« RTL ») : aucun guide, même avec un identifiant. */
     @Test
     fun `radios never take a television guide`() {

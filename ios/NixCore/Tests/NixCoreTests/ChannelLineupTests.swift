@@ -202,7 +202,7 @@ final class ChannelLineupTest: XCTestCase {
         // Service gratuit (Pluto TV) : ses chaînes sont rangées par thème comme les autres ; chaîne d'un autre pays : sa
         // catégorie reste celle de la playlist.
         XCTAssertEqual(Pair("Cinéma", "CINÉ WESTERN BY PLUTO TV"), shown["|FR| CINÉ WESTERN BY PLUTO TV HD"])
-        XCTAssertEqual(Pair("Autres chaînes", "PLUTO TV POLAR"), shown["|FR| PLUTO TV POLAR HD"])
+        XCTAssertEqual(Pair("Séries et divertissement", "PLUTO TV POLAR"), shown["|FR| PLUTO TV POLAR HD"])
         XCTAssertEqual(Pair(nil, nil), shown["|BE| LA UNE FHD"])
         // Séparateurs : ni catégorie ni nom.
         XCTAssertEqual(Pair(nil, nil), shown["▀▄ FR ▀▄▀▄  CINEMA  ▄▀▄▀▄▀"])
@@ -307,6 +307,65 @@ final class ChannelLineupTest: XCTestCase {
         XCTAssertFalse(of("HR: HRT 1").french)
         let order = ["TF1 Séries Films", "L'Équipe", "Canal+ Cinéma(s)", "Ciné+ Frisson", "Planète+ Crime Investigation"]
         XCTAssertEqual(order, channels.sorted { ($0.lineup ?? 0) < ($1.lineup ?? 0) }.compactMap { $0.niceTitle }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.filter { order.contains($0) })
+    }
+
+    /** Playlist Atlas : une catégorie par qualité sans pays dans les noms, « ⓈⓊⓅⒺⓇⒽⒹ », nom de la catégorie devant celui de
+     *  la chaîne (« NEWS | », « KIDS-FR | »), radios de la catégorie « Radio » aux noms des chaînes de télé, éditions « ICI »
+     *  de France 3, chaînes de matchs au programme daté. */
+    func test_an_Atlas_playlist_is_arranged_like_the_others() {
+        let channels = load(
+            ("FRANCE HD", "TF1 HD"), ("FRANCE FHD", "TF1 FHD"), ("FRANCE SD", "TF1 SD"), ("FRANCE H265", "TF1 ⓈⓊⓅⒺⓇⒽⒹ"),
+            ("FRANCE H265", "FR | TF1 [H265]"), ("4K UHD", "4K | TF1"), ("4K UHD", "4K | [DE] RTL"),
+            ("FRANCE HD", "BFM TV HD"), ("NEWS", "NEWS | BFM TV"), ("NEWS", "NEWS | CNN"), ("NEWS", "NEWS | AL ARABIYA"),
+            ("NEWS", "NEWS | TRT WORLD"),
+            ("FRANCE HD", "GULLI HD"), ("KIDS", "KIDS-FR | GULLI"), ("KIDS", "KIDS-AR | JEEM"),
+            ("FRANCE HD", "FRANCE INFO HD"), ("FRANCE HD", "ICI Alsace"), ("FRANCE HD", "NRJ HITS HD"),
+            ("FRANCE HD", "NATIONAL GEOGRAPHIC HD"), ("FRANCE HD", "Une chaîne inconnue"), ("FRANCE HD", "USHUAIA TV HD"),
+            ("FRANCE HD", "742. Faites entrer l'accusé"), ("FRANCE HD", "Crime - Rakuten TV"),
+            ("Radio", "FR | France Info"), ("Radio", "FR | Ici Alsace"), ("Radio", "NRJ HITS"), ("Radio", "ES | Cadena SER"),
+            ("DAZN FRANCE", "DAZN FR 14|  Venise vs. Sassuolo | Serie A Enilive (2026-12-07 18:30:00)"),
+            ("DAZN FRANCE", "DAZN | LIGUE1+ 2"), ("DAZN FRANCE", "DAZN | LIGUE1+ 3"), ("DAZN FRANCE", "DAZN | LIGUE1+ 4"),
+            ("DAZN FRANCE", "DAZN | LIGUE1+ 5"), ("AUSTRALIA & NEW ZEALAND", "AFL 01 | No Event")
+        )
+        func of(_ name: String) -> Channel { channels.first { $0.name == name }! }
+        // Toutes les qualités de TF1, dans toutes les catégories : une seule chaîne, française, dans la TNT.
+        let tf1 = ["TF1 HD", "TF1 FHD", "TF1 SD", "TF1 ⓈⓊⓅⒺⓇⒽⒹ", "FR | TF1 [H265]", "4K | TF1"].map(of)
+        XCTAssertEqual(1, Set(tf1.map { $0.variantKey }).count)
+        XCTAssertTrue(tf1.allSatisfy { $0.french && $0.theme == "TNT" && $0.niceTitle == "TF1" })
+        XCTAssertEqual(StreamQuality.FHD, of("TF1 ⓈⓊⓅⒺⓇⒽⒹ").quality)
+        XCTAssertFalse(of("4K | [DE] RTL").french)
+        // « NEWS | », « KIDS-FR | » : le nom de la catégorie est retiré, la chaîne retrouvée ; une catégorie surtout
+        // étrangère (« NEWS ») n'est pas française.
+        XCTAssertEqual(of("BFM TV HD").variantKey, of("BFM TV").variantKey)
+        XCTAssertFalse(of("CNN").french)
+        XCTAssertEqual(of("GULLI HD").variantKey, of("FR | GULLI").variantKey)
+        XCTAssertFalse(of("AR | JEEM").french)
+        // Radios de la catégorie « Radio » : jamais la chaîne de télé du même nom.
+        XCTAssertNotEqual(of("FRANCE INFO HD").variantKey, of("FR | France Info").variantKey)
+        XCTAssertEqual("TNT", of("FRANCE INFO HD").theme)
+        XCTAssertEqual("Radios", of("FR | France Info").theme)
+        XCTAssertNotEqual(of("NRJ HITS HD").variantKey, of("NRJ HITS").variantKey)
+        XCTAssertEqual("Radios", of("NRJ HITS").theme)
+        XCTAssertFalse(of("ES | Cadena SER").french)
+        // « ICI Alsace » : France 3 Alsace parmi les télés, la radio ICI Alsace (ex-France Bleu) parmi les radios.
+        XCTAssertEqual(Pair("TNT", "France 3 Alsace"), Pair(of("ICI Alsace").theme, of("ICI Alsace").niceTitle))
+        XCTAssertEqual("Radios", of("FR | Ici Alsace").theme)
+        XCTAssertNotEqual(of("ICI Alsace").variantKey, of("FR | Ici Alsace").variantKey)
+        // Chaîne inconnue entre deux chaînes du même thème : ce thème.
+        XCTAssertEqual("Découverte", of("Une chaîne inconnue").theme)
+        XCTAssertTrue(of("Une chaîne inconnue").french)
+        // Numéro de Samsung TV Plus retiré ; « Crime - Rakuten TV » n'est pas une chaîne du pays « CRIME ».
+        XCTAssertEqual(Pair("Découverte", "Faites entrer l'accusé"), Pair(of("Faites entrer l'accusé").theme, of("Faites entrer l'accusé").niceTitle))
+        XCTAssertEqual("Cinéma", of("Crime - Rakuten TV").theme)
+        XCTAssertTrue(of("Crime - Rakuten TV").french)
+        // Chaîne de matchs : la même clé chaque jour (son créneau), le programme dans son nom.
+        let dazn = of("DAZN FR 14|  Venise vs. Sassuolo | Serie A Enilive (2026-12-07 18:30:00)")
+        XCTAssertEqual("dazn fr 14", dazn.variantKey)
+        XCTAssertEqual("Matchs en direct", dazn.theme)
+        XCTAssertEqual("DAZN FR 14 · Venise vs. Sassuolo · Serie A Enilive (07/12 18:30)", dazn.niceTitle)
+        XCTAssertTrue(dazn.french)
+        XCTAssertEqual("afl 1", of("AFL 01 | No Event").variantKey)
+        XCTAssertEqual("Matchs en direct", of("LIGUE1+ 2").theme)
     }
 }
 

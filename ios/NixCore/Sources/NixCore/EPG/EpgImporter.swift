@@ -195,6 +195,12 @@ public final class EpgImporter {
             }
             var byId = allowed(channel.tvgId.map(Self.normalizeId).flatMap { ids.contains($0) ? $0 : nil })
             if let id = byId, names.allSatisfy({ ChannelNames.contradicts($0, guideNames[id] ?? []) }) { byId = nil }
+            // Chaîne de Samsung TV Plus (identifiant « FR1400002XF ») : seulement par son identifiant. Son nom est souvent
+            // aussi celui d'une chaîne Pluto TV au programme différent (Atlas : « Faites entrer l'accusé » sur les deux).
+            if let tvgId = channel.tvgId, Self.SAMSUNG_ID.matches(tvgId.trimmedK()) {
+                if let id = byId { result[channel.channelId] = id }
+                continue
+            }
             var regionCache: FranceRegions.Region??
             func region() -> FranceRegions.Region? {
                 if let cached = regionCache { return cached }
@@ -218,8 +224,13 @@ public final class EpgImporter {
         channels.filter { $0.id.lowercased().hasSuffix(".fr") } + channels.filter { !$0.id.lowercased().hasSuffix(".fr") }
     }
 
-    /// Version des règles d'import : un guide importé avec une version antérieure est réimporté.
-    public static let VERSION = 14
+    /// Version des règles d'import : un guide importé avec une version antérieure est réimporté. 15 : radios d'une
+    /// catégorie de radios jamais associées au guide de la chaîne de télé du même nom ; chaînes de Samsung TV Plus
+    /// seulement par leur identifiant.
+    public static let VERSION = 15
+
+    /// Identifiant d'une chaîne de Samsung TV Plus (« FR1400002XF », « FRBD19000095S ») : au moins cinq chiffres.
+    private static let SAMSUNG_ID = KRegex("^FR(?=(?:[A-Z]*\\d){5})[0-9A-Z]{9,11}$")
     private static let FRANCE_3 = "france3"
 
     public static func normalizeId(_ id: String) -> String { id.trimmedK().lowercased() }

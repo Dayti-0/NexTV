@@ -58,7 +58,7 @@ object ChannelLineup {
      * Version des règles de [arrange] : l'augmenter fait recalculer au lancement le rang, la catégorie, le nom et la
      * nationalité des chaînes déjà enregistrées, sans attendre une relecture de la playlist.
      */
-    const val VERSION = 9
+    const val VERSION = 10
 
     /** Place d'une chaîne : sa rubrique, puis son rang dans la rubrique ([UNRANKED] : ordre de la playlist). */
     data class Placement(val section: Section, val rank: Int = UNRANKED) : Comparable<Placement> {
@@ -84,7 +84,7 @@ object ChannelLineup {
     fun arrange(channels: List<Channel>): Map<Int, Arrangement> {
         val live = channels.filter { it.kind == ContentKind.LIVE }.sortedBy { it.position }
         if (live.isEmpty()) return emptyMap()
-        val names = live.associateWith { Names(it.name) }
+        val names = live.associateWith { namesOf(it) }
         val frenchGroups = frenchGroups(live, names)
         val sections = playlistSections(live)
         val families = numberedFamilies(live, names, frenchGroups)
@@ -98,6 +98,7 @@ object ChannelLineup {
             byKey.merge(key, placement) { a, b -> minOf(a, b) }
             firstPosition.merge(key, channel.position, ::minOf)
         }
+        themeFromNeighbours(live, names, frenchGroups, byKey)
         val ordered = live.sortedWith(
             compareBy<Channel> { byKey.getValue(groupKey(it)) }
                 .thenBy { firstPosition.getValue(groupKey(it)) }
@@ -119,10 +120,11 @@ object ChannelLineup {
             val channelNames = names.getValue(channel)
             val name = if (section == Section.OTHER || separator) null else properName(channel, channelNames, radio = section == Section.RADIO)
             // « Autres chaînes » (KTO, Daystar, NHK World…) : masquées aussi par « Contenus français seulement ». Une chaîne
-            // « FR: » sans thème dans une catégorie gardée telle quelle (« FRANCE VIP ») reste française.
+            // française sans thème dans une catégorie gardée telle quelle reste française (« FR: » de « FRANCE VIP », noms
+            // sans pays de « FRANCE HD » chez Atlas).
             val french = when (section) {
                 Section.OTHER -> false
-                Section.GENERAL -> channelNames.prefix in FRENCH_CODES && theme == null
+                Section.GENERAL -> theme == null
                 else -> true
             }
             result[channel.position] = Arrangement(index, theme, name, french = french)
@@ -137,12 +139,14 @@ object ChannelLineup {
      * française) : elles prennent la même clé, celle que portent le plus de versions (à égalité, la première de la
      * playlist). Une chaîne française est reconnue par son numéro TNT, son nom de chaîne connue ou de Canal+, sinon par
      * son nom collé (« 13 Eme Rue » et « 13eme rue ») ; les autres, par leur pays et leur nom collé. Les éditions
-     * régionales de France 3 ont déjà la clé de leur antenne.
+     * régionales de France 3 ont déjà la clé de leur antenne. Les radios d'une catégorie de radios ne sont jamais une version
+     * d'une chaîne de télé ([separateRadios]).
      */
     fun mergeVersions(channels: List<Channel>): List<Channel> {
-        val live = channels.filter { it.kind == ContentKind.LIVE && it.variantKey.isNotEmpty() && !LiveVariants.isSeparatorKey(it.variantKey) }
-        if (live.isEmpty()) return channels
-        val names = live.associateWith { Names(it.name) }
+        val separated = separateRadios(channels)
+        val live = separated.filter { it.kind == ContentKind.LIVE && it.variantKey.isNotEmpty() && !LiveVariants.isSeparatorKey(it.variantKey) }
+        if (live.isEmpty()) return separated
+        val names = live.associateWith { namesOf(it) }
         val frenchGroups = frenchGroups(live, names)
         // Identité → nombre de versions par clé (dans l'ordre de la playlist).
         val keysOf = HashMap<String, LinkedHashMap<String, Int>>()
@@ -154,11 +158,7 @@ object ChannelLineup {
             if (channelNames.region != null || channelNames.glued.isEmpty()) continue
             // Une clé compte pour une seule identité : celle de sa première version.
             val identity = identityOfKey.getOrPut(channel.variantKey) {
-                val french = when (val prefix = channelNames.prefix) {
-                    null -> channel.groupTitle.orEmpty() in frenchGroups
-                    else -> prefix in FRENCH_CODES
-                }
-                identity(channelNames, french, channel.variantKey)
+                identity(channelNames, isFrench(channel, channelNames, frenchGroups), channel.variantKey, channelNames.radioGroup)
             }
             keysOf.getOrPut(identity) { LinkedHashMap() }.merge(channel.variantKey, 1, Int::plus)
         }
@@ -169,11 +169,69 @@ object ChannelLineup {
             val target = keys.entries.maxWith(compareBy<Map.Entry<String, Int>> { it.value }.thenByDescending { keys.keys.indexOf(it.key) }).key
             for (key in keys.keys) if (key != target) renamed[key] = target
         }
-        if (renamed.isEmpty()) return channels
-        return channels.map { channel ->
+        if (renamed.isEmpty()) return separated
+        return separated.map { channel ->
             val key = renamed[channel.variantKey]
             if (key != null && channel.kind == ContentKind.LIVE) channel.copy(variantKey = key) else channel
         }
+    }
+
+    /**
+     * Radios d'une catégorie de radios dont la clé est aussi celle d'une chaîne de télé d'une autre catégorie (Atlas :
+     * « NRJ HITS » dans « Radio » et « NRJ HITS HD » dans « FRANCE HD », « BE | Tipik » et « BE | TIPIK ») : la radio prend
+     * une clé à elle (« nrj hits radio »), sinon elle serait une version de la chaîne de télé (ouverte à sa place, ou en
+     * secours). Les autres clés ne changent pas.
+     */
+    private fun separateRadios(channels: List<Channel>): List<Channel> {
+        val radioKeys = HashSet<String>()
+        val televisionKeys = HashSet<String>()
+        for (channel in channels) {
+            if (channel.kind != ContentKind.LIVE || channel.variantKey.isEmpty() || LiveVariants.isSeparatorKey(channel.variantKey)) continue
+            if (channel.groupTitle in APP_RADIO_GROUPS) continue
+            if (isRadioGroup(channel.groupTitle)) radioKeys += channel.variantKey else televisionKeys += channel.variantKey
+        }
+        radioKeys.retainAll(televisionKeys)
+        if (radioKeys.isEmpty()) return channels
+        return channels.map { channel ->
+            if (channel.kind == ContentKind.LIVE && channel.variantKey in radioKeys && isRadioGroup(channel.groupTitle)) {
+                channel.copy(variantKey = "${channel.variantKey} $RADIO_KEY_WORD")
+            } else {
+                channel
+            }
+        }
+    }
+
+    /** Mot ajouté à la clé d'une radio qui porte le nom d'une chaîne de télé ([separateRadios]). */
+    private const val RADIO_KEY_WORD = "radio"
+
+    /**
+     * Catégorie de radios de la playlist (« Radio », « FR RADIOS », « WEBRADIOS ») : toutes ses chaînes sont des radios,
+     * même sans « radio » ni « FM » dans leur nom (Atlas : « FR | France Info », « FR | Europe 1 », « NRJ HITS »). Une
+     * catégorie de télés et de radios (« TV & RADIO ») n'en est pas une.
+     */
+    fun isRadioGroup(groupTitle: String?): Boolean {
+        if (groupTitle.isNullOrBlank()) return false
+        val words = words(groupTitle)
+        return words.any { it in RADIO_GROUP_WORDS } && words.none { it in TELEVISION_WORDS }
+    }
+
+    /**
+     * Catégorie dont les chaînes peuvent être des radios : une catégorie de radios ([isRadioGroup]), ou aucune (les radios
+     * de King n'ont pas de catégorie). Un nom « ICI » y est celui d'une radio (ex-France Bleu), jamais l'édition
+     * régionale de France 3 du même nom.
+     */
+    fun mayHoldRadios(groupTitle: String?): Boolean = groupTitle.isNullOrBlank() || isRadioGroup(groupTitle)
+
+    /** Écritures du nom d'une chaîne, selon sa catégorie (radios). */
+    private fun namesOf(channel: Channel) = Names(channel.name, isRadioGroup(channel.groupTitle), mayHoldRadios(channel.groupTitle))
+
+    /**
+     * Chaîne française : pays français en tête du nom ; sans pays, dans une catégorie française, ou connue par son nom
+     * (« beIN Sports 1 » dans « Sport », « BFM TV » dans « NEWS »).
+     */
+    private fun isFrench(channel: Channel, names: Names, frenchGroups: Set<String>): Boolean = when (val prefix = names.prefix) {
+        null -> channel.groupTitle.orEmpty() in frenchGroups || names.tnt != null || names.known != null || names.glued.startsWith(CANAL_PLUS)
+        else -> prefix in FRENCH_CODES
     }
 
     /**
@@ -187,7 +245,8 @@ object ChannelLineup {
         val name = if (french) "FR: " + variantKey.substringAfter(' ') else variantKey
         val names = Names(name)
         if (names.region != null || names.glued.isEmpty()) return null
-        return identity(names, french || names.tnt != null, variantKey)
+        val known = names.tnt != null || names.known != null || names.glued.startsWith(CANAL_PLUS)
+        return identity(names, french || known, variantKey)
     }
 
     /**
@@ -195,15 +254,15 @@ object ChannelLineup {
      * parenthèses comptent : « DRAGON BALL KAI (SAGA BOUBOU) » n'est pas « … (SAGA FREEZER/CELL) »). Une radio n'est
      * jamais la chaîne de télé du même nom.
      */
-    private fun identity(names: Names, french: Boolean, variantKey: String): String {
-        val radio = if (isRadio(names)) "radio:" else ""
+    private fun identity(names: Names, french: Boolean, variantKey: String, radioGroup: Boolean = false): String {
+        val radio = if (radioGroup || isRadio(names)) "radio:" else ""
         val first = variantKey.substringBefore(' ')
         val withoutCountry = if (first.uppercase() in FRENCH_CODES) variantKey.substringAfter(' ') else variantKey
         val glued = EpgImporter.normalizeName(withoutCountry)
         if (!french) return "$radio${names.prefix.orEmpty()}:$glued"
         if (radio.isEmpty()) {
             names.tnt?.let { return "tnt:$it" }
-            KNOWN_NAMES[names.glued]?.let { return "fr:$it" }
+            names.known?.let { return "fr:${KNOWN_NAMES.getValue(it)}" }
             CANAL_NAMES[names.glued]?.let { return "fr:$it" }
         }
         return "${radio}fr:$glued"
@@ -240,11 +299,11 @@ object ChannelLineup {
         if (radio) InternetRadios.properName(channel.title)?.let { return it }
         names.region?.let { return "France 3 ${it.label}" }
         names.tnt?.let { number -> TNT_NAMES[number]?.let { return it } }
-        KNOWN_NAMES[names.glued]?.let { return it }
+        names.known?.let { return KNOWN_NAMES.getValue(it) }
         CANAL_NAMES[names.glued]?.let { return it }
         val title = channel.title
         val prefix = COUNTRY_PREFIX.find(title)
-            ?.takeIf { it.groupValues[1].uppercase() in FRENCH_CODES || isOverseasGroup(channel.groupTitle) }
+            ?.takeIf { countryOf(it).uppercase() in FRENCH_CODES || isOverseasGroup(channel.groupTitle) }
         val withoutCountry = prefix?.let { title.substring(it.range.last + 1).trim() }?.ifEmpty { null } ?: title
         // Radio inconnue avec des mots en majuscules (« HOTMIXRADIO HITS », « HOTMIXRADIO Dance ») : écriture normale,
         // sigles gardés (« FG »).
@@ -265,7 +324,7 @@ object ChannelLineup {
     /** Rubrique et rang d'une chaîne d'après son seul nom et sa catégorie (sans les rubriques de la playlist). */
     fun placementOf(name: String, groupTitle: String? = null): Placement {
         val channel = Channel(position = 0, name = name, stream = tv.nextv.core.model.StreamDescriptor(""), groupTitle = groupTitle)
-        val names = Names(name)
+        val names = namesOf(channel)
         val french = names.prefix?.let { it in FRENCH_CODES } ?: (groupTitle == null || frenchMarker(groupTitle) || names.tnt != null)
         val frenchGroups = if (french) setOf(groupTitle.orEmpty()) else emptySet()
         return placementOf(channel, names, frenchGroups, null, emptySet())
@@ -285,25 +344,22 @@ object ChannelLineup {
         if (channel.groupTitle == InternetRadios.GROUP || channel.groupTitle == InternetRadios.FORMER_GROUP) return Placement(Section.WEBRADIO)
         // Radios françaises ajoutées par l'appli : avec les radios de la playlist.
         if (channel.groupTitle == InternetRadios.FRENCH_GROUP) return Placement(Section.RADIO)
+        // Radio : son nom (« RFM RADIO », « NRJ »), ou sa catégorie (« FR | France Info » dans « Radio »).
+        val radio = names.radioGroup || isRadio(names)
         // Catégorie d'outre-mer dont les chaînes portent un autre code que « FR » (« CANAL+ CARAIBE », « CR: Martinique
         // 1Ère », « CR: TF1-5h ») : chaînes françaises d'outre-mer.
         if (names.prefix !in FRENCH_CODES && isOverseasGroup(channel.groupTitle)) {
-            return if (isRadio(names)) Placement(Section.RADIO) else Placement(Section.OUTREMER)
+            return if (radio) Placement(Section.RADIO) else Placement(Section.OUTREMER)
         }
-        val french = when (val prefix = names.prefix) {
-            // Sans pays : catégorie française, ou chaîne française connue par son nom (« beIN Sports 1 » dans « Sport »).
-            null -> channel.groupTitle.orEmpty() in frenchGroups || names.tnt != null || names.glued in KNOWN ||
-                names.glued.startsWith(CANAL_PLUS)
-            else -> prefix in FRENCH_CODES
-        }
-        if (!french) return Placement(Section.OTHER)
-        if (isRadio(names)) return Placement(Section.RADIO)
+        // Sans pays : catégorie française, ou chaîne française connue par son nom (« beIN Sports 1 » dans « Sport »).
+        if (!isFrench(channel, names, frenchGroups)) return Placement(Section.OTHER)
+        if (radio) return Placement(Section.RADIO)
         // Édition régionale de France 3 : juste après France 3 (une seule reste visible, celle des réglages).
         if (names.region != null) return Placement(Section.TNT, FRANCE_3 * TNT_STEP + 1)
         names.tnt?.let { return Placement(Section.TNT, it * TNT_STEP) }
         if (EVENT_WORDS.containsMatchIn(names.folded)) return Placement(Section.EVENTS)
-        KNOWN[names.glued]?.let { return it }
-        NAMED_SHOWS[names.glued]?.let { return Placement(it) }
+        names.known?.let { return KNOWN.getValue(it) }
+        namedShow(names.glued)?.let { return Placement(it) }
         if (inFamily(channel.variantKey, families)) return Placement(Section.EVENTS)
         if (names.glued.startsWith(CANAL_PLUS) && NOT_METROPOLITAN.none { it in names.glued }) {
             return Placement(Section.CANAL, CANAL_RANKS[names.glued] ?: CANAL_OTHER)
@@ -315,6 +371,10 @@ object ChannelLineup {
         if (names.glued.startsWith("bfm")) return Placement(Section.REGIONAL)
         section?.let { return Placement(it) }
         groupSection(channel.groupTitle)?.let { return Placement(it) }
+        // Autre chaîne d'une famille connue (« TRACE LATINA » comme Trace Urban, « MYZEN NATURE »), ou mots du nom qui
+        // disent le thème (« BOX OFFICE DRAMA », « Comédies - Rakuten TV », « HOMICIDE TV ») : playlists sans rubriques.
+        nameSection(names)?.let { return Placement(it) }
+        familySection(names)?.let { return Placement(it) }
         if (OVERSEAS.any { it in names.glued }) return Placement(Section.OUTREMER)
         // Ni rubrique ni catégorie connues : les mots du nom (« MYSPORTS 1 » dans « SUISSES »).
         groupSection(names.words)?.let { return Placement(it) }
@@ -322,10 +382,103 @@ object ChannelLineup {
         return Placement(Section.GENERAL)
     }
 
-    /** Écritures d'un nom utiles au classement, calculées une fois par chaîne. */
-    private class Names(name: String) {
+    /**
+     * Rubrique d'une chaîne au nom d'une chaîne connue suivi d'autres mots (« TRACE LATINA », « STINGRAY ICONCERT »,
+     * « MYZEN FIT ») : celle de la chaîne connue la plus longue par laquelle il commence (au moins [MIN_FAMILY_NAME]
+     * lettres : « action » ne fait pas d'« ACTION TOTALE » une chaîne Action, mais du cinéma quand même).
+     */
+    private fun familySection(names: Names): Section? {
+        val glued = names.glued
+        for (length in glued.length downTo MIN_FAMILY_NAME) {
+            val start = glued.substring(0, length)
+            FAMILY_SECTIONS[start]?.let { return it }
+            if (length < glued.length) KNOWN[start]?.let { return it.section.takeIf { section -> section in THEMES } }
+        }
+        return null
+    }
+
+    /** Rubrique désignée par les mots du nom d'une chaîne seulement ([NAME_SECTIONS], [NAME_PARTS]). */
+    private fun nameSection(names: Names): Section? {
+        NAME_PARTS.firstOrNull { (_, parts) -> parts.any { it in names.glued } }?.let { return it.first }
+        return NAME_SECTIONS.firstOrNull { (_, keywords) -> keywords.any { it in names.words } }?.first
+    }
+
+    /**
+     * Chaînes françaises sans thème (ni nom connu, ni rubrique, ni mot du nom) d'une catégorie rangée par thème comme un
+     * bouquet (Atlas : « FRANCE HD », sans séparateurs) : le thème des chaînes qui les entourent dans la catégorie, quand
+     * la dernière chaîne rangée avant elles et la première après ont le même (« HOMICIDE TV » entre Crime District et
+     * National Geographic : Découverte ; « TV VENDÉE » entre deux télés locales : Régions). Seules les chaînes rangées par
+     * leur nom, leur rubrique ou leur catégorie servent de repère ; un séparateur interrompt la suite.
+     */
+    private fun themeFromNeighbours(
+        live: List<Channel>,
+        names: Map<Channel, Names>,
+        frenchGroups: Set<String>,
+        byKey: MutableMap<String, Placement>,
+    ) {
+        // Chaînes de chaque catégorie française, dans l'ordre de la playlist.
+        val byGroup = LinkedHashMap<String, MutableList<Channel>>()
+        for (channel in live) {
+            val group = channel.groupTitle.orEmpty()
+            if (group in frenchGroups) byGroup.getOrPut(group) { ArrayList() } += channel
+        }
+        val inferred = HashMap<String, Placement>()
+        for (channels in byGroup.values) {
+            // Thème de repère de chaque chaîne de la catégorie (`null` : aucun, séparateur : SEPARATOR_MARK).
+            val marks = channels.map { channel ->
+                when {
+                    LiveVariants.isSeparatorKey(channel.variantKey) || isSeparator(channel.name) -> SEPARATOR_MARK
+                    names.getValue(channel).region != null -> Section.REGIONAL
+                    else -> byKey.getValue(groupKey(channel)).section.takeIf { it in THEMES }
+                }
+            }
+            var previous: Section? = null
+            var start = -1
+            for (index in channels.indices) {
+                val mark = marks[index]
+                if (mark == null) {
+                    if (start < 0) start = index
+                    continue
+                }
+                if (start >= 0 && mark != SEPARATOR_MARK && mark == previous) {
+                    for (between in start until index) {
+                        val key = groupKey(channels[between])
+                        val placement = byKey.getValue(key)
+                        if (placement.section == Section.GENERAL && placement.rank == UNRANKED) {
+                            inferred.merge(key, Placement(mark), ::minOf)
+                        }
+                    }
+                }
+                previous = mark.takeUnless { it == SEPARATOR_MARK }
+                start = -1
+            }
+        }
+        for ((key, placement) in inferred) byKey[key] = placement
+    }
+
+    /** Marque d'un séparateur dans [themeFromNeighbours] (rubrique qui n'est jamais un thème). */
+    private val SEPARATOR_MARK = Section.OTHER
+
+    /** Rubriques par thème qui peuvent servir de repère ([themeFromNeighbours]) ou venir d'une famille ([familySection]). */
+    private val THEMES = setOf(
+        Section.CINEMA, Section.SERIES, Section.SPORT, Section.DECOUVERTE, Section.JEUNESSE, Section.MUSIQUE, Section.INFO,
+        Section.REGIONAL, Section.OUTREMER,
+    )
+
+    /** Lettres que doit compter le nom d'une chaîne connue pour donner sa rubrique aux noms qui commencent par lui. */
+    private const val MIN_FAMILY_NAME = 4
+
+    /**
+     * Écritures d'un nom utiles au classement, calculées une fois par chaîne. [radioGroup] : chaîne d'une catégorie de
+     * radios ([isRadioGroup]) ; [radioNames] : d'une catégorie qui peut contenir des radios ([mayHoldRadios]), où « ICI
+     * Alsace » est la radio et non France 3 Alsace.
+     */
+    private class Names(name: String, val radioGroup: Boolean = false, radioNames: Boolean = false) {
+        /** Nom sans la qualité écrite en tête (Atlas : « 4K | [AR] EVENT 2 » → « [AR] EVENT 2 »). */
+        private val body: String = QUALITY_TAG.find(name)?.let { name.substring(it.range.last + 1) } ?: name
+
         /** Pays en tête du nom (« |FR| », « FR: », « [BE] »), en majuscules ; `null` sans pays. */
-        val prefix: String? = COUNTRY_PREFIX.find(name)?.groupValues?.get(1)?.uppercase()?.takeUnless { QualityParser.isTechnical(it) }
+        val prefix: String? = COUNTRY_PREFIX.find(body)?.let(::countryOf)?.uppercase()?.takeUnless { QualityParser.isTechnical(it) }
 
         /** Nom sans pays ni mentions de qualité ou de son, sans parenthèses, en minuscules sans accents ni espaces. */
         val glued: String = EpgImporter.normalizeName(BRACKETS.replace(ContentClassifier.cleanTitle(name), " "))
@@ -339,13 +492,49 @@ object ChannelLineup {
         /** Numéro TNT de la chaîne (« FR| FRANCE 2 FHD » → 2), `null` hors de la TNT. */
         val tnt: Int? = TntChannels.numberOfNormalized(glued)
 
-        /** Édition régionale de France 3 (« FRANCE 3 PARIS IDF » → Paris Île-de-France), `null` sinon. */
-        val region: FranceRegions.Region? = if (FRANCE_3_HINT.containsMatchIn(folded)) FranceRegions.regionOf(name) else null
+        /** Chaîne connue ([KNOWN]) : son nom collé, `null` si elle n'en est pas une ([knownName]). */
+        val known: String? = knownName(glued)
+
+        /**
+         * Édition régionale de France 3 (« FRANCE 3 PARIS IDF » → Paris Île-de-France, « ICI Alsace » d'une catégorie de
+         * télés → Alsace), `null` sinon (et toujours pour une radio).
+         */
+        val region: FranceRegions.Region? = when {
+            radioGroup -> null
+            FRANCE_3_HINT.containsMatchIn(folded) -> FranceRegions.regionOf(name)
+            !radioNames && ICI_HINT.containsMatchIn(folded) -> FranceRegions.regionOfIci(name)
+            else -> null
+        }
     }
 
     /**
+     * Nom collé d'une chaîne connue : le nom lui-même, ou sans le pays, « TV » ou « la chaîne » écrits après
+     * (Atlas : « FRANCE 24 FRANCE », « i24 News FR », « MELODY TV », « AUTOMOTO LA CHAINE ») ; `null` sinon.
+     */
+    private fun knownName(glued: String): String? {
+        if (glued in KNOWN) return glued
+        for (suffix in KNOWN_SUFFIXES) {
+            if (glued.length <= suffix.length + 1 || !glued.endsWith(suffix)) continue
+            val base = glued.substring(0, glued.length - suffix.length)
+            if (base in KNOWN) return base
+        }
+        return null
+    }
+
+    /** Mots qui peuvent suivre le nom d'une chaîne connue sans en faire une autre ([knownName]). */
+    private val KNOWN_SUFFIXES = listOf("lachaine", "channel", "france", "francais", "french", "tv", "fr", "vf")
+
+    /** Qualité écrite en tête du nom, avant le pays (Atlas : « 4K | [AR] EVENT 2 », « 4K | TF1 »). */
+    private val QUALITY_TAG = Regex("""^\s*(?:4K|8K|UHD|FHD|QHD|HD|SD)\s*\|\s*""", RegexOption.IGNORE_CASE)
+
+    /** « ICI » en tête du nom, après un éventuel pays (« ICI Alsace », « FR | Ici Alsace ») : nouveau nom de France 3 régions. */
+    private val ICI_HINT = Regex("""(?:^|[\s|:\]])ici\s""")
+
+    /**
      * Catégories françaises sans pays dans le nom des chaînes : celles dont le nom le dit (« FR », « FRANCE »), et celles
-     * qui contiennent une chaîne de la TNT écrite sans pays (« Généralistes » : TF1, France 2…).
+     * qui contiennent une chaîne de la TNT écrite sans pays si au moins la moitié de leurs chaînes sans pays sont des
+     * chaînes françaises connues (« Généralistes » : TF1, France 2… ; pas « NEWS » ni « 4K UHD » chez Atlas, où BFM TV et
+     * TF1 côtoient CNN, Sky et des dizaines d'autres chaînes étrangères sans pays).
      */
     private fun frenchGroups(live: List<Channel>, names: Map<Channel, Names>): Set<String> {
         val groups = HashSet<String>()
@@ -354,11 +543,21 @@ object ChannelLineup {
             val group = channel.groupTitle.orEmpty()
             if (checked.add(group) && frenchMarker(group)) groups += group
         }
+        val unprefixed = HashMap<String, Int>()
+        val recognized = HashMap<String, Int>()
+        val withTnt = HashSet<String>()
         for (channel in live) {
             val group = channel.groupTitle.orEmpty()
             val channelNames = names.getValue(channel)
-            if (group !in groups && channelNames.prefix == null && channelNames.tnt != null) groups += group
+            if (group in groups || channelNames.prefix != null || channelNames.glued.isEmpty()) continue
+            if (LiveVariants.isSeparatorKey(channel.variantKey) || isSeparator(channel.name)) continue
+            unprefixed.merge(group, 1, Int::plus)
+            if (channelNames.tnt != null) withTnt += group
+            val french = channelNames.tnt != null || channelNames.known != null || channelNames.region != null ||
+                channelNames.glued.startsWith(CANAL_PLUS)
+            if (french) recognized.merge(group, 1, Int::plus)
         }
+        for (group in withTnt) if ((recognized[group] ?: 0) * 2 >= unprefixed.getValue(group)) groups += group
         return groups
     }
 
@@ -511,8 +710,14 @@ object ChannelLineup {
     /** Nom de championnat suivi d'une barre (« LIGUE 1+| MATCH 1 ») : la barre devient une espace. */
     private val LEAGUE_BAR = Regex("""^([^|]{1,12}?)\s*\|\s*""")
 
-    /** Pays écrit en tête du nom (« |FR| », « FR: », « [FR] », « FR - », « |C+AF| ») ; pas « LIGUE 1+| » ni « TF1 HD ». */
-    private val COUNTRY_PREFIX = Regex("""^\s*[\[(|]?\s*([A-Za-z][A-Za-z0-9+]{1,4})\s*(?:[\])|:]|\s[-–]\s)""")
+    /**
+     * Pays écrit en tête du nom (« |FR| », « FR: », « [FR] », « FR - », « |C+AF| ») ; pas « LIGUE 1+| » ni « TF1 HD ». Devant
+     * un tiret, seulement en majuscules et court (Atlas : « Crime - Rakuten TV » n'est pas un pays « CRIME »).
+     */
+    private val COUNTRY_PREFIX = Regex("""^\s*(?:[\[(|]?\s*([A-Za-z][A-Za-z0-9+]{1,4})\s*[\])|:]|([A-Z][A-Z0-9+]{1,3})\s[-–]\s)""")
+
+    /** Pays trouvé par [COUNTRY_PREFIX] (l'une ou l'autre écriture). */
+    private fun countryOf(found: MatchResult): String = found.groupValues[1].ifEmpty { found.groupValues[2] }
 
     private val FRENCH_CODES = setOf("FR", "FRA", "VF", "VFF")
 
@@ -525,7 +730,10 @@ object ChannelLineup {
      */
     private val EVENT_WORDS = Regex(
         """\b(?:live|direct)\s*(?:only|uniquement)\b|\b(?:event|match)s?\s*only\b|\blive\s*(?:event|match)\b|\bppv\b|""" +
-            """\bonboard\b|\bmultiplex\b|\b(?:live|event|evenement|match)\s*\d+\b""",
+            """\bonboard\b|\bmultiplex\b|\b(?:live|event|evenement|match)\s*\d+\b|""" +
+            // Programme du moment écrit dans le nom (Atlas : « DAZN FR 14|  Venise vs. Sassuolo | Serie A (2026-12-07 18:30:00) »,
+            // « AFL 01 | No Event »).
+            """\bno\s*event\b|\(\d{4}-\d{2}-\d{2}[ t]\d{2}:\d{2}|\bvs\.?\s""",
     )
 
     /** Au moins ce nombre de chaînes numérotées au même nom : une famille de chaînes « événement ». */
@@ -541,6 +749,12 @@ object ChannelLineup {
     /** Mots d'un nom de radio (« RFM RADIO », « Vibration FM »). */
     private val RADIO_WORDS = setOf("radio", "fm")
 
+    /** Mots d'une catégorie de radios ([isRadioGroup]). */
+    private val RADIO_GROUP_WORDS = setOf("radio", "radios", "webradio", "webradios")
+
+    /** Mots d'une catégorie qui mêle télés et radios (« TV & RADIO ») : pas une catégorie de radios. */
+    private val TELEVISION_WORDS = setOf("tv", "tele", "television", "televisions", "chaine", "chaines", "video", "videos")
+
     /** Radios écrites sans « radio » ni « FM », par nom collé (« |FR| NRJ », « |FR| RTL »). */
     private val RADIOS = setOf("nrj", "rtl", "rtl2", "rmc", "nostalgie", "skyrock", "cheriefm", "funradio", "franceinter", "mouv")
 
@@ -555,9 +769,82 @@ object ChannelLineup {
             "zoneinterdite", "teenmom", "catfishtv", "catfish", "ridiculousness", "failarmy", "justepourriregags", "plutotvdating",
             "plutotvreality", "yaquelaveritequicompte", "yaquelaveritequicomptelachaine", "incroyablestransformations", "adjugevendu",
             "lemeilleurdelatvrealite", "motuslachaine", "lemeilleurdarthur",
+            // Chaînes d'un seul programme de TF1+, de Samsung TV Plus… (Atlas, sans rubriques).
+            "les30histoires", "coeuravif", "palmashow", "rispolicescientifique", "mamansetcelebres", "souslesoleil", "nashville",
+            "foudre", "pourtoujoursplusunjour", "chante", "secondechance", "hartleycoeuravif", "ledestindelisa", "lavilladescœursbrises",
+            "labatailledescouples", "francoisdamiens", "danseaveclesstars", "labatailledesclans", "lolywood", "angegardien",
+            "josephineangegardien", "babyboom", "lesbraceletsrouges", "leomattei", "familledaccueil", "jetepromets", "balthazar",
+            "lesplusbellesvacances", "munch", "alicenevers", "supernanny", "sectionderecherches", "noschersvoisins", "icitoutcommence",
+            "profilage", "campingparadis", "sam", "demainnousappartient", "plusbellelavie", "unefamilleformidable", "secretstory",
+            "inaardivision", "ardivision", "lemeilleurdesjeuxtv", "motus", "famillesenscene", "justpourrire", "justepourrire",
+            "peopleareawesome", "pacificblue", "flynncarsonettheoutpost", "znation", "flashpoint", "bluebloods", "walkertexasranger",
+            "alertecobra", "starskyethutch", "dianefemmeflic", "lescordier", "jag", "missionimpossible", "macgyver", "mtvcatfish",
+            "telefilmsromance", "plutotvpolar", "plutotvbrigadecriminelle",
         )
-        add(Section.MUSIQUE, "mtvclassics")
+        add(Section.CINEMA, "taken", "festivaldecannes", "plutotvfrenchcollection")
+        add(
+            Section.MUSIQUE, "mtvclassics", "lesenfoires", "lesrestosducœur", "plutotvhitsfrance", "plutotvclassichiphop", "vh1plusrock",
+            "plutotvlovesongs", "vh1plusclassics", "kpopbycjenm",
+        )
+        add(
+            Section.JEUNESSE, "naruto", "inazumaeleven", "borutonarutonextgen", "lemondedelittleangel", "bouleetbill", "cedric",
+            "lemarsupilami", "lesschtroumpfs", "lespyjamasques", "robocarpoli", "crybabiesbff", "milo", "lepetitspirou", "mightyexpress",
+            "pocoyo", "garfield", "xilam", "leslapinscretinsinvasion", "mrbeananimated", "charlotteauxfraises", "supertoons", "bobleponge",
+            "icarly", "daria", "onepiece", "yugioh", "digimonadventure", "beyblade", "tortuesninja", "angelaanaconda",
+            "mesparrainssontmagiques", "breadwinners", "victorious", "zoey101", "mggfast",
+        )
+        add(
+            Section.DECOUVERTE, "faitesentrerlaccuse", "rmcalertesecours", "rmcmystere", "rmcmecanic", "rmcgrandreportages",
+            "leffetpapillon", "mieux", "topgear", "vendu", "pecheahautrisque", "plutotvinside", "rmcwow", "forensicfiles",
+        )
+        add(Section.INFO, "lcp100")
+        add(Section.SPORT, "olplay", "fifaplus", "realmadridtv", "wpt")
     }
+
+    /** Programme connu ([NAMED_SHOWS]) : son nom collé, ou sans « TV » ou « la chaîne » écrits après (« NARUTO TV »). */
+    private fun namedShow(glued: String): Section? =
+        NAMED_SHOWS[glued] ?: SHOW_SUFFIXES.firstNotNullOfOrNull { suffix ->
+            if (glued.length > suffix.length + 1 && glued.endsWith(suffix)) NAMED_SHOWS[glued.substring(0, glued.length - suffix.length)] else null
+        }
+
+    private val SHOW_SUFFIXES = listOf("lachaine", "tv")
+
+    /**
+     * Débuts de nom d'une famille de chaînes qui ne sont pas des chaînes connues ([familySection]) : « TRACE LATINA »,
+     * « BBLACK! CLASSIK », « STINGRAY ICONCERT », « MYZEN FIT », « SONY ONE THRILLER », « FILMRISE BINGE ».
+     */
+    private val FAMILY_SECTIONS: Map<String, Section> = mapOf(
+        "trace" to Section.MUSIQUE, "bblack" to Section.MUSIQUE, "stingray" to Section.MUSIQUE, "vevo" to Section.MUSIQUE,
+        "clubbing" to Section.MUSIQUE, "myzen" to Section.DECOUVERTE, "sonyone" to Section.SERIES, "filmrise" to Section.SERIES,
+    )
+
+    /** Morceaux d'un nom collé qui disent le thème de la chaîne (« BOX OFFICE DRAMA », « Comédies - Rakuten TV », « K-DRAMA+ »). */
+    private val NAME_PARTS: List<Pair<Section, Set<String>>> = listOf(
+        Section.CINEMA to setOf("boxoffice", "rakutentv", "allocine"),
+        Section.SERIES to setOf("drama", "sitcom"),
+    )
+
+    /**
+     * Mots du nom d'une chaîne qui disent son thème, dans une playlist sans rubriques (« THRILLER FICTION », « HOMICIDE TV »,
+     * « MARMITON TV », « CHEVAL TV ») : la première rubrique trouvée dans cet ordre.
+     */
+    private val NAME_SECTIONS: List<Pair<Section, Set<String>>> = listOf(
+        Section.SERIES to setOf(
+            "fiction", "fictions", "saga", "novela", "novelas", "telenovela", "telenovelas", "realite", "reality", "telerealite",
+            "comedie", "comedies", "comedy", "humour", "rire", "jeux",
+        ),
+        Section.CINEMA to setOf("action", "thriller", "thrillers", "western", "westerns", "nanar", "trailer", "trailers", "horreur", "horror"),
+        Section.DECOUVERTE to setOf(
+            "crime", "crimes", "homicide", "enquete", "enquetes", "investigation", "justice", "nature", "planet", "travel", "voyage",
+            "voyages", "nautical", "chef", "cuisine", "marmiton", "epicurieux", "luxe", "maison", "sante", "zen", "histoire", "histoires",
+            "history", "doc", "wild", "animal", "animals", "science", "sciences", "mystere", "mysteres", "reportage", "reportages",
+        ),
+        Section.JEUNESSE to setOf("toons", "toon", "junior", "jr", "teen", "teens", "manga", "dessin"),
+        Section.MUSIQUE to setOf("trace", "bblack", "clubbing", "stingray", "vevo", "concert", "iconcert", "rap", "rnb", "jazz", "opera"),
+        Section.SPORT to setOf("snooker", "billard", "billiard", "poker", "cheval", "equitation", "ski", "surf", "fight", "mma", "catch"),
+        Section.INFO to setOf("meteo", "finance", "economie", "bourse", "parlement"),
+        Section.REGIONAL to setOf("idf"),
+    )
 
     private val BRACKETS = Regex("""\([^)]*\)?|\[[^\]]*]?""")
     private val NON_WORD = Regex("[^a-z0-9+]+")
@@ -642,6 +929,7 @@ object ChannelLineup {
         add(Section.CINEMA, "OCS Géants", "ocsgeants")
         add(Section.CINEMA, "TCM Cinéma", "tcmcinema", "tcm")
         add(Section.CINEMA, "Paramount Channel", "paramountchannel", "paramount", "paramountnetwork")
+        add(Section.CINEMA, "Paramount Channel Décalé", "paramountchanneldecale", "paramountdecale")
         add(Section.CINEMA, "Action", "action")
         add(Section.CINEMA, "Polar+", "polarplus", "polar")
         add(Section.CINEMA, "Warner TV", "warnertv", "warnerbrostv", "warnerbros")
@@ -652,7 +940,7 @@ object ChannelLineup {
         add(Section.SERIES, "Téva", "teva")
         add(Section.SERIES, "13e Rue", "13emerue", "13erue", "treiziemerue")
         add(Section.SERIES, "Série Club", "serieclub")
-        add(Section.SERIES, "Syfy", "syfy")
+        add(Section.SERIES, "Syfy", "syfy", "scifi")
         add(Section.SERIES, "Comédie+", "comedieplus", "comedie")
         add(Section.SERIES, "Comedy Central", "comedycentral", "comedycentralfrance")
         add(Section.SERIES, "RTL9", "rtl9")
@@ -665,6 +953,7 @@ object ChannelLineup {
         add(Section.SERIES, "Star Academy", "staracademy")
         add(Section.SERIES, "MCM", "mcm")
         add(Section.SERIES, "NRJ 12", "nrj12")
+        add(Section.SERIES, "Bravo", "bravo")
         // Sport.
         add(Section.SPORT, "beIN Sports 1", "beinsports1", "beinsport1")
         add(Section.SPORT, "beIN Sports 2", "beinsports2", "beinsport2")
@@ -689,7 +978,7 @@ object ChannelLineup {
         add(Section.DECOUVERTE, "Planète+ Crime Investigation", "planetepluscrimeinvestigation", "planeteplusci", "planetepluscrime", "planeteci")
         add(Section.DECOUVERTE, "National Geographic", "nationalgeographic", "nationalgeo", "natgeo")
         add(Section.DECOUVERTE, "Nat Geo Wild", "nationalgeographicwild", "nationalgeowild", "natgeowild")
-        add(Section.DECOUVERTE, "Discovery Channel", "discoverychannel", "discovery")
+        add(Section.DECOUVERTE, "Discovery Channel", "discoverychannel", "discovery", "discoverych")
         add(Section.DECOUVERTE, "Discovery Investigation", "discoveryinvestigation", "discoveryinvestigations", "investigationdiscovery")
         add(Section.DECOUVERTE, "TLC", "tlc")
         add(Section.DECOUVERTE, "Ushuaïa TV", "ushuaiatv", "ushuaia")
@@ -714,13 +1003,13 @@ object ChannelLineup {
         add(Section.JEUNESSE, "Piwi+", "piwiplus", "piwi")
         add(Section.JEUNESSE, "Télétoon+", "teletoonplus", "teletoon")
         add(Section.JEUNESSE, "Télétoon+1", "teletoonplus1")
-        add(Section.JEUNESSE, "Boomerang", "boomerang")
+        add(Section.JEUNESSE, "Boomerang", "boomerang", "boomrang")
         add(Section.JEUNESSE, "Boomerang +1", "boomerangplus1")
         add(Section.JEUNESSE, "Cartoon Network", "cartoonnetwork")
         add(Section.JEUNESSE, "Cartoonito", "cartoonito")
         add(Section.JEUNESSE, "Disney Channel", "disneychannel")
         add(Section.JEUNESSE, "Disney Channel +1", "disneychannelplus1")
-        add(Section.JEUNESSE, "Disney Junior", "disneyjunior")
+        add(Section.JEUNESSE, "Disney Junior", "disneyjunior", "disneyjr")
         add(Section.JEUNESSE, "Nickelodeon", "nickelodeon")
         add(Section.JEUNESSE, "Nickelodeon +1", "nickelodeonplus1")
         add(Section.JEUNESSE, "Nickelodeon Junior", "nickelodeonjunior", "nickelodeonjr", "nickjunior", "nickjr")
@@ -731,6 +1020,10 @@ object ChannelLineup {
         add(Section.JEUNESSE, "J-One", "jone")
         add(Section.JEUNESSE, "Baby TV", "babytv")
         add(Section.JEUNESSE, "Boing", "boing")
+        add(Section.JEUNESSE, "Warner TV Next", "warnertvnext", "toonami")
+        add(Section.JEUNESSE, "ADN", "adn")
+        add(Section.JEUNESSE, "MGG TV", "mggtv", "mgg")
+        add(Section.JEUNESSE, "Gong", "gong")
         // Musique.
         add(Section.MUSIQUE, "M6 Music", "m6music")
         add(Section.MUSIQUE, "MTV", "mtv", "mtvfrance")
@@ -746,26 +1039,29 @@ object ChannelLineup {
         add(Section.MUSIQUE, "Mezzo Live", "mezzolive")
         add(Section.MUSIQUE, "Djazz", "djazz", "djazztv")
         add(Section.MUSIQUE, "Stingray Classica", "stingrayclassica")
+        add(Section.MUSIQUE, "Europe 2 Pop TV", "europe2poptv", "europe2pop")
+        add(Section.MUSIQUE, "Bel Air", "belair")
         // Info (les chaînes d'info de la TNT sont dans la TNT).
         add(Section.INFO, "BFM Business", "bfmbusiness")
-        add(Section.INFO, "BFM 2", "bfm2")
+        add(Section.INFO, "BFM 2", "bfm2", "bfmtv2")
         add(Section.INFO, "CNews Prime", "cnewsprime")
         add(Section.INFO, "France 24", "france24")
         add(Section.INFO, "Euronews", "euronews")
         add(Section.INFO, "i24News", "i24news", "i24")
-        add(Section.INFO, "TV5Monde", "tv5monde", "tv5")
+        add(Section.INFO, "TV5Monde", "tv5monde", "tv5", "tv5mondefbs", "tv5mondefbsm")
         add(Section.INFO, "TV5Monde Info", "tv5news", "tv5mondeinfo", "tv5info")
         add(Section.INFO, "La Chaîne Météo", "lachainemeteo")
         add(Section.INFO, "Le Figaro TV", "lefigarotv", "lefigaro")
         add(Section.INFO, "Europe 1", "europe1", "europe1tv")
         add(Section.INFO, "RMC Talk Info", "rmctalkinfo")
         add(Section.INFO, "B Smart", "bsmart", "bsmarttv", "bsmart4change")
-        add(Section.INFO, "CGTN France", "cgtnfrance")
+        add(Section.INFO, "CGTN France", "cgtnfrance", "cgtnfrancais")
         add(Section.INFO, "CGTN", "cgtn")
-        add(Section.INFO, "Tech&Co", "techetco", "techco")
+        add(Section.INFO, "Tech&Co", "techetco", "techco", "bfmtechetco")
         // Chaînes locales.
         add(Section.REGIONAL, "TV8 Mont-Blanc", "tv8montblanc")
-        add(Section.REGIONAL, "Le Figaro TV Île-de-France", "lefigaroidf", "lefigarotvidf")
+        add(Section.REGIONAL, "Le Figaro TV Île-de-France", "lefigaroidf", "lefigarotvidf", "figarotvidf", "figaroidf")
+        add(Section.REGIONAL, "Monaco Info", "monacoinfo")
         add(Section.REGIONAL, "IDF1", "idf1")
         add(Section.REGIONAL, "TV Monaco", "tvmonaco")
         add(Section.REGIONAL, "TVPI", "tvpi", "tvpibasque")
@@ -782,6 +1078,9 @@ object ChannelLineup {
         add(Section.REGIONAL, "BFM Grand Littoral", "bfmgrandlittoral", "bfmlittoral")
         add(Section.REGIONAL, "BFM Normandie", "bfmnormandie")
         add(Section.REGIONAL, "BFM Alsace", "bfmalsace")
+        // Chaînes religieuses : « Autres chaînes » (et jamais le thème des chaînes voisines).
+        add(Section.GENERAL, "KTO", "kto", "ktotv")
+        add(Section.GENERAL, "Daystar", "daystar", "daystartv")
     }
 
     private val KNOWN: Map<String, Placement> = KNOWN_CHANNELS.mapValues { it.value.placement }

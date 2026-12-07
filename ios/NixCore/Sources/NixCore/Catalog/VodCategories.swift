@@ -20,10 +20,12 @@ public enum VodCategories {
         return joinFrench(parts)
     }
 
-    /// Catégorie française (ou sans pays) ; faux pour les films arabes, les séries turques…
+    /// Catégorie française (ou sans pays) ; faux pour les films arabes, les séries turques… et les catégories d'un autre
+    /// pays écrit en tête (Atlas : « ES · Films », « EN · Films VO » ; pas « VOST · Films »).
     public static func isFrench(_ group: String?) -> Bool {
         guard let group = group, !group.isBlank else { return true }
         if ARABIC.containsMatchIn(group) { return false }
+        if let tag = COUNTRY_TAG.find(group), !FRENCH_TAGS.contains(tag.groupValues[1].uppercased()) { return false }
         return !FOREIGN.containsMatchIn(key(group))
     }
 
@@ -37,8 +39,11 @@ public enum VodCategories {
         }
     }
 
+    /// Sans « FR · » en tête (Atlas : « FR · Comédie »), avec un L à la place de la lettre « Ɩ » qui l'imite (Atlas :
+    /// « Séries ANIMÉES POUR ADUƖTES »), sans la liste des plateformes, sans l'arabe, sans « ! ».
     private static func clean(_ group: String) -> String {
-        var text = PLATFORMS.replace(group, " ")
+        var text = FRENCH_TAG.replace(group, "").replacingOccurrences(of: "Ɩ", with: "L")
+        text = PLATFORMS.replace(text, " ")
         text = ARABIC_WORDS.replace(text, " ")
         text = text.replacingOccurrences(of: "!", with: " ")
         text = text.splitK("|").map { $0.trimmedK() }.filter { !$0.isEmpty }.joined(separator: " | ")
@@ -56,7 +61,14 @@ public enum VodCategories {
     private static let SEPARATORS = KRegex("\\s*(\\||\\s-\\s|&|/)\\s*")
     private static let SPACES = KRegex("\\s+")
     private static let NON_WORD = KRegex("[^A-Z0-9+']+")
-    private static let FOREIGN = KRegex("\\b(ARABES?|ARABIC|MAGHREB\\w*|TURQUES?|TURCS?|TURKISH|RAMADAN|POLONAISES?)\\b|^PL\\b|\\bAR$")
+    private static let FOREIGN = KRegex(
+        "\\b(ARABES?|ARABIC|ARABY|MAGHREB\\w*|TURQUES?|TURCS?|TURKISH|RAMADAN|POLONAISES?|ALGERIEN\\w*|ALGERIAN|MAROC\\w*|" +
+            "TUNISIEN\\w*|ESPAGNOL\\w*|ITALIEN\\w*)\\b|^PL\\b|\\bAR$|\\bEN VO$"
+    )
+    /// Pays écrit en tête d'une catégorie avec un point médian (Atlas : « FR · Drame », « ES · Films »).
+    private static let COUNTRY_TAG = KRegex("^\\s*([A-Za-z]{2,6})\\s*·")
+    private static let FRENCH_TAG = KRegex("^\\s*FR\\s*·\\s*(?=\\S)", ignoreCase: true)
+    private static let FRENCH_TAGS: Set<String> = ["FR", "VF", "VFF", "VOST", "VOSTFR"]
 
     private static let NAMES: [String: String] = [
         // Films
@@ -171,6 +183,47 @@ public enum VodCategories {
         "SERIES NETFLIX FR": "Netflix",
         "SERIES VOST FR": "Séries en VOST",
         "TELE REALITE": "Téléréalité",
+        // Atlas (films).
+        "ACTION AVENTURE": "Action et aventure",
+        "HISTOIRE BIOPICS": "Histoire et biopics",
+        "THRILLER POLAR": "Thriller et polar",
+        "FILMS HD": "Films HD",
+        "FILMS CULTES": "Films cultes",
+        "ES FILMS": "Films espagnols",
+        "IT FILMS": "Films italiens",
+        "TR FILMS": "Films turcs",
+        "EN FILMS VO": "Films en VO",
+        "DZ ALGERIAN FILMS": "Films algériens",
+        "VOST FILMS": "Films en VOST",
+        "AR ARABE": "Films arabes",
+        "AR DUB": "Films doublés en arabe",
+        "AR SUBT AR": "Films sous-titrés en arabe",
+        // Atlas (séries).
+        "SERIES ALGERIENNES": "Séries algériennes",
+        "SERIES ANIMEES POUR ADULTES": "Séries animées pour adultes",
+        "SERIES APPLE TV+": "Apple TV+",
+        "SERIES ASIAN K DRAMA": "Séries asiatiques",
+        "SERIES CANAL+": "Canal+",
+        "SERIES CARTOON ARABY": "Dessins animés arabes",
+        "SERIES CRAVE": "Crave",
+        "SERIES DISNEY PLUS": "Disney+",
+        "SERIES DOCUMENTAIRES": "Documentaires",
+        "SERIES DUB AR": "Séries doublées en arabe",
+        "SERIES HBO MAX": "HBO Max",
+        "SERIES KIDS DESSINS ANIMES": "Dessins animés",
+        "SERIES MAROCCAINES": "Séries marocaines",
+        "SERIES NETFLIX": "Netflix",
+        "SERIES NOVELAS": "Novelas",
+        "SERIES PARAMOUNT+": "Paramount+",
+        "SERIES PRIME VIDEO": "Prime Video",
+        "SERIES STARZ": "Starz",
+        "SERIES SUB AR": "Séries sous-titrées en arabe",
+        "SERIES TF1+ M6+ FTV": "TF1+, M6+ et France TV",
+        "SERIES TUNISIENNES": "Séries tunisiennes",
+        "SERIES TURQUES SUB AR": "Séries turques sous-titrées en arabe",
+        "SERIES VARIETY": "Séries diverses",
+        "TOP SPORTS": "Sport",
+        "EMISSION REALITY TV": "Émissions et téléréalité",
     ]
 
     private static let PATTERNS: [(KRegex, (KMatch) -> String)] = [

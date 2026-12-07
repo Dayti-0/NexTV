@@ -932,12 +932,16 @@ interface ChannelDao {
     )
     suspend fun indexInList(sourceId: Long, filterGroup: Int, group: String, order: Int): Int
 
-    /** Chaînes dont le nom peut désigner France 3 (éditions régionales comprises) : clé et nom de chaque version. */
+    /**
+     * Chaînes dont le nom peut désigner France 3 (éditions régionales comprises) : clé et nom de chaque version. Les
+     * éditions « ICI » (« ICI Alsace ») sont trouvées par leur clé, celle de leur antenne (« live:france 3 alsace »).
+     */
     @Query(
         """
         SELECT DISTINCT itemKey, name FROM channels
         WHERE sourceId = :sourceId AND kind = 'LIVE'
-          AND (name LIKE '%france 3%' OR name LIKE '%france3%' OR name LIKE '%f3 %' OR name LIKE '%f3:%' OR name LIKE '%f3|%')
+          AND (name LIKE '%france 3%' OR name LIKE '%france3%' OR name LIKE '%f3 %' OR name LIKE '%f3:%' OR name LIKE '%f3|%'
+            OR itemKey LIKE '%france 3 %')
         """,
     )
     suspend fun franceTroisCandidates(sourceId: Long): List<ItemNameRow>

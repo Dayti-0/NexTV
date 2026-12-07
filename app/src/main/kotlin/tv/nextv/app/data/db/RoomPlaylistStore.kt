@@ -176,6 +176,7 @@ class RoomPlaylistStore(
     private fun isRadioRow(row: EpgRefRow): Boolean =
         row.theme == ChannelLineup.Section.RADIO.title || row.theme == ChannelLineup.Section.WEBRADIO.title ||
             row.groupTitle == tv.nextv.core.catalog.InternetRadios.GROUP || row.groupTitle == tv.nextv.core.catalog.InternetRadios.FRENCH_GROUP ||
+            ChannelLineup.isRadioGroup(row.groupTitle) ||
             (row.groupTitle?.contains("radio", ignoreCase = true) == true && ChannelLineup.isRadioName(row.name))
 
     override suspend fun beginEpgImport(sourceId: Long): EpgImportSession {

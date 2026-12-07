@@ -14,7 +14,8 @@ import java.util.zip.GZIPInputStream
 /**
  * Outil (ignoré sans `EPG_PROBE`) : combien de chaînes d'une playlist chaque guide XMLTV associe, dans l'ordre où l'appli
  * les importe (le premier qui fournit une chaîne l'emporte). `EPG_PROBE` = fichier TSV (id, tvg-id, tvg-name, nom,
- * catégorie), `EPG_GUIDES` = guides (.xml ou .xml.gz) séparés par des virgules, `EPG_GROUPS` = catégories à détailler.
+ * catégorie, et en option « 1 » pour une radio, qui ne prend jamais de guide de télé), `EPG_GUIDES` = guides (.xml ou
+ * .xml.gz) séparés par des virgules, `EPG_GROUPS` = catégories à détailler.
  */
 class EpgProbeTool {
     @Test
@@ -23,7 +24,9 @@ class EpgProbeTool {
         assumeTrue(refsFile != null)
         val rows = File(refsFile!!).readLines().map { it.split('\t') }
         val groups = rows.associate { it[0].toLong() to it[4] }
-        val refs = rows.map { EpgChannelRef(it[0].toLong(), it[1].ifBlank { null }, it[2].ifBlank { null }, it[3]) }
+        val refs = rows.map {
+            EpgChannelRef(it[0].toLong(), it[1].ifBlank { null }, it[2].ifBlank { null }, it[3], radio = it.getOrNull(5) == "1")
+        }
         val detail = System.getenv("EPG_GROUPS").orEmpty().split(',').filter { it.isNotBlank() }
         val mapping = HashMap<Long, Pair<String, String>>()
         val covered = HashSet<String>()

@@ -209,7 +209,12 @@ class M3uPlaylistLoader(
         val classification = if (readable == name) classified else ContentClassifier.classify(readable, stream.url, entry.group, attributes)
         val live = classification.kind == ModelContentKind.LIVE
         val quality = if (live) QualityParser.parse(readable) else null
-        val key = quality?.variantKey?.let(LiveVariants::key).orEmpty()
+        // Chaîne « événement » qui écrit le programme du moment dans son nom (« DAZN FR 14|  Venise vs. Sassuolo | … ») : clé
+        // tirée de son créneau, la même chaque jour.
+        val slot = if (live) LiveVariants.eventSlot(readable) else null
+        val variantKey = slot?.let { QualityParser.parse(it).variantKey } ?: quality?.variantKey
+        // Radios « ICI » (ex-France Bleu) : jamais rassemblées avec l'édition régionale de France 3 du même nom.
+        val key = variantKey?.let { LiveVariants.key(it, radio = ChannelLineup.mayHoldRadios(entry.group)) }.orEmpty()
         return Channel(
             position = position,
             name = if (live) readable else name,
@@ -221,7 +226,7 @@ class M3uPlaylistLoader(
             tvgName = attributes["tvg-name"]?.takeIf { it.isNotBlank() },
             channelNumber = attributes["tvg-chno"]?.takeIf { it.isNotBlank() },
             kind = classification.kind,
-            title = quality?.baseName ?: classification.title,
+            title = slot?.let { LiveVariants.eventTitle(readable) } ?: quality?.baseName ?: classification.title,
             // Séparateur de la playlist (« ▀▄ FR ▀▄ CANAL+ ▄▀ ») : jamais une version de la chaîne qu'il annonce.
             variantKey = if (live && ChannelLineup.isSeparator(name)) LiveVariants.separatorKey(key) else key,
             quality = if (live) quality?.quality else vodQuality(name, entry.group, groupQualities),

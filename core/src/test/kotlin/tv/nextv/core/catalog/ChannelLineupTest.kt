@@ -229,7 +229,7 @@ class ChannelLineupTest {
         // Service gratuit (Pluto TV) : ses chaînes sont rangées par thème comme les autres ; chaîne d'un autre pays : sa
         // catégorie reste celle de la playlist.
         assertEquals("Cinéma" to "CINÉ WESTERN BY PLUTO TV", shown["|FR| CINÉ WESTERN BY PLUTO TV HD"])
-        assertEquals("Autres chaînes" to "PLUTO TV POLAR", shown["|FR| PLUTO TV POLAR HD"])
+        assertEquals("Séries et divertissement" to "PLUTO TV POLAR", shown["|FR| PLUTO TV POLAR HD"])
         assertEquals(null to null, shown["|BE| LA UNE FHD"])
         // Séparateurs : ni catégorie ni nom.
         assertEquals(null to null, shown["▀▄ FR ▀▄▀▄  CINEMA  ▄▀▄▀▄▀"])
@@ -417,5 +417,70 @@ class ChannelLineupTest {
         assertFalse(of("HR: HRT 1").french)
         val order = listOf("TF1 Séries Films", "L'Équipe", "Canal+ Cinéma(s)", "Ciné+ Frisson", "Planète+ Crime Investigation")
         assertEquals(order, channels.sortedBy { it.lineup }.mapNotNull { it.niceTitle }.distinct().filter { it in order })
+    }
+
+    /**
+     * Playlist Atlas : une catégorie par qualité sans pays dans les noms (« FRANCE HD », « FRANCE H265 », « 4K UHD »),
+     * « ⓈⓊⓅⒺⓇⒽⒹ », nom de la catégorie devant celui de la chaîne (« NEWS | », « KIDS-FR | »), radios de la catégorie
+     * « Radio » aux noms des chaînes de télé, éditions « ICI » de France 3, chaînes de matchs au programme daté.
+     */
+    @Test
+    fun `an Atlas playlist is arranged like the others`() {
+        val channels = load(
+            "FRANCE HD" to "TF1 HD", "FRANCE FHD" to "TF1 FHD", "FRANCE SD" to "TF1 SD", "FRANCE H265" to "TF1 ⓈⓊⓅⒺⓇⒽⒹ",
+            "FRANCE H265" to "FR | TF1 [H265]", "4K UHD" to "4K | TF1", "4K UHD" to "4K | [DE] RTL",
+            "FRANCE HD" to "BFM TV HD", "NEWS" to "NEWS | BFM TV", "NEWS" to "NEWS | CNN", "NEWS" to "NEWS | AL ARABIYA",
+            "NEWS" to "NEWS | TRT WORLD",
+            "FRANCE HD" to "GULLI HD", "KIDS" to "KIDS-FR | GULLI", "KIDS" to "KIDS-AR | JEEM",
+            "FRANCE HD" to "FRANCE INFO HD", "FRANCE HD" to "ICI Alsace", "FRANCE HD" to "NRJ HITS HD",
+            "FRANCE HD" to "NATIONAL GEOGRAPHIC HD", "FRANCE HD" to "Une chaîne inconnue", "FRANCE HD" to "USHUAIA TV HD",
+            "FRANCE HD" to "742. Faites entrer l'accusé", "FRANCE HD" to "Crime - Rakuten TV",
+            "Radio" to "FR | France Info", "Radio" to "FR | Ici Alsace", "Radio" to "NRJ HITS", "Radio" to "ES | Cadena SER",
+            "DAZN FRANCE" to "DAZN FR 14|  Venise vs. Sassuolo | Serie A Enilive (2026-12-07 18:30:00)",
+            "DAZN FRANCE" to "DAZN | LIGUE1+ 2", "DAZN FRANCE" to "DAZN | LIGUE1+ 3", "DAZN FRANCE" to "DAZN | LIGUE1+ 4",
+            "DAZN FRANCE" to "DAZN | LIGUE1+ 5", "AUSTRALIA & NEW ZEALAND" to "AFL 01 | No Event",
+        )
+        fun of(name: String) = channels.single { it.name == name }
+        // Toutes les qualités de TF1, dans toutes les catégories : une seule chaîne, française, dans la TNT.
+        val tf1 = listOf("TF1 HD", "TF1 FHD", "TF1 SD", "TF1 ⓈⓊⓅⒺⓇⒽⒹ", "FR | TF1 [H265]", "4K | TF1").map(::of)
+        assertEquals(1, tf1.map { it.variantKey }.toSet().size)
+        assertTrue(tf1.all { it.french && it.theme == "TNT" && it.niceTitle == "TF1" })
+        assertEquals(StreamQuality.FHD, of("TF1 ⓈⓊⓅⒺⓇⒽⒹ").quality)
+        assertFalse(of("4K | [DE] RTL").french)
+        // « NEWS | », « KIDS-FR | » : le nom de la catégorie est retiré, la chaîne retrouvée ; une catégorie surtout étrangère
+        // (« NEWS ») n'est pas française.
+        assertEquals(of("BFM TV HD").variantKey, of("BFM TV").variantKey)
+        assertFalse(of("CNN").french)
+        assertEquals(of("GULLI HD").variantKey, of("FR | GULLI").variantKey)
+        assertFalse(of("AR | JEEM").french)
+        // Radios de la catégorie « Radio » : jamais la chaîne de télé du même nom.
+        assertNotEquals(of("FRANCE INFO HD").variantKey, of("FR | France Info").variantKey)
+        assertEquals("TNT", of("FRANCE INFO HD").theme)
+        assertEquals("Radios", of("FR | France Info").theme)
+        assertNotEquals(of("NRJ HITS HD").variantKey, of("NRJ HITS").variantKey)
+        assertEquals("Radios", of("NRJ HITS").theme)
+        assertFalse(of("ES | Cadena SER").french)
+        // « ICI Alsace » : France 3 Alsace parmi les télés, la radio ICI Alsace (ex-France Bleu) parmi les radios.
+        assertEquals("TNT" to "France 3 Alsace", of("ICI Alsace").theme to of("ICI Alsace").niceTitle)
+        assertEquals("Radios", of("FR | Ici Alsace").theme)
+        assertNotEquals(of("ICI Alsace").variantKey, of("FR | Ici Alsace").variantKey)
+        // Chaîne inconnue entre deux chaînes du même thème : ce thème.
+        assertEquals("Découverte", of("Une chaîne inconnue").theme)
+        assertTrue(of("Une chaîne inconnue").french)
+        // Numéro de Samsung TV Plus retiré ; « Crime - Rakuten TV » n'est pas une chaîne du pays « CRIME ».
+        assertEquals("Découverte" to "Faites entrer l'accusé", of("Faites entrer l'accusé").theme to of("Faites entrer l'accusé").niceTitle)
+        with(of("Crime - Rakuten TV")) {
+            assertEquals("Cinéma", theme)
+            assertTrue(french)
+        }
+        // Chaîne de matchs : la même clé chaque jour (son créneau), le programme dans son nom.
+        with(of("DAZN FR 14|  Venise vs. Sassuolo | Serie A Enilive (2026-12-07 18:30:00)")) {
+            assertEquals("dazn fr 14", variantKey)
+            assertEquals("Matchs en direct", theme)
+            assertEquals("DAZN FR 14 · Venise vs. Sassuolo · Serie A Enilive (07/12 18:30)", niceTitle)
+            assertTrue(french)
+        }
+        assertEquals("afl 1", of("AFL 01 | No Event").variantKey)
+        assertEquals("Matchs en direct", of("LIGUE1+ 2").theme)
     }
 }

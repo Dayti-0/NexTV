@@ -39,7 +39,11 @@ enum GuideRefresher {
         for url in headerUrls where !sources.contains(where: { $0.url == url }) { sources.append(("guide de la playlist", url)) }
 
         let refs = channels.filter { $0.kind == .LIVE && !ChannelLineup.isSeparator($0.name) }.map {
-            EpgChannelRef(channelId: $0.position, tvgId: $0.tvgId, tvgName: $0.tvgName, name: $0.name, radio: ChannelLineup.isRadioName($0.name))
+            EpgChannelRef(
+                channelId: $0.position, tvgId: $0.tvgId, tvgName: $0.tvgName, name: $0.name,
+                // Radio : par son nom, ou par sa catégorie (Atlas : « FR | France Info » dans « Radio »).
+                radio: ChannelLineup.isRadioName($0.name) || ChannelLineup.isRadioGroup($0.groupTitle)
+            )
         }
         var guide = GuideData()
         var covered = Set<String>()

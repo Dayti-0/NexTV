@@ -33,11 +33,16 @@ Application IPTV Android en Kotlin / Jetpack Compose (Media3). Elle s'appelait N
 
 ## Version iPhone (`ios/`, depuis le 7/12/2026)
 
+- **En pause (demande de l'utilisateur, 7/12/2026)** : ne rien faire sur l'iPhone (`ios/` : NixCore, ses tests, l'appli, son
+  workflow) sans qu'il le demande. Les changements de l'Android ne sont plus reportés dans NixCore ; dernières règles
+  reportées : celles de la 3.0.50 (playlist Atlas). Quand il demandera de « remettre à niveau » l'iPhone : reporter tout ce
+  qui a changé dans `core` depuis (`git log release/v3.0.50.. -- core/src`, avec les tests), puis faire de nouveau suivre
+  l'iPhone à chaque changement de l'Android.
 - Appli SwiftUI native (`ios/NixTV`), à côté de l'appli Android (rien de partagé). La logique utile est reprise en Swift
   dans le paquet `ios/NixCore` (M3U, Xtream, `QualityParser`, `LiveVariants`, `FranceRegions`, `ChannelLineup`,
   `ContentClassifier`, `VodCategories`, `ChannelNames`, `EpgImporter`, XMLTV), avec les tests Kotlin portés en Swift
-  (mêmes entrées, mêmes résultats). Une règle changée dans `core` (rangement, qualités, guide) : la reporter dans NixCore
-  et son test. `swift test` marche aussi ici : Swift 6.1 pour Ubuntu 24.04 (download.swift.org) décompressé dans le
+  (mêmes entrées, mêmes résultats). Hors pause, une règle changée dans `core` (rangement, qualités, guide) se reporte dans
+  NixCore et son test. `swift test` marche aussi ici : Swift 6.1 pour Ubuntu 24.04 (download.swift.org) décompressé dans le
   scratchpad. Plan et suite prévue : `ios/README.md`.
 - Pas de Mac : workflow « iOS » (`.github/workflows/ios.yml`, seulement pour `ios/**`) sur macOS de GitHub : XcodeGen
   (`project.yml`) + CocoaPods (MobileVLCKit 3.7) ; tests NixCore, essais sur simulateur (`NixTVUITests`, contenu de
@@ -679,3 +684,17 @@ Commandes :
   fois par jour en arrière-plan (`checkDue`). King : son appli demande ses serveurs en https (api02.ottrun.com), illisible.
   Serveur King vu à Wireshark le 5/12/2026 (celui de l'appli King, port 80, autre que celui de la playlist enregistrée) : secret
   `NEXTV_KING_NEW_SERVERS`, lu devant `NEXTV_KING_SERVERS` (que l'utilisateur ne peut pas relire pour le compléter).
+- Troisième fournisseur « Atlas » (essai de 24 h du 7/12/2026, Xtream ; identifiants donnés par l'utilisateur, jamais écrits
+  nulle part) : playlist lisible d'ici (~219 000 entrées, 3.0.50). Catégories par qualité sans pays dans les noms (« FRANCE
+  HD / FHD / SD / H265 », « 4K UHD », « NEWS », « KIDS », « DAZN FRANCE ») ; `LiveVariants.readableName` retire « NEWS | »,
+  « KIDS-FR | » (pays gardé), « DAZN | » et les numéros de Samsung TV Plus (« 742. ») ; « ⓈⓊⓅⒺⓇⒽⒹ » = FHD (lettres cerclées
+  de `QualityParser`) ; catégorie « Radio » = radios (`ChannelLineup.isRadioGroup`, `separateRadios` : clé « … radio » quand
+  une télé porte le même nom ; guide : `isRadioRow`) ; « ICI Alsace » = France 3 Alsace hors catégorie de radios
+  (`FranceRegions.regionOfIci`, `iciVariantKey`, `regionOfKey` ; réglage de région : `franceTroisCandidates`,
+  `ChannelFilters.regionOf`) ; chaînes de matchs « DAZN FR 14| match | ligue (date) » : clé du créneau (`LiveVariants.eventSlot`,
+  `eventTitle`) ; catégorie sans pays française seulement si la moitié de ses chaînes sans pays sont connues (`frenchGroups`) ;
+  chaîne sans thème : mots du nom (`NAME_SECTIONS`, `NAME_PARTS`), famille (`FAMILY_SECTIONS`, début d'un nom connu), sinon
+  thème des voisines de sa catégorie (`themeFromNeighbours`) ; guide : identifiants Samsung TV Plus (« FR1400002XF »)
+  seulement par identifiant (`EpgImporter.SAMSUNG_ID`). Mesuré sur la vraie liste : 1560 → 1905 chaînes françaises
+  rassemblées, 1465 → 1479 chaînes avec guide. Films et séries : « FR · » retiré, autre pays en tête (« ES · Films ») =
+  étranger (`VodCategories.COUNTRY_TAG`).

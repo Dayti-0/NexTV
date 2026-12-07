@@ -4,6 +4,18 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.50
+- Playlist Atlas rangée comme King et Iron avec « Rassembler les chaînes » : les versions d'une chaîne réparties dans les catégories par qualité (« FRANCE HD », « FRANCE FHD », « FRANCE SD », « FRANCE H265 », « 4K UHD ») ne font plus qu'une seule chaîne, avec son vrai nom, son thème et son guide
+- Qualité « SUPER HD » écrite en lettres cerclées ou en exposant (« ⓈⓊⓅⒺⓇⒽⒹ ») reconnue comme Full HD
+- Noms des chaînes : la catégorie répétée devant le nom (« NEWS | BFM TV », « KIDS-FR | GULLI ») et les numéros de Samsung TV Plus (« 742. … ») sont retirés
+- Radios de la catégorie « Radio » (France Info, Europe 1, NRJ Hits…) rangées dans « Radios », et plus jamais prises pour la chaîne de télé du même nom
+- Éditions « ICI » de France 3 (« ICI Alsace ») rangées avec France 3 et choisies par le réglage de région ; les radios « ICI » restent des radios
+- Chaînes de matchs qui écrivent le match du moment dans leur nom (« DAZN FR 14 | Venise vs. Sassuolo… ») : dans « Matchs en direct », avec le match et l'heure, et la même chaîne d'un jour à l'autre (favoris gardés)
+- Catégories qui mêlent chaînes françaises et étrangères sans pays (« NEWS », « 4K UHD ») : seules les chaînes françaises connues comptent comme françaises (CNN, Sky… masquées par « Chaînes françaises seulement »)
+- Chaînes sans thème connu : thème tiré de leur nom (« HOMICIDE TV », « TRACE LATINA », « MARMITON TV ») ou des chaînes qui les entourent dans leur catégorie, plutôt que « Autres chaînes »
+- Guide : les chaînes de Samsung TV Plus prennent leur propre programme, plus celui d'une chaîne Pluto TV du même nom
+- Films et séries d'Atlas : catégories aux noms propres (« FR · Action & Aventure » → « Action et aventure ») ; catégories espagnoles, italiennes, turques, arabes et maghrébines masquées par « Contenus français seulement »
+
 ## 3.0.49
 - Chaînes en plusieurs qualités : une version qui ne s'ouvre jamais (beaucoup de Full HD sur Iron TV) est retenue ; la chaîne repart directement dans la qualité qui marche, même relancée tout de suite, et n'y remonte plus (nouvel essai au bout d'une semaine)
 - Version qui ne marche pas : la qualité baisse d'abord ; le serveur de secours n'est essayé que si aucune qualité ne passe, et la chaîne y repart de la meilleure qualité

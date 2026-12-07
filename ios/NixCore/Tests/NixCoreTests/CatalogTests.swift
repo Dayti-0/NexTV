@@ -454,4 +454,43 @@ final class FranceRegionsTest: XCTestCase {
         XCTAssertEqual("L'impératrice remariée", ContentClassifier.seriesTitle("L'impératrice remariée (MULTI) FHD S01 E01"))
         XCTAssertEqual("Fairy Tail", ContentClassifier.seriesTitle("FR: Fairy Tail (2009)"))
     }
+
+    func test_atlas_names_are_read_like_the_others() {
+        XCTAssertEqual("Faites entrer l'accusé", LiveVariants.readableName("742. Faites entrer l'accusé"))
+        // Numéro à deux chiffres : une chaîne « événement » numérotée, gardé.
+        XCTAssertEqual("01. Rugby | No Event", LiveVariants.readableName("01. Rugby | No Event"))
+        XCTAssertEqual("BFM TV", LiveVariants.readableName("NEWS | BFM TV"))
+        XCTAssertEqual("FR | PIWI", LiveVariants.readableName("KIDS-FR | PIWI"))
+        XCTAssertEqual("LIGUE1+ 2", LiveVariants.readableName("DAZN | LIGUE1+ 2"))
+        XCTAssertEqual("DAZN FR+ 1", LiveVariants.readableName("DAZN FR+ 1"))
+        XCTAssertEqual(StreamQuality.FHD, QualityParser.parse("CANAL+ ⓈⓊⓅⒺⓇⒽⒹ").quality)
+        XCTAssertEqual(StreamQuality.FHD, QualityParser.parse("BEIN SPORT 1 ˢᵁᴾᴱᴿᴴᴰ").quality)
+        XCTAssertEqual(StreamQuality.FHD, QualityParser.parse("TF1 SUPER HD").quality)
+        XCTAssertEqual(QualityParser.parse("CANAL+ HD").variantKey, QualityParser.parse("CANAL+ ⓈⓊⓅⒺⓇⒽⒹ").variantKey)
+    }
+
+    func test_event_channels_are_keyed_by_their_slot() {
+        let dazn = "DAZN FR 14|  Venise vs. Sassuolo | Serie A Enilive (2026-12-07 18:30:00)"
+        XCTAssertEqual("DAZN FR 14", LiveVariants.eventSlot(dazn))
+        XCTAssertEqual("DAZN FR 14 · Venise vs. Sassuolo · Serie A Enilive (07/12 18:30)", LiveVariants.eventTitle(dazn))
+        XCTAssertEqual("AFL 01", LiveVariants.eventSlot("AFL 01 | No Event"))
+        XCTAssertEqual("US (BTN+ 01)", LiveVariants.eventSlot("US (BTN+ 01) | Cross Country: Wisconsin Invitational (2025-10-17 11:10:00)"))
+        // Pas un programme après la barre : pas un créneau.
+        XCTAssertNil(LiveVariants.eventSlot("BEIN SPORTS 1 | HD"))
+        XCTAssertNil(LiveVariants.eventSlot("4K | TF1"))
+        XCTAssertNil(LiveVariants.eventSlot("FR | TF1"))
+        XCTAssertNil(LiveVariants.eventTitle("FR | TF1"))
+    }
+
+    func test_ici_editions_of_france_3_are_regions_the_ici_radios_are_not() {
+        XCTAssertEqual("Alsace", FranceRegions.regionOfIci("ICI Alsace")?.label)
+        XCTAssertEqual("Paris Île-de-France", FranceRegions.regionOfIci("ICI Paris-Ile-de-France")?.label)
+        XCTAssertNil(FranceRegions.regionOfIci("ICI TOUT COMMENCE"))
+        XCTAssertEqual("fr france 3 alsace", FranceRegions.iciVariantKey("fr ici alsace"))
+        XCTAssertNil(FranceRegions.iciVariantKey("ici tout commence"))
+        XCTAssertEqual(LiveVariants.key("france 3 alsace"), LiveVariants.key("ici alsace"))
+        // Radio « ICI Alsace » (ex-France Bleu) : son propre nom.
+        XCTAssertEqual("ici alsace", LiveVariants.key("ici alsace", radio: true))
+        XCTAssertEqual("Alsace", FranceRegions.regionOfKey("france 3 alsace")?.label)
+    }
 }
