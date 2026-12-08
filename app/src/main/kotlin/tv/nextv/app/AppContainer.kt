@@ -126,9 +126,20 @@ class AppContainer(context: Context) {
         dnsPins = DnsPins { File(appContext.filesDir, "dns/serveurs.tsv") },
     )
 
-    /** Serveurs du moment de King et d'Iron TV, demandés au fournisseur comme son application ([ProviderHosts]). */
+    /** Serveurs du moment de King, Iron TV et Atlas, demandés au fournisseur comme son application ([ProviderHosts]). */
     val providerHosts: ProviderHosts by lazy {
-        ProviderHosts(File(appContext.filesDir, "providers"), { httpClients.client(RequestPurpose.PLAYLIST) })
+        ProviderHosts(
+            File(appContext.filesDir, "providers"),
+            { httpClients.client(RequestPurpose.PLAYLIST) },
+            // Atlas cherche les serveurs du compte enregistré : son identifiant vient de sa playlist, s'il y en a une.
+            accountUsername = { provider ->
+                playlistStore.getSources().asSequence()
+                    .mapNotNull { (it.location as? tv.nextv.core.model.SourceLocation.Remote)?.url }
+                    .filter(provider::owns)
+                    .mapNotNull { tv.nextv.core.source.XtreamAccount.parse(it)?.username }
+                    .firstOrNull()
+            },
+        )
     }
 
     private val database = NexTvDatabase.create(appContext)

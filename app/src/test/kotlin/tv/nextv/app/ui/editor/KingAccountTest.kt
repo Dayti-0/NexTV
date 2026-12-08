@@ -465,4 +465,95 @@ class KingAccountTest {
             lookup.close()
         }
     }
+
+    /**
+     * La réponse d'enregistrement d'Atlas est du JSON : `status` « true », `su` = serveurs séparés par virgules (le 1er =
+     * principal), `sc` = `md5(su*sel*aléatoire)` vérifié comme l'appli d'origine. Signature fausse ou statut faux : ignoré.
+     */
+    @Test
+    fun `atlas registration servers are read and verified`() {
+        val salt = "thesalt"
+        val su = "http://atlas-new.test:80,http://atlas-spare.test:80"
+        val sc = tv.nextv.app.ProviderHosts.md5("$su*$salt*123456")
+        assertEquals(
+            listOf("http://atlas-new.test:80", "http://atlas-spare.test:80"),
+            tv.nextv.app.ProviderHosts.atlasServers("""{"status":"true","su":"$su","sc":"$sc"}""", salt, "123456"),
+        )
+        // Signature de la réponse fausse : rien (serveurs intégrés gardés).
+        assertEquals(
+            emptyList<String>(),
+            tv.nextv.app.ProviderHosts.atlasServers("""{"status":"true","su":"$su","sc":"deadbeef"}""", salt, "123456"),
+        )
+        // Compte suspendu (statut faux) : rien.
+        assertEquals(
+            emptyList<String>(),
+            tv.nextv.app.ProviderHosts.atlasServers("""{"status":"false","su":"$su"}""", salt, "123456"),
+        )
+    }
+
+    /**
+     * Atlas change de serveur : NixTV s'enregistre comme l'appli d'origine (POST Form « m=gu » signé, avec l'identifiant du
+     * compte), lit les serveurs renvoyés, et la playlist passe sur le nouveau serveur. La demande est signée
+     * `md5(clé*sel-identifiant-aléatoire-version-unknown-appareil-android)`.
+     */
+    @Test
+    fun `an Atlas playlist follows the servers from its account registration`() = runBlocking {
+        val salt = "thesalt"
+        val key = "thekey"
+        val lookup = MockWebServer()
+        lookup.enqueue(MockResponse.Builder().body("""{"status":"true","su":"http:\/\/atlas-new.test:8080,http:\/\/atlas-spare.test:8080"}""").build())
+        lookup.start()
+        val previousLookup = Atlas.hostLookup
+        val previousForm = Atlas.formLookup
+        try {
+            Atlas.hostLookup = lookup.url("/?/Android").toString()
+            Atlas.formLookup = tv.nextv.app.IntegratedProvider.FormLookup(key, salt, "4.0.2")
+            Atlas.servers = Atlas.parse("http://atlas-a.test:8080 http://atlas-b.test:8080")
+            Atlas.formerServers = emptyList()
+            val container = AppContainer(RuntimeEnvironment.getApplication())
+            val store = container.playlistStore
+            val atlas = container.sourceRepository.add(
+                SourceInput(
+                    "Atlas Pro",
+                    SourceLocation.Remote("http://atlas-a.test:8080/get.php?username=moi&password=secret&type=m3u_plus"),
+                    mirrors = listOf("http://atlas-b.test:8080"),
+                ),
+            )
+            val directory = java.io.File(RuntimeEnvironment.getApplication().filesDir, "providers-atlas")
+            val hosts = tv.nextv.app.ProviderHosts(
+                directory,
+                { okhttp3.OkHttpClient() },
+                { listOf(Atlas) },
+                accountUsername = { "moi" },
+                deviceName = { "TestDev" },
+                androidName = { "9" },
+            )
+
+            assertTrue(hosts.refresh())
+            assertEquals(listOf("http://atlas-new.test:8080", "http://atlas-spare.test:8080"), Atlas.servers)
+            assertEquals(setOf(atlas), Atlas.syncMirrors(store))
+            val moved = store.getSource(atlas)!!
+            assertEquals(
+                "http://atlas-new.test:8080/get.php?username=moi&password=secret&type=m3u_plus",
+                (moved.location as SourceLocation.Remote).url,
+            )
+
+            // La demande envoyée : POST Form « m=gu » signé pour le compte « moi ».
+            val request = lookup.takeRequest()
+            assertEquals("IPTV Smarters Pro", request.headers["User-Agent"])
+            val form = request.body!!.toByteArray().decodeToString().split("&")
+                .associate { it.substringBefore("=") to java.net.URLDecoder.decode(it.substringAfter("="), "UTF-8") }
+            assertEquals("gu", form["m"])
+            assertEquals("moi", form["u"])
+            assertEquals(key, form["k"])
+            assertEquals("4.0.2", form["av"])
+            val expected = tv.nextv.app.ProviderHosts.md5("$key*$salt-moi-${form["r"]}-4.0.2-unknown-TestDev-9")
+            assertEquals(expected, form["sc"])
+        } finally {
+            Atlas.hostLookup = previousLookup
+            Atlas.formLookup = previousForm
+            Atlas.formerServers = emptyList()
+            lookup.close()
+        }
+    }
 }

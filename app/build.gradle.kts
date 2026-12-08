@@ -62,6 +62,13 @@ android {
         buildConfigField("String", "KING_LOOKUP_USER", "\"${lookup("NEXTV_KING_LOOKUP_USER")}\"")
         buildConfigField("String", "KING_LOOKUP_PASS", "\"${lookup("NEXTV_KING_LOOKUP_PASS")}\"")
         buildConfigField("String", "KING_LOOKUP_SALT", "\"${lookup("NEXTV_KING_LOOKUP_SALT")}\"")
+        // Demande d'enregistrement d'Atlas (POST Form `m=gu`, comme l'appli d'origine) : clé, sel et numéro de version
+        // de l'appli Atlas ; secrets CI `NEXTV_ATLAS_LOOKUP_KEY`, `NEXTV_ATLAS_LOOKUP_SALT`, `NEXTV_ATLAS_LOOKUP_VERSION`
+        // (jamais dans le dépôt public). Les trois avec `ATLAS_HOST_LOOKUP` : Atlas cherche ses serveurs en direct pour le
+        // compte enregistré. Vides : Atlas garde ses serveurs intégrés (`ATLAS_SERVERS`).
+        buildConfigField("String", "ATLAS_LOOKUP_KEY", "\"${lookup("NEXTV_ATLAS_LOOKUP_KEY")}\"")
+        buildConfigField("String", "ATLAS_LOOKUP_SALT", "\"${lookup("NEXTV_ATLAS_LOOKUP_SALT")}\"")
+        buildConfigField("String", "ATLAS_LOOKUP_VERSION", "\"${lookup("NEXTV_ATLAS_LOOKUP_VERSION")}\"")
         // Conversion d'un code Atlas en identifiant/mot de passe (panneau WHMCS ActivationCoder) : adresse et clés
         // dans les secrets CI `NEXTV_ATLAS_ACTIVATION`, `NEXTV_ATLAS_API_USER`, `NEXTV_ATLAS_API_PASS` (jamais dans le
         // dépôt public). Vides : l'onglet Atlas ne demande que l'identifiant et le mot de passe.

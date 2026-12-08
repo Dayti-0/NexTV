@@ -21,6 +21,15 @@ class ProviderHosts(
     private val client: () -> OkHttpClient,
     private val providers: () -> List<IntegratedProvider> = { integratedProviders },
     private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * Identifiant du compte enregistré d'un fournisseur dont la recherche en dépend (Atlas) : sa playlist enregistrée,
+     * s'il y en a une. `null` : rien à demander pour ce fournisseur (aucun compte), la recherche est sautée.
+     */
+    private val accountUsername: suspend (IntegratedProvider) -> String? = { null },
+    /** Nom de l'appareil envoyé dans la demande d'Atlas (comme l'appli d'origine) ; par défaut celui de l'appareil. */
+    private val deviceName: () -> String = ::defaultDeviceName,
+    /** Version d'Android envoyée dans la demande d'Atlas ; par défaut celle de l'appareil. */
+    private val androidName: () -> String = { android.os.Build.VERSION.RELEASE ?: "" },
 ) {
 
     /** Dernière réponse lue, par fournisseur (heure de l'appareil). */
@@ -70,7 +79,7 @@ class ProviderHosts(
     suspend fun refresh(): Boolean = withContext(Dispatchers.IO) {
         var changed = false
         for (provider in followed) {
-            val announced = runCatching { announcedServers(fetch(provider)) }.getOrDefault(emptyList())
+            val announced = runCatching { lookup(provider) }.getOrDefault(emptyList())
             if (announced.isEmpty()) continue
             checkedAt[provider.defaultName] = clock()
             if (provider.adopt(announced)) changed = true
@@ -79,13 +88,20 @@ class ProviderHosts(
         changed
     }
 
-    private fun fetch(provider: IntegratedProvider): String {
-        val recipe = provider.signedLookup
-        val request = if (recipe != null) {
-            signedDnsRequest(provider.hostLookup, recipe)
-        } else {
-            Request.Builder().url(provider.hostLookup).build()
+    /** Serveurs du moment d'un fournisseur suivi : demande d'enregistrement par compte (Atlas), signée (King) ou simple (Iron). */
+    private suspend fun lookup(provider: IntegratedProvider): List<String> {
+        val form = provider.formLookup
+        if (form != null) {
+            val username = accountUsername(provider)?.takeIf { it.isNotBlank() } ?: return emptyList()
+            val random = (java.util.Random().nextInt(8_378_600) + 10_000).toString()
+            return atlasServers(fetchBody(atlasRequest(provider.hostLookup, form, username, random)), form.salt, random)
         }
+        val recipe = provider.signedLookup
+        val request = if (recipe != null) signedDnsRequest(provider.hostLookup, recipe) else Request.Builder().url(provider.hostLookup).build()
+        return announcedServers(fetchBody(request))
+    }
+
+    private fun fetchBody(request: Request): String {
         val quick = client().newBuilder().callTimeout(LOOKUP_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
         quick.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return ""
@@ -96,6 +112,22 @@ class ProviderHosts(
                 source.buffer.readUtf8(minOf(source.buffer.size, MAX_BYTES))
             }
         }
+    }
+
+    /**
+     * Demande d'enregistrement d'Atlas (comme l'appli d'origine) : POST Form « m=gu », signé
+     * `md5(clé*sel-identifiant-aléatoire-version-unknown-appareil-android)`, avec le même aléatoire dans le corps.
+     */
+    private fun atlasRequest(url: String, form: IntegratedProvider.FormLookup, username: String, random: String): Request {
+        val device = deviceName()
+        val android = androidName()
+        val sc = md5("${form.key}*${form.salt}-$username-$random-${form.appVersion}-unknown-$device-$android")
+        val body = okhttp3.FormBody.Builder()
+            .add("m", "gu").add("k", form.key).add("sc", sc)
+            .add("u", username).add("pw", "no_password").add("r", random)
+            .add("av", form.appVersion).add("dt", "unknown").add("d", device).add("do", android)
+            .build()
+        return Request.Builder().url(url).header("User-Agent", "IPTV Smarters Pro").post(body).build()
     }
 
     /**
@@ -171,5 +203,30 @@ class ProviderHosts(
         fun md5(text: String): String =
             java.security.MessageDigest.getInstance("MD5").digest(text.toByteArray())
                 .joinToString("") { "%02x".format(it) }
+
+        /**
+         * Serveurs de la réponse d'enregistrement d'Atlas (JSON) : `status` doit valoir « true », `su` donne les serveurs
+         * du compte séparés par des virgules (le 1er = principal), et `sc` les signe (`md5(su*sel*aléatoire)`, vérifié
+         * comme l'appli d'origine). Vérification ou champ manquant : liste vide (serveurs intégrés gardés).
+         */
+        fun atlasServers(response: String, salt: String, random: String): List<String> {
+            val json = runCatching { org.json.JSONObject(response) }.getOrNull() ?: return emptyList()
+            if (!json.optString("status").equals("true", ignoreCase = true)) return emptyList()
+            val su = json.optString("su").trim()
+            if (su.isEmpty()) return emptyList()
+            val sc = json.optString("sc")
+            if (sc.isNotBlank() && !sc.equals(md5("$su*$salt*$random"), ignoreCase = true)) return emptyList()
+            return su.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                .mapNotNull { tv.nextv.core.source.Mirrors.normalize(it) }
+                .distinct()
+        }
+
+        /** Nom de l'appareil comme l'appli d'origine : fabricant puis modèle, première lettre de chaque mot en majuscule. */
+        fun defaultDeviceName(): String {
+            val maker = android.os.Build.MANUFACTURER.orEmpty()
+            val model = android.os.Build.MODEL.orEmpty()
+            val name = if (model.startsWith(maker, ignoreCase = true)) model else "$maker $model".trim()
+            return name.split(" ").joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }.trim().ifBlank { "Android" }
+        }
     }
 }

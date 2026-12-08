@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.54
+- Atlas : l'application retrouve toute seule le serveur du compte, comme King et Iron (elle s'enregistre auprès d'Atlas comme l'application d'origine) ; une playlist Atlas suit un changement de serveur sans rien toucher
+
 ## 3.0.53
 - King : l'application retrouve toute seule les serveurs du moment, comme Iron (plus besoin de les mettre à jour à la main quand King change de serveur) ; les playlists King suivent le changement sans rien toucher
 

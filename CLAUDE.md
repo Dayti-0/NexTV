@@ -722,8 +722,13 @@ Commandes :
   `av`=version de l'appli, `dt=unknown`, `d`=appareil, `do`=version Android ; la réponse est la liste des serveurs du compte
   séparés par virgules (le 1er = principal, les autres = secours), celle que montre la capture via `player_api.php`. La vidéo
   `live/…/<n>.ts` y répond 302 vers un serveur à jeton (différent à chaque ouverture). Clé, sel et clé AppSync sont dans
-  l'APK (jamais dans le dépôt public : iraient dans des secrets CI). À la différence de King/Iron (serveurs du fournisseur,
-  demandés une fois), la recherche d'Atlas dépend du compte (`u` dans la signature) : elle ne rentre pas telle quelle dans
-  `ProviderHosts`. Pas reproduit : non vérifiable depuis le cloud (requête du backend Smarters refusée par la sécurité de la
-  session, vidéo bloquée hors de France). Atlas garde son serveur intégré `NEXTV_ATLAS_SERVERS` ; `NEXTV_ATLAS_HOST_LOOKUP`
-  reste vide tant que ce n'est pas implémenté.
+  l'APK (jamais dans le dépôt public : dans des secrets CI). À la différence de King/Iron (serveurs du fournisseur, demandés
+  une fois), la recherche d'Atlas dépend du compte (`u` dans la signature) : `ProviderHosts` fournit l'identifiant de la
+  playlist Atlas enregistrée (`AppContainer`), au plus une fois par jour en arrière-plan, et jamais si aucune playlist Atlas.
+  Implémenté en 3.0.54 (`IntegratedProvider.FormLookup`, `ProviderHosts.atlasRequest` / `atlasServers` ; la réponse JSON est
+  vérifiée `sc = md5(su*sel*aléatoire)` comme l'appli) : secrets CI `NEXTV_ATLAS_HOST_LOOKUP` (URL d'enregistrement, p. ex.
+  `http://api-android.whmcssmarters.com/?/Android`, repli de l'appli ; l'appli prend sinon celle d'AppSync, non reproduite —
+  AppSync GraphQL avec clé d'API, serveur actuel `servep2p`), `NEXTV_ATLAS_LOOKUP_KEY`, `NEXTV_ATLAS_LOOKUP_SALT`,
+  `NEXTV_ATLAS_LOOKUP_VERSION` (version de l'appli Atlas). Vides : Atlas garde `NEXTV_ATLAS_SERVERS`. Non vérifiable depuis le
+  cloud (backend Smarters refusé, vidéo hors de France) : signature et lecture de la réponse testées en local
+  (`KingAccountTest`). Essayer d'abord l'URL `whmcssmarters` ; si rien, l'adresse `servep2p` de la capture.

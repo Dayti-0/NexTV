@@ -47,6 +47,25 @@ open class IntegratedProvider(
     }
 
     /**
+     * Recette de la demande d'enregistrement (Atlas) quand la recherche dépend du compte : un POST Form « m=gu » signé
+     * md5, qui renvoie les serveurs du compte. `null` : pas de recherche par compte. Clé, sel et numéro de version de
+     * l'appli d'origine dans les secrets de la CI, jamais dans le dépôt public. À la différence de King/Iron (serveurs du
+     * fournisseur, les mêmes pour tous), ces serveurs sont ceux du compte : [ProviderHosts] fournit son identifiant.
+     */
+    @Volatile
+    var formLookup: FormLookup? = null
+        internal set
+
+    /** Clés de la demande d'enregistrement « m=gu » : clé et sel de la signature, et numéro de version de l'appli. */
+    data class FormLookup(val key: String, val salt: String, val appVersion: String) {
+        /** Toutes les valeurs sont présentes : la demande peut être faite. */
+        val ready: Boolean get() = key.isNotBlank() && salt.isNotBlank() && appVersion.isNotBlank()
+    }
+
+    /** La recherche a besoin de l'identifiant d'un compte enregistré (Atlas), pas seulement du fournisseur. */
+    val lookupNeedsAccount: Boolean get() = formLookup != null
+
+    /**
      * Serveurs qui ne sont plus annoncés (anciens serveurs, ceux de la fabrication) : une playlist restée sur l'un d'eux
      * est toujours reconnue, et [syncMirrors] la passe sur le serveur du moment.
      */
@@ -158,6 +177,15 @@ object Atlas : IntegratedProvider("Atlas Pro", BuildConfig.ATLAS_SERVERS, BuildC
 
     /** Vrai si cette version sait convertir un code en identifiants (adresse et clés du panneau connues). */
     val canActivate: Boolean get() = activationUrl.isNotBlank() && apiUser.isNotBlank() && apiPass.isNotBlank()
+
+    init {
+        // Serveurs du moment demandés comme l'appli d'origine : POST Form « m=gu » signé, qui renvoie les serveurs du
+        // compte enregistré (clé, sel et numéro de version dans les secrets de la CI `NEXTV_ATLAS_LOOKUP_KEY`,
+        // `NEXTV_ATLAS_LOOKUP_SALT`, `NEXTV_ATLAS_LOOKUP_VERSION`). Sans ces secrets (ou sans `ATLAS_HOST_LOOKUP`), Atlas
+        // garde ses serveurs intégrés.
+        formLookup = FormLookup(BuildConfig.ATLAS_LOOKUP_KEY, BuildConfig.ATLAS_LOOKUP_SALT, BuildConfig.ATLAS_LOOKUP_VERSION)
+            .takeIf { it.ready }
+    }
 }
 
 /** Fournisseurs intégrés, dans l'ordre des onglets. */
