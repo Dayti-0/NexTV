@@ -35,6 +35,46 @@ class ProviderHosts(
     /** Dernière réponse lue, par fournisseur (heure de l'appareil). */
     private val checkedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
+    /** Détail de la dernière recherche, par fournisseur : affiché dans la carte « Recherche du serveur » des Réglages. */
+    private val lastResults = java.util.concurrent.ConcurrentHashMap<String, LookupResult>()
+
+    /** Ce que la dernière recherche a donné pour [provider] (`null` : pas cherché depuis le lancement). */
+    fun lastResult(provider: IntegratedProvider): LookupResult? = lastResults[provider.defaultName]
+
+    /** Ce que la recherche des serveurs d'un fournisseur a donné (pour l'affichage des Réglages, jamais une décision). */
+    data class LookupResult(
+        val providerName: String,
+        val atMillis: Long,
+        /** La recherche a besoin d'un compte enregistré (Atlas) : [accountFound] n'a de sens que dans ce cas. */
+        val accountNeeded: Boolean,
+        val accountFound: Boolean,
+        /** Code HTTP de la réponse, `null` si l'adresse de recherche n'a pas répondu (hors ligne, injoignable). */
+        val httpStatus: Int?,
+        /** Serveurs trouvés par cette recherche (vide = aucun). */
+        val servers: List<String>,
+        val outcome: Outcome,
+    ) {
+        enum class Outcome {
+            /** Serveur(s) trouvé(s). */
+            OK,
+
+            /** Atlas : aucune playlist de ce fournisseur, donc pas de compte à chercher. */
+            NO_ACCOUNT,
+
+            /** L'adresse de recherche n'a pas répondu (hors ligne, injoignable). */
+            NO_RESPONSE,
+
+            /** Réponse en erreur (code HTTP hors 2xx). */
+            HTTP_ERROR,
+
+            /** Réponse correcte mais sans serveur pour ce compte. */
+            EMPTY,
+
+            /** Impossible de joindre l'adresse de recherche (erreur réseau). */
+            NETWORK_ERROR,
+        }
+    }
+
     /** Fournisseurs qui ont une adresse de recherche. */
     val followed: List<IntegratedProvider> get() = providers().filter { it.hostLookup.isNotBlank() }
 
@@ -79,7 +119,9 @@ class ProviderHosts(
     suspend fun refresh(): Boolean = withContext(Dispatchers.IO) {
         var changed = false
         for (provider in followed) {
-            val announced = runCatching { lookup(provider) }.getOrDefault(emptyList())
+            val result = runCatching { lookupResult(provider) }.getOrElse { networkError(provider) }
+            lastResults[provider.defaultName] = result
+            val announced = result.servers
             if (announced.isEmpty()) continue
             checkedAt[provider.defaultName] = clock()
             if (provider.adopt(announced)) changed = true
@@ -88,29 +130,56 @@ class ProviderHosts(
         changed
     }
 
-    /** Serveurs du moment d'un fournisseur suivi : demande d'enregistrement par compte (Atlas), signée (King) ou simple (Iron). */
-    private suspend fun lookup(provider: IntegratedProvider): List<String> {
+    /**
+     * Serveurs du moment d'un fournisseur suivi, avec le détail de la recherche (compte, code HTTP, serveurs) : demande
+     * d'enregistrement par compte (Atlas), signée (King) ou simple (Iron).
+     */
+    private suspend fun lookupResult(provider: IntegratedProvider): LookupResult {
+        val now = clock()
         val form = provider.formLookup
         if (form != null) {
-            val username = accountUsername(provider)?.takeIf { it.isNotBlank() } ?: return emptyList()
+            val username = accountUsername(provider)?.takeIf { it.isNotBlank() }
+                ?: return LookupResult(provider.defaultName, now, accountNeeded = true, accountFound = false, httpStatus = null, servers = emptyList(), outcome = LookupResult.Outcome.NO_ACCOUNT)
             val random = (java.util.Random().nextInt(8_378_600) + 10_000).toString()
-            return atlasServers(fetchBody(atlasRequest(provider.hostLookup, form, username, random)), form.salt, random)
+            val (body, http) = fetchBodyWithStatus(atlasRequest(provider.hostLookup, form, username, random))
+            val servers = if (http != null && http in 200..299) atlasServers(body, form.salt, random) else emptyList()
+            return LookupResult(provider.defaultName, now, accountNeeded = true, accountFound = true, httpStatus = http, servers = servers, outcome = outcomeOf(http, servers))
         }
         val recipe = provider.signedLookup
         val request = if (recipe != null) signedDnsRequest(provider.hostLookup, recipe) else Request.Builder().url(provider.hostLookup).build()
-        return announcedServers(fetchBody(request))
+        val (body, http) = fetchBodyWithStatus(request)
+        val servers = if (http != null && http in 200..299) announcedServers(body) else emptyList()
+        return LookupResult(provider.defaultName, now, accountNeeded = false, accountFound = false, httpStatus = http, servers = servers, outcome = outcomeOf(http, servers))
     }
 
-    private fun fetchBody(request: Request): String {
+    private fun outcomeOf(http: Int?, servers: List<String>): LookupResult.Outcome = when {
+        http == null -> LookupResult.Outcome.NO_RESPONSE
+        http < 200 || http >= 300 -> LookupResult.Outcome.HTTP_ERROR
+        servers.isEmpty() -> LookupResult.Outcome.EMPTY
+        else -> LookupResult.Outcome.OK
+    }
+
+    private fun networkError(provider: IntegratedProvider): LookupResult {
+        val needsAccount = provider.formLookup != null
+        return LookupResult(
+            provider.defaultName, clock(), accountNeeded = needsAccount, accountFound = needsAccount,
+            httpStatus = null, servers = emptyList(), outcome = LookupResult.Outcome.NETWORK_ERROR,
+        )
+    }
+
+    /** Corps de la réponse et code HTTP (`null` : l'adresse n'a pas répondu — l'appel a levé une exception avant). */
+    private fun fetchBodyWithStatus(request: Request): Pair<String, Int?> {
         val quick = client().newBuilder().callTimeout(LOOKUP_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
         quick.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return ""
-            val body = response.body ?: return ""
+            val code = response.code
+            if (!response.isSuccessful) return "" to code
+            val body = response.body ?: return "" to code
             // Petite réponse attendue (quelques adresses) : rien de plus n'est lu.
-            return body.source().let { source ->
+            val text = body.source().let { source ->
                 source.request(MAX_BYTES)
                 source.buffer.readUtf8(minOf(source.buffer.size, MAX_BYTES))
             }
+            return text to code
         }
     }
 

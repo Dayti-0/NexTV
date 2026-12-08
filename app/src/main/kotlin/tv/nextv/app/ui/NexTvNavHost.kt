@@ -222,6 +222,8 @@ private fun AppNavHost(navController: NavHostController) {
                     navController.restartAt(Routes.WELCOME)
                 },
                 onChoosePlaylist = { navController.navigate(Routes.PLAYLISTS) },
+                // Même quand aucune playlist ne charge : atteindre les Réglages (DNS, diagnostic du serveur).
+                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
             )
         }
         composable(Routes.WELCOME) {

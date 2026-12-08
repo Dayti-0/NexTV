@@ -121,6 +121,7 @@ import tv.nextv.app.ui.editor.SectionCard
 import tv.nextv.app.ui.editor.ToggleRow
 import tv.nextv.app.ui.home.HomeLayout
 import tv.nextv.app.ui.theme.NexTvColors
+import tv.nextv.app.ProviderHosts
 import tv.nextv.app.ui.theme.NexTvIcons
 import tv.nextv.app.ui.theme.ThemeStyle
 import tv.nextv.core.backup.BackupCodec
@@ -163,6 +164,7 @@ fun SettingsScreen(
     val auddKeySaved by viewModel.auddKeySaved.collectAsStateWithLifecycle()
     val tvLink by viewModel.tvLink.state.collectAsStateWithLifecycle()
     val vpn by viewModel.vpn.collectAsStateWithLifecycle()
+    val serverLookup by viewModel.serverLookup.collectAsStateWithLifecycle()
     // Playlist venue d'une télé reliée, choisie parce que celle-ci n'en avait pas : chargée comme après une restauration.
     LaunchedEffect(viewModel) { viewModel.tvLink.reload.collect { onRestored() } }
     // Clé USB branchée ou retirée, autorisation accordée : musique des clés relue à chaque retour sur les réglages.
@@ -336,6 +338,8 @@ fun SettingsScreen(
         onOpenVpn = { app ->
             if (!Vpn.open(context, app)) scope.launch { snackbar.showSnackbar(resources.getString(R.string.settings_vpn_open_failed)) }
         },
+        serverLookup = serverLookup,
+        onCheckServers = viewModel::checkServers,
         onAppearance = onAppearance,
         onCycleQualityTarget = viewModel::cycleQualityTarget,
         onCyclePreviewVolume = viewModel::cyclePreviewVolume,
@@ -436,6 +440,9 @@ fun SettingsContent(
     /** VPN de la télé (Réseau) : état et applis VPN installées. */
     vpn: VpnState = VpnState(),
     onOpenVpn: (VpnApp?) -> Unit = {},
+    /** Recherche automatique du serveur des fournisseurs intégrés (Réseau). */
+    serverLookup: ServerLookupUi = ServerLookupUi(),
+    onCheckServers: () -> Unit = {},
     account: AccountState? = null,
     /** Avancement de la mise à jour de la playlist en cours (`null` : pas encore d'étape signalée). */
     refreshProgress: LoadProgress? = null,
@@ -864,6 +871,8 @@ fun SettingsContent(
                     )
                     InfoText(stringResource(R.string.settings_dns_fallback))
                 }
+                // Abonnements intégrés (King, Iron, Atlas) : ce que la recherche automatique du serveur a trouvé.
+                if (serverLookup.lines.isNotEmpty()) ServerLookupCard(serverLookup, onCheckServers)
                 SectionCard(stringResource(R.string.settings_group_proxy)) {
                     InfoText(
                         if (state.proxyEnabled) {
@@ -1497,6 +1506,60 @@ private const val ACCOUNT_WARNING_MILLIS = 7 * 24 * 60 * 60_000L
 @Composable
 private fun InfoText(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/**
+ * Carte « Recherche du serveur » (Réseau) : pour chaque abonnement intégré suivi (King, Iron, Atlas), ce que la dernière
+ * recherche automatique du serveur a donné, et un bouton pour la relancer à la demande. Affichage seul : aucune décision.
+ */
+@Composable
+private fun ServerLookupCard(state: ServerLookupUi, onCheck: () -> Unit) {
+    SectionCard(
+        stringResource(R.string.settings_group_server_lookup),
+        subtitle = stringResource(R.string.settings_server_lookup_help),
+        icon = NexTvIcons.Cloud,
+    ) {
+        state.lines.forEach { line ->
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    stringResource(R.string.settings_server_lookup_line, line.providerName, serverLookupOutcome(line)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                line.currentServer?.let {
+                    Text(
+                        stringResource(R.string.settings_server_lookup_current, it),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        PillButton(
+            stringResource(if (state.checking) R.string.settings_server_lookup_checking else R.string.settings_server_lookup_check),
+            onCheck,
+            icon = Icons.Filled.Refresh,
+            style = PillStyle.Ghost,
+        )
+    }
+}
+
+/** Phrase décrivant ce que la dernière recherche a donné pour un fournisseur. */
+@Composable
+private fun serverLookupOutcome(line: ServerLookupLine): String {
+    val result = line.result ?: return stringResource(R.string.settings_server_lookup_untested)
+    return when (result.outcome) {
+        ProviderHosts.LookupResult.Outcome.OK ->
+            stringResource(
+                R.string.settings_server_lookup_ok,
+                result.servers.firstOrNull()?.substringAfter("://")?.trimEnd('/').orEmpty(),
+            )
+        ProviderHosts.LookupResult.Outcome.EMPTY -> stringResource(R.string.settings_server_lookup_empty)
+        ProviderHosts.LookupResult.Outcome.HTTP_ERROR -> stringResource(R.string.settings_server_lookup_http, result.httpStatus ?: 0)
+        ProviderHosts.LookupResult.Outcome.NO_RESPONSE -> stringResource(R.string.settings_server_lookup_no_response)
+        ProviderHosts.LookupResult.Outcome.NO_ACCOUNT -> stringResource(R.string.settings_server_lookup_no_account)
+        ProviderHosts.LookupResult.Outcome.NETWORK_ERROR -> stringResource(R.string.settings_server_lookup_network)
+    }
 }
 
 @Composable

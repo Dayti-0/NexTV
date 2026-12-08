@@ -135,6 +135,7 @@
     <string name="startup_error_title">Chargement impossible</string>
     <string name="startup_continue_cached">Continuer avec les données enregistrées</string>
     <string name="startup_choose_playlist">Choisir une autre playlist</string>
+    <string name="startup_open_settings">Réglages</string>
     <string name="welcome_title">Bienvenue sur NixTV</string>
     <string name="welcome_question">Comment voulez-vous ajouter vos chaînes ?</string>
     <string name="welcome_manual_title">Mon abonnement</string>
@@ -887,6 +888,19 @@
     <string name="settings_dns_system">Celui de l’appareil (fournisseur d’accès)</string>
     <string name="settings_dns_public">%1$s (%2$s), chiffré</string>
     <string name="settings_dns_fallback">Si ce DNS ne trouve pas un serveur (Quad9 en bloque certains), ou si rien ne se lit à l’adresse qu’il donne, l’appli essaie seule un autre DNS et le garde pour ce serveur.</string>
+    <string name="settings_group_server_lookup">Recherche du serveur</string>
+    <string name="settings_server_lookup_help">Les abonnements King, Iron et Atlas trouvent seuls l’adresse de leur serveur. Voici ce que la dernière recherche a donné.</string>
+    <string name="settings_server_lookup_line">%1$s : %2$s</string>
+    <string name="settings_server_lookup_current">Serveur actuel : %1$s</string>
+    <string name="settings_server_lookup_check">Vérifier maintenant</string>
+    <string name="settings_server_lookup_checking">Recherche en cours…</string>
+    <string name="settings_server_lookup_untested">pas encore vérifié</string>
+    <string name="settings_server_lookup_ok">serveur trouvé (%1$s)</string>
+    <string name="settings_server_lookup_empty">a répondu, mais aucun serveur pour ce compte</string>
+    <string name="settings_server_lookup_http">le serveur a répondu (HTTP %1$d)</string>
+    <string name="settings_server_lookup_no_response">pas de réponse de l’adresse de recherche</string>
+    <string name="settings_server_lookup_no_account">aucune playlist de ce fournisseur</string>
+    <string name="settings_server_lookup_network">adresse de recherche injoignable</string>
     <string name="settings_proxy_configure">Configurer le proxy</string>
     <string name="settings_version">NixTV version %1$s</string>
     <string name="settings_update">Mise à jour</string>

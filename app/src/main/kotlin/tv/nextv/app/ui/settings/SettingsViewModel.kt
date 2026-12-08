@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import tv.nextv.app.AppContainer
 import tv.nextv.app.BuildConfig
+import tv.nextv.app.ProviderHosts
+import tv.nextv.app.integratedProviders
 import tv.nextv.app.CrashLog
 import tv.nextv.app.RefreshController
 import tv.nextv.app.data.backup.RestoreResult
@@ -56,6 +58,17 @@ import tv.nextv.core.update.AppRelease
 
 /** Rubriques de sport de l'accueil affichées. */
 data class SportSections(val football: Boolean = true, val mma: Boolean = true)
+
+/** Carte « Recherche du serveur » (Réglages › Réseau) : où en est la recherche automatique de chaque fournisseur. */
+data class ServerLookupUi(val lines: List<ServerLookupLine> = emptyList(), val checking: Boolean = false)
+
+/** Une ligne de la carte : un fournisseur intégré, son serveur actuel et le résultat de sa dernière recherche. */
+data class ServerLookupLine(
+    val providerName: String,
+    /** Serveur de la playlist en cours (sans `http://`), `null` si aucun serveur connu. */
+    val currentServer: String?,
+    val result: ProviderHosts.LookupResult?,
+)
 
 data class SettingsUiState(
     val loaded: Boolean = false,
@@ -355,6 +368,41 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun refreshVpnApps() {
         viewModelScope.launch {
             vpnApps.value = withContext(Dispatchers.IO) { Vpn.apps(container.appContext) }
+        }
+    }
+
+    // --- Recherche automatique du serveur des fournisseurs intégrés (King, Iron, Atlas) : Réglages › Réseau. ---
+
+    private val mutableServerLookup = MutableStateFlow(ServerLookupUi(lines = serverLookupLines()))
+
+    /** Carte « Recherche du serveur » (Réseau) : une ligne par fournisseur suivi, et un essai en cours. */
+    val serverLookup: StateFlow<ServerLookupUi> = mutableServerLookup
+
+    private fun serverLookupLines(): List<ServerLookupLine> =
+        container.providerHosts.followed.map { provider ->
+            ServerLookupLine(
+                providerName = provider.defaultName,
+                currentServer = provider.servers.firstOrNull()?.let(::hostOf),
+                result = container.providerHosts.lastResult(provider),
+            )
+        }
+
+    /** Adresse d'un serveur sans le `http://` (jamais d'identifiants : ces adresses n'en portent pas). */
+    private fun hostOf(server: String): String = server.substringAfter("://").trimEnd('/')
+
+    /**
+     * Relance la recherche des serveurs de tous les fournisseurs suivis, à la demande (bouton « Vérifier maintenant »),
+     * et affiche le résultat. Une playlist dont le serveur a changé passe sur le nouveau (relue au prochain chargement).
+     */
+    fun checkServers() {
+        if (mutableServerLookup.value.checking) return
+        mutableServerLookup.value = mutableServerLookup.value.copy(checking = true)
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching { container.providerHosts.refresh() }
+                for (provider in integratedProviders) runCatching { provider.syncMirrors(container.playlistStore) }
+            }
+            mutableServerLookup.value = ServerLookupUi(lines = serverLookupLines(), checking = false)
         }
     }
 

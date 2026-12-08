@@ -4,6 +4,10 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.58
+- Chargement d'une playlist impossible : l'écran d'erreur a maintenant un bouton « Réglages », pour changer le DNS ou voir le serveur trouvé sans rester coincé
+- Réglages › Réseau : nouvelle carte « Recherche du serveur » qui montre, pour chaque fournisseur intégré (King, Iron, Atlas), ce que la recherche automatique a trouvé, avec un bouton « Vérifier maintenant »
+
 ## 3.0.57
 - Atlas : correction de la recherche automatique du serveur (interroge la bonne adresse d'enregistrement du compte ; 3.0.54 ne le retrouvait pas)
 

@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,7 +70,7 @@ import tv.nextv.app.ui.theme.NexTvColors
 import tv.nextv.app.ui.theme.NexTvIcons
 
 @Composable
-fun StartupScreen(onHome: () -> Unit, onWelcome: () -> Unit, onChoosePlaylist: () -> Unit) {
+fun StartupScreen(onHome: () -> Unit, onWelcome: () -> Unit, onChoosePlaylist: () -> Unit, onOpenSettings: () -> Unit) {
     val resources = LocalContext.current.resources
     val viewModel = appViewModel { container, handle ->
         StartupViewModel(container, resources, forceRefresh = handle.get<Boolean>(StartupViewModel.ARG_RELOAD) ?: false)
@@ -90,6 +91,7 @@ fun StartupScreen(onHome: () -> Unit, onWelcome: () -> Unit, onChoosePlaylist: (
         onRetry = viewModel::retry,
         onContinue = viewModel::continueWithCache,
         onChoosePlaylist = onChoosePlaylist,
+        onOpenSettings = onOpenSettings,
     )
 }
 
@@ -100,6 +102,7 @@ fun StartupContent(
     onRetry: () -> Unit,
     onContinue: () -> Unit,
     onChoosePlaylist: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     animate: Boolean = true,
 ) {
     Box(
@@ -123,7 +126,7 @@ fun StartupContent(
             if (error == null) {
                 LoadingProgress(state)
             } else {
-                StartupErrorPanel(error, onRetry, onContinue, onChoosePlaylist)
+                StartupErrorPanel(error, onRetry, onContinue, onChoosePlaylist, onOpenSettings)
             }
         }
     }
@@ -319,6 +322,7 @@ private fun StartupErrorPanel(
     onRetry: () -> Unit,
     onContinue: () -> Unit,
     onChoosePlaylist: () -> Unit,
+    onOpenSettings: () -> Unit = {},
 ) {
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(error) { focusRequester.requestFocusWhenReady() }
@@ -347,6 +351,8 @@ private fun StartupErrorPanel(
             )
             if (error.canContinue) PillButton(stringResource(R.string.startup_continue_cached), onContinue)
             PillButton(stringResource(R.string.startup_choose_playlist), onChoosePlaylist, style = PillStyle.Ghost)
+            // Accès aux Réglages (DNS, diagnostic du serveur…) même quand aucune playlist ne charge.
+            PillButton(stringResource(R.string.startup_open_settings), onOpenSettings, icon = Icons.Filled.Settings, style = PillStyle.Ghost)
         }
     }
 }

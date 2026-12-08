@@ -727,4 +727,16 @@ Commandes :
   AppSync GraphQL avec clé d'API, serveur actuel `servep2p`), `NEXTV_ATLAS_LOOKUP_KEY`, `NEXTV_ATLAS_LOOKUP_SALT`,
   `NEXTV_ATLAS_LOOKUP_VERSION` (version de l'appli Atlas). Vides : Atlas garde `NEXTV_ATLAS_SERVERS`. Non vérifiable depuis le
   cloud (backend Smarters refusé, vidéo hors de France) : signature et lecture de la réponse testées en local
-  (`KingAccountTest`). Essayer d'abord l'URL `whmcssmarters` ; si rien, l'adresse `servep2p` de la capture.
+  (`KingAccountTest`). 3.0.54 interrogeait `whmcssmarters` (repli) qui ne connaît pas le compte → 404 / mauvais serveur sur la
+  télé : le secret `NEXTV_ATLAS_HOST_LOOKUP` a été mis sur l'adresse d'enregistrement du compte `smartersapi-android.servep2p.com`
+  en 3.0.57 (demande de l'utilisateur : recherche automatique seulement, pas de serveur figé dans `NEXTV_ATLAS_SERVERS`).
+- Diagnostic « Recherche du serveur » (3.0.58, Réglages › Réseau, sous la carte DNS ; carte seulement si un fournisseur intégré
+  est suivi) : `ProviderHosts` garde le résultat de la dernière recherche par fournisseur (`lastResult`, `LookupResult` :
+  serveurs trouvés, compte trouvé ou non, code HTTP, issue `OK` / `NO_ACCOUNT` / `NO_RESPONSE` / `HTTP_ERROR` / `EMPTY` /
+  `NETWORK_ERROR`) ; `SettingsViewModel.serverLookup` / `checkServers` (bouton « Vérifier maintenant » : relance
+  `refresh()` + `syncMirrors`) ; `SettingsScreen.ServerLookupCard` montre, par fournisseur, le serveur actuel (adresse sans
+  identifiants) et ce que la recherche a donné. Rien de secret affiché. Essais : `KingAccountTest` (enregistrement du résultat).
+- Écran d'erreur de chargement d'une playlist (`ui/startup/StartupScreen.kt`, `StartupErrorPanel`) : bouton « Réglages »
+  (`startup_open_settings`, 3.0.58) en plus de Réessayer / Choisir une playlist, pour atteindre le DNS ou le diagnostic serveur
+  quand rien ne charge (`StartupScreen(onOpenSettings = …)` → `NexTvNavHost` navigue vers `Routes.SETTINGS`, qui marche sans
+  playlist chargée, comme `WelcomeScreen`). Essai : `StartupErrorTest`.

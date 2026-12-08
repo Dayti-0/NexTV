@@ -531,6 +531,12 @@ class KingAccountTest {
 
             assertTrue(hosts.refresh())
             assertEquals(listOf("http://atlas-new.test:8080", "http://atlas-spare.test:8080"), Atlas.servers)
+            // La carte « Recherche du serveur » retient ce qui a été trouvé.
+            val found = hosts.lastResult(Atlas)!!
+            assertEquals(tv.nextv.app.ProviderHosts.LookupResult.Outcome.OK, found.outcome)
+            assertEquals(listOf("http://atlas-new.test:8080", "http://atlas-spare.test:8080"), found.servers)
+            assertTrue(found.accountFound)
+            assertEquals(200, found.httpStatus)
             assertEquals(setOf(atlas), Atlas.syncMirrors(store))
             val moved = store.getSource(atlas)!!
             assertEquals(
@@ -552,6 +558,52 @@ class KingAccountTest {
         } finally {
             Atlas.hostLookup = previousLookup
             Atlas.formLookup = previousForm
+            Atlas.formerServers = emptyList()
+            lookup.close()
+        }
+    }
+
+    /**
+     * La carte « Recherche du serveur » retient pourquoi rien n'a été trouvé : aucune playlist du fournisseur (pas de
+     * compte à chercher), ou le serveur a répondu en erreur. Dans ces cas les serveurs intégrés sont gardés.
+     */
+    @Test
+    fun `the server lookup records why it found nothing`() = runBlocking {
+        val salt = "thesalt"
+        val key = "thekey"
+        val lookup = MockWebServer()
+        lookup.enqueue(MockResponse.Builder().code(404).build())
+        lookup.start()
+        val previousLookup = Atlas.hostLookup
+        val previousForm = Atlas.formLookup
+        val previousServers = Atlas.servers
+        try {
+            Atlas.hostLookup = lookup.url("/?/Android").toString()
+            Atlas.formLookup = tv.nextv.app.IntegratedProvider.FormLookup(key, salt, "4.0.2")
+            Atlas.servers = Atlas.parse("http://atlas-a.test:8080")
+            Atlas.formerServers = emptyList()
+            val directory = java.io.File(RuntimeEnvironment.getApplication().filesDir, "providers-atlas-nothing")
+
+            // Aucune playlist Atlas : pas de compte à chercher, pas de requête.
+            val noAccount = tv.nextv.app.ProviderHosts(directory, { okhttp3.OkHttpClient() }, { listOf(Atlas) }, accountUsername = { null })
+            assertTrue(!noAccount.refresh())
+            assertEquals(tv.nextv.app.ProviderHosts.LookupResult.Outcome.NO_ACCOUNT, noAccount.lastResult(Atlas)!!.outcome)
+            assertEquals(0, lookup.requestCount)
+
+            // Compte connu mais le serveur répond 404 : erreur HTTP, serveurs intégrés gardés.
+            val httpError = tv.nextv.app.ProviderHosts(
+                directory, { okhttp3.OkHttpClient() }, { listOf(Atlas) },
+                accountUsername = { "moi" }, deviceName = { "D" }, androidName = { "9" },
+            )
+            assertTrue(!httpError.refresh())
+            val result = httpError.lastResult(Atlas)!!
+            assertEquals(tv.nextv.app.ProviderHosts.LookupResult.Outcome.HTTP_ERROR, result.outcome)
+            assertEquals(404, result.httpStatus)
+            assertEquals(listOf("http://atlas-a.test:8080"), Atlas.servers)
+        } finally {
+            Atlas.hostLookup = previousLookup
+            Atlas.formLookup = previousForm
+            Atlas.servers = previousServers
             Atlas.formerServers = emptyList()
             lookup.close()
         }
