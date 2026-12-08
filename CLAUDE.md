@@ -714,11 +714,16 @@ Commandes :
   seulement par identifiant (`EpgImporter.SAMSUNG_ID`). Mesuré sur la vraie liste : 1560 → 1905 chaînes françaises
   rassemblées, 1465 → 1479 chaînes avec guide. Films et séries : « FR · » retiré, autre pays en tête (« ES · Films ») =
   étranger (`VodCategories.COUNTRY_TAG`).
-  Serveur d'Atlas (captures Wireshark du 8/12/2026, appli Atlas d'origine dans LDPlayer) : `player_api.php` en http sur
-  le nom du serveur (`Host:` en lettres, agent `okhttp/4.9.3`) ; la vidéo `live/…/<n>.ts` y répond 302 vers un autre
-  serveur (adresse à jeton, différente à chaque ouverture). Au démarrage, l'appli joint aussi en https (illisible)
-  `smartersapi-android.servep2p.com` puis `app-api.smarterspanel.com` (noms vus dans les `Client Hello`) : sans doute
-  l'enregistrement de l'APK décompilé (`m=gu`, signature md5, champ `su` = serveurs), sous une autre adresse que
-  `whmcssmarters`. Les deux répondent d'ici (le premier : « Hi!!! How are you? ») : la demande peut être essayée depuis
-  le cloud. Il faut le code de la version installée (APK donné par l'utilisateur) ; d'ici là `NEXTV_ATLAS_HOST_LOOKUP`
-  reste vide et Atlas ne suit seul qu'un changement d'adresse sous le même nom.
+  Serveur d'Atlas (appli d'origine 4.0.2 décompilée + captures Wireshark du 8/12/2026) : au démarrage, `MyApplication`
+  demande à AWS AppSync (GraphQL `GetSmartersNew`, clé d'API dans l'APK) l'adresse d'enregistrement du moment (`config1`,
+  le `smartersapi-android.servep2p.com` vu dans les `Client Hello`) ; à défaut, repli `api-android.whmcssmarters.com/?/Android`.
+  L'enregistrement (`SplashActivity.g1`/`g2`) est un POST Form (okhttp, agent « IPTV Smarters Pro ») : `m=gu`, `k`=clé,
+  `sc`=md5(`clé*sel-u-r-av-unknown-d-do`), `u`=identifiant du compte, `pw=no_password`, `r`=aléatoire [10000, 8388599],
+  `av`=version de l'appli, `dt=unknown`, `d`=appareil, `do`=version Android ; la réponse est la liste des serveurs du compte
+  séparés par virgules (le 1er = principal, les autres = secours), celle que montre la capture via `player_api.php`. La vidéo
+  `live/…/<n>.ts` y répond 302 vers un serveur à jeton (différent à chaque ouverture). Clé, sel et clé AppSync sont dans
+  l'APK (jamais dans le dépôt public : iraient dans des secrets CI). À la différence de King/Iron (serveurs du fournisseur,
+  demandés une fois), la recherche d'Atlas dépend du compte (`u` dans la signature) : elle ne rentre pas telle quelle dans
+  `ProviderHosts`. Pas reproduit : non vérifiable depuis le cloud (requête du backend Smarters refusée par la sécurité de la
+  session, vidéo bloquée hors de France). Atlas garde son serveur intégré `NEXTV_ATLAS_SERVERS` ; `NEXTV_ATLAS_HOST_LOOKUP`
+  reste vide tant que ce n'est pas implémenté.
