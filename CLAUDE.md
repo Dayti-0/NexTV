@@ -714,8 +714,11 @@ Commandes :
   seulement par identifiant (`EpgImporter.SAMSUNG_ID`). Mesuré sur la vraie liste : 1560 → 1905 chaînes françaises
   rassemblées, 1465 → 1479 chaînes avec guide. Films et séries : « FR · » retiré, autre pays en tête (« ES · Films ») =
   étranger (`VodCategories.COUNTRY_TAG`).
-  Serveur d'Atlas : pas de recherche à reproduire. Capture Wireshark du 8/12/2026 (appli Atlas d'origine, filtre
-  `http.request or http.response`) : aucun appel en clair avant `player_api.php`, envoyé directement au serveur de la
-  playlist Atlas (même adresse, vérifié par DNS) ; la vidéo `live/…/<n>.ts` y répond 302 vers un autre serveur (adresse à
-  jeton, différente à chaque ouverture). L'enregistrement vu dans l'APK décompilé (`whmcssmarters`, `m=gu`, champ `su`)
-  n'est pas appelé par la version installée : `NEXTV_ATLAS_HOST_LOOKUP` reste vide.
+  Serveur d'Atlas (captures Wireshark du 8/12/2026, appli Atlas d'origine dans LDPlayer) : `player_api.php` en http sur
+  le nom du serveur (`Host:` en lettres, agent `okhttp/4.9.3`) ; la vidéo `live/…/<n>.ts` y répond 302 vers un autre
+  serveur (adresse à jeton, différente à chaque ouverture). Au démarrage, l'appli joint aussi en https (illisible)
+  `smartersapi-android.servep2p.com` puis `app-api.smarterspanel.com` (noms vus dans les `Client Hello`) : sans doute
+  l'enregistrement de l'APK décompilé (`m=gu`, signature md5, champ `su` = serveurs), sous une autre adresse que
+  `whmcssmarters`. Les deux répondent d'ici (le premier : « Hi!!! How are you? ») : la demande peut être essayée depuis
+  le cloud. Il faut le code de la version installée (APK donné par l'utilisateur) ; d'ici là `NEXTV_ATLAS_HOST_LOOKUP`
+  reste vide et Atlas ne suit seul qu'un changement d'adresse sous le même nom.
