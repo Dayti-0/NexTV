@@ -136,6 +136,14 @@ jobs:
           # Adresses où les applis d'origine demandent leurs serveurs du moment (suivi des changements de serveur).
           NEXTV_IRON_HOST_LOOKUP: ${{ secrets.NEXTV_IRON_HOST_LOOKUP }}
           NEXTV_KING_HOST_LOOKUP: ${{ secrets.NEXTV_KING_HOST_LOOKUP }}
+          # Serveurs du fournisseur Atlas Pro (onglet « Atlas »), de la même façon. Vide : pas d'onglet « Atlas ».
+          NEXTV_ATLAS_SERVERS: ${{ secrets.NEXTV_ATLAS_SERVERS }}
+          # Conversion d'un code d'activation Atlas en identifiant + mot de passe (panneau du revendeur).
+          NEXTV_ATLAS_ACTIVATION: ${{ secrets.NEXTV_ATLAS_ACTIVATION }}
+          NEXTV_ATLAS_API_USER: ${{ secrets.NEXTV_ATLAS_API_USER }}
+          NEXTV_ATLAS_API_PASS: ${{ secrets.NEXTV_ATLAS_API_PASS }}
+          # Adresse où Atlas demande ses serveurs du moment (suivi des changements de serveur ; vide pour l'instant).
+          NEXTV_ATLAS_HOST_LOOKUP: ${{ secrets.NEXTV_ATLAS_HOST_LOOKUP }}
         run: |
           ./gradlew :core:test :app:assembleRelease --stacktrace \
             -Pnextv.versionName="$VERSION" \
