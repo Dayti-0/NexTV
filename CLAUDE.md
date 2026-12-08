@@ -690,9 +690,10 @@ Commandes :
   CI `NEXTV_IRON_SERVERS` (l'utilisateur doit l'ajouter lui-même : la session n'a pas accès aux secrets GitHub).
   Serveurs du moment (3.0.45, `ProviderHosts`) : comme l'appli Iron (vu à Wireshark : `GET /api/host.php` en clair à chaque
   démarrage, réponse JSON `su` = serveur, `su2` = secours, `ac` = page des codes d'activation), NixTV lit au lancement
-  l'adresse du secret `NEXTV_IRON_HOST_LOOKUP` (`NEXTV_KING_HOST_LOOKUP` pour King, pas encore trouvée), garde les serveurs
-  dans `files/providers/` ; une playlist sur un serveur qui n'est plus annoncé passe sur le nouveau (`syncMirrors`,
-  `formerServers`) et se relit. Lecture des réponses : `announcedServers` (adresses sans chemin).
+  l'adresse du secret `NEXTV_IRON_HOST_LOOKUP` (King, 3.0.53 : demande signée « getappdns », secrets
+  `NEXTV_KING_HOST_LOOKUP` et `NEXTV_KING_LOOKUP_*`), garde les serveurs dans `files/providers/` ; une playlist sur un
+  serveur qui n'est plus annoncé passe sur le nouveau (`syncMirrors`, `formerServers`) et se relit. Lecture des
+  réponses : `announcedServers` (adresses sans chemin).
   Le 5/12/2026, l'utilisateur a supprimé le secret `NEXTV_IRON_SERVERS` : Iron ne connaît ses serveurs que par cette
   réponse (attendue au démarrage tant qu'aucun n'est connu, puis gardée dans le fichier). 3.0.46, à sa demande : ensuite, pas de
   question à chaque démarrage ; redemandée quand la playlist ne charge plus (`followMoved`, `StartupViewModel`) et au plus une
@@ -713,3 +714,8 @@ Commandes :
   seulement par identifiant (`EpgImporter.SAMSUNG_ID`). Mesuré sur la vraie liste : 1560 → 1905 chaînes françaises
   rassemblées, 1465 → 1479 chaînes avec guide. Films et séries : « FR · » retiré, autre pays en tête (« ES · Films ») =
   étranger (`VodCategories.COUNTRY_TAG`).
+  Serveur d'Atlas : pas de recherche à reproduire. Capture Wireshark du 8/12/2026 (appli Atlas d'origine, filtre
+  `http.request or http.response`) : aucun appel en clair avant `player_api.php`, envoyé directement au serveur de la
+  playlist Atlas (même adresse, vérifié par DNS) ; la vidéo `live/…/<n>.ts` y répond 302 vers un autre serveur (adresse à
+  jeton, différente à chaque ouverture). L'enregistrement vu dans l'APK décompilé (`whmcssmarters`, `m=gu`, champ `su`)
+  n'est pas appelé par la version installée : `NEXTV_ATLAS_HOST_LOOKUP` reste vide.
