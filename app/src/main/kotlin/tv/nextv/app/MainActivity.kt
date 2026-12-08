@@ -95,8 +95,7 @@ class MainActivity : ComponentActivity() {
      */
     @SuppressLint("RestrictedApi", "GestureBackNavigation")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        // Quelqu'un est devant : NixTV quitté ensuite l'est par lui, pas par la mise en veille d'Amazon (StillWatching).
-        StillWatching.noteInput()
+        RemoteInput.noteInput()
         if (event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
@@ -120,7 +119,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        StillWatching.noteInput()
+        RemoteInput.noteInput()
         return super.dispatchTouchEvent(ev)
     }
 

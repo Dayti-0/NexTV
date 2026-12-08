@@ -10,7 +10,7 @@ import tv.nextv.app.data.settings.AdSound
 import tv.nextv.app.player.AdRadios
 import tv.nextv.app.ui.player.detailRes
 import tv.nextv.app.ui.player.labelRes
-import tv.nextv.app.player.AdRecordings
+import tv.nextv.app.player.AdMusicShare
 import androidx.compose.runtime.DisposableEffect
 import tv.nextv.app.ui.components.requestFocusWhenReady
 import tv.nextv.app.ui.components.FadingBottom
@@ -155,22 +155,25 @@ fun SettingsScreen(
     val refreshProgress by viewModel.refreshProgress.collectAsStateWithLifecycle()
     val outline by viewModel.outline.collectAsStateWithLifecycle()
     val sportSections by viewModel.sportSections.collectAsStateWithLifecycle()
-    val adRecordings by viewModel.adRecordings.collectAsStateWithLifecycle()
-    val adPlace by viewModel.adPlace.collectAsStateWithLifecycle()
+    val usbNeedsAccess by viewModel.usbNeedsAccess.collectAsStateWithLifecycle()
     val adSound by viewModel.adSound.collectAsStateWithLifecycle()
     val adScreen by viewModel.adScreen.collectAsStateWithLifecycle()
     val weatherPlace by viewModel.weatherPlace.collectAsStateWithLifecycle()
     val radioVisual by viewModel.radioVisual.collectAsStateWithLifecycle()
     val auddKeySaved by viewModel.auddKeySaved.collectAsStateWithLifecycle()
-    val adUpload by viewModel.adUpload.collectAsStateWithLifecycle()
     val tvLink by viewModel.tvLink.state.collectAsStateWithLifecycle()
+    val vpn by viewModel.vpn.collectAsStateWithLifecycle()
     // Playlist venue d'une télé reliée, choisie parce que celle-ci n'en avait pas : chargée comme après une restauration.
     LaunchedEffect(viewModel) { viewModel.tvLink.reload.collect { onRestored() } }
-    // Clé USB branchée ou retirée, autorisation accordée : emplacements relus à chaque retour sur les réglages.
+    // Clé USB branchée ou retirée, autorisation accordée : musique des clés relue à chaque retour sur les réglages.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) viewModel.refreshAdPlaces()
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshAdPlaces()
+                // Appli VPN installée ou retirée entre-temps.
+                viewModel.refreshVpnApps()
+            }
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -296,7 +299,9 @@ fun SettingsScreen(
             TvLinkActions(
                 onShowCode = viewModel.tvLink::showCode,
                 onHideCode = viewModel.tvLink::hideCode,
+                onAnswer = viewModel.tvLink::answer,
                 onJoin = viewModel.tvLink::join,
+                onCancelJoin = viewModel.tvLink::cancelJoin,
                 onSyncNow = viewModel.tvLink::syncNow,
                 onUnlink = viewModel.tvLink::unlink,
             )
@@ -309,12 +314,7 @@ fun SettingsScreen(
         onCycleTrailerDelay = viewModel::cycleTrailerDelay,
         onStartOnLastChannel = viewModel::setStartOnLastChannel,
         onLowerAdVolume = viewModel::setLowerAdVolume,
-        adRecordings = adRecordings,
-        adPlace = adPlace,
-        onCycleAdPlace = viewModel::cycleAdPlace,
-        adUpload = adUpload,
-        onStopAdRecording = viewModel::stopAdRecording,
-        onDeleteAdRecording = viewModel::deleteAdRecording,
+        usbNeedsAccess = usbNeedsAccess,
         adSound = adSound,
         onCycleAdSound = viewModel::cycleAdSound,
         adScreen = adScreen,
@@ -329,10 +329,13 @@ fun SettingsScreen(
         onDeleteAdMusic = viewModel::deleteAdMusic,
         onAllowUsb = {
             val opened = viewModel.allFilesAccess(context).any { intent -> runCatching { context.startActivity(intent) }.isSuccess }
-            if (!opened) scope.launch { snackbar.showSnackbar(resources.getString(R.string.settings_ad_recordings_allow_manual)) }
+            if (!opened) scope.launch { snackbar.showSnackbar(resources.getString(R.string.settings_ad_music_usb_allow_manual)) }
         },
         onShareAdMusic = viewModel::shareAdMusic,
-        onDeleteAdRecordings = viewModel::deleteAdRecordings,
+        vpn = vpn,
+        onOpenVpn = { app ->
+            if (!Vpn.open(context, app)) scope.launch { snackbar.showSnackbar(resources.getString(R.string.settings_vpn_open_failed)) }
+        },
         onAppearance = onAppearance,
         onCycleQualityTarget = viewModel::cycleQualityTarget,
         onCyclePreviewVolume = viewModel::cyclePreviewVolume,
@@ -391,14 +394,8 @@ fun SettingsContent(
     onCycleTrailerDelay: () -> Unit = {},
     onStartOnLastChannel: (Boolean) -> Unit = {},
     onLowerAdVolume: (Boolean) -> Unit = {},
-    /** Enregistrements pour l'analyse des pubs gardés sur l'appareil. */
-    adRecordings: List<AdRecordings.Recording> = emptyList(),
-    adPlace: AdPlace = AdPlace(),
-    onCycleAdPlace: () -> Unit = {},
-    /** Envoi des enregistrements sur filebin. */
-    adUpload: AdUploadUi = AdUploadUi(),
-    onStopAdRecording: () -> Unit = {},
-    onDeleteAdRecording: (String) -> Unit = {},
+    /** Clé USB branchée que l'appli ne peut pas lire : sa musique est ignorée tant que l'accès n'est pas donné. */
+    usbNeedsAccess: Boolean = false,
     /** Pendant les pubs : son baissé, radio ou musique de l'appareil. */
     adSound: AdSoundUi = AdSoundUi(),
     onCycleAdSound: () -> Unit = {},
@@ -414,8 +411,7 @@ fun SettingsContent(
     onRadioVisual: (tv.nextv.app.data.settings.RadioVisual) -> Unit = {},
     onDeleteAdMusic: () -> Unit = {},
     onAllowUsb: () -> Unit = {},
-    onShareAdMusic: () -> AdRecordings.Share? = { null },
-    onDeleteAdRecordings: () -> Unit = {},
+    onShareAdMusic: () -> AdMusicShare? = { null },
     onAppearance: () -> Unit = {},
     onCycleQualityTarget: () -> Unit = {},
     onCyclePreviewVolume: () -> Unit = {},
@@ -437,6 +433,9 @@ fun SettingsContent(
     /** Télés reliées. */
     tvLink: TvLinkUi = TvLinkUi(),
     tvLinkActions: TvLinkActions = TvLinkActions(),
+    /** VPN de la télé (Réseau) : état et applis VPN installées. */
+    vpn: VpnState = VpnState(),
+    onOpenVpn: (VpnApp?) -> Unit = {},
     account: AccountState? = null,
     /** Avancement de la mise à jour de la playlist en cours (`null` : pas encore d'étape signalée). */
     refreshProgress: LoadProgress? = null,
@@ -721,7 +720,15 @@ fun SettingsContent(
                                     onClick = { addingMusic = true },
                                 )
                                 if (addingMusic) {
-                                    AdRecordingsDialog(adRecordings, onShareAdMusic, onDeleteAdMusic, onDismiss = { addingMusic = false }, musicTracks = adSound.tracks)
+                                    AdMusicDialog(onShareAdMusic, onDeleteAdMusic, onDismiss = { addingMusic = false }, tracks = adSound.tracks)
+                                }
+                                // Clé USB branchée mais fermée à l'appli : l'autorisation se donne dans les réglages du système.
+                                if (usbNeedsAccess) {
+                                    ValueRow(
+                                        title = stringResource(R.string.settings_ad_music_usb_allow),
+                                        value = stringResource(R.string.settings_ad_music_usb_allow_help),
+                                        onClick = onAllowUsb,
+                                    )
                                 }
                             }
                         }
@@ -765,52 +772,6 @@ fun SettingsContent(
                                 )
                             }
                         }
-                    }
-                    // Enregistrements pour l'analyse des pubs : envoyés tout seuls sur filebin (adresse et QR code ici).
-                    if (state.lowerAdVolume || adRecordings.isNotEmpty()) {
-                        var sharing by remember { mutableStateOf(false) }
-                        ValueRow(
-                            title = stringResource(R.string.settings_ad_recordings),
-                            value = when {
-                                adPlace.recordingMinutes != null -> stringResource(R.string.settings_ad_recordings_running, adPlace.recordingMinutes)
-                                adRecordings.isEmpty() -> stringResource(R.string.settings_ad_recordings_none)
-                                else -> stringResource(R.string.settings_ad_recordings_count, adRecordings.size, megabytes(adRecordings.sumOf { it.bytes }))
-                            },
-                            onClick = { sharing = true },
-                        )
-                        if (sharing) {
-                            AdRecordingsDialog(
-                                adRecordings, { null }, onDeleteAdRecordings, onDismiss = { sharing = false },
-                                recordingMinutes = adPlace.recordingMinutes, onStopRecording = onStopAdRecording,
-                                onDeleteOne = onDeleteAdRecording, filebin = adUpload,
-                            )
-                        }
-                        if (adUpload.bin != null) InfoText(filebinStatus(adUpload))
-                        // Où vont les enregistrements : mémoire de l'appareil ou clé USB branchée (OK : la suivante).
-                        val placeName = if (adPlace.usb) adPlace.label.orEmpty() else stringResource(R.string.settings_ad_recordings_internal)
-                        ValueRow(
-                            title = stringResource(R.string.settings_ad_recordings_place),
-                            value = when {
-                                adPlace.missing -> stringResource(R.string.settings_ad_recordings_missing)
-                                adPlace.access == AdRecordings.Access.NEEDS_PERMISSION -> stringResource(R.string.settings_ad_recordings_needs_access, placeName)
-                                adPlace.access == AdRecordings.Access.READ_ONLY -> stringResource(R.string.settings_ad_recordings_read_only, placeName)
-                                adPlace.access == AdRecordings.Access.NOT_MOUNTED -> stringResource(R.string.settings_ad_recordings_not_mounted, placeName)
-                                adPlace.freeBytes != null -> stringResource(R.string.settings_ad_recordings_free, placeName, gigabytes(adPlace.freeBytes))
-                                else -> placeName
-                            },
-                            onClick = onCycleAdPlace,
-                        )
-                        // Clé vue mais fermée à l'appli : l'autorisation se donne dans les réglages du système.
-                        if (adPlace.access == AdRecordings.Access.NEEDS_PERMISSION) {
-                            ValueRow(
-                                title = stringResource(R.string.settings_ad_recordings_allow),
-                                value = stringResource(R.string.settings_ad_recordings_allow_help),
-                                onClick = onAllowUsb,
-                            )
-                        }
-                        InfoText(stringResource(R.string.settings_ad_recordings_place_help))
-                        // Stockages annoncés par le système : la photo de cette ligne dit pourquoi une clé n'est pas proposée.
-                        if (adPlace.storage.isNotEmpty()) InfoText(stringResource(R.string.settings_ad_recordings_storage, adPlace.storage))
                     }
                 }
                 SectionCard(stringResource(R.string.settings_group_audio_output)) {
@@ -893,6 +854,8 @@ fun SettingsContent(
             }
 
             SettingsPage.NETWORK -> {
+                // VPN en premier : son état se voit dès l'ouverture de la page.
+                VpnCard(vpn, onOpenVpn)
                 SectionCard(stringResource(R.string.settings_group_dns)) {
                     ValueRow(
                         title = stringResource(R.string.settings_dns),
@@ -1027,7 +990,7 @@ fun SettingsContent(
             SettingsPage.PLAYBACK -> qualityTargetLabel(state.qualityTarget)
             SettingsPage.SOUND -> stringResource(radioVisual.labelRes())
             SettingsPage.DISPLAY -> "${homeLayoutLabel(state.homeLayout)} · ${themeLabel(state.theme)}"
-            SettingsPage.NETWORK -> dnsLabel(state.dns)
+            SettingsPage.NETWORK -> if (vpn.active) stringResource(R.string.settings_page_network_vpn, dnsLabel(state.dns)) else dnsLabel(state.dns)
             SettingsPage.LINK -> tvLinkSummary(tvLink)
             SettingsPage.TRANSFER -> null
             SettingsPage.UPDATE -> when (update) {
@@ -1219,8 +1182,6 @@ private fun ReadableBlock(content: @Composable () -> Unit) {
 
 private fun megabytes(bytes: Long): String = String.format(Locale.FRANCE, "%.1f", bytes / 1_000_000.0)
 
-private fun gigabytes(bytes: Long): String = String.format(Locale.FRANCE, "%.1f", bytes / 1_000_000_000.0)
-
 @Composable
 private fun previewVolumeLabel(volume: PreviewVolume): String = stringResource(
     when (volume) {
@@ -1411,46 +1372,21 @@ internal fun ChoiceDialog(
     }
 }
 
-/** Page filebin et état des envois, sur une ligne. */
-@Composable
-private fun filebinStatus(upload: AdUploadUi, withPage: Boolean = true): String {
-    val status = upload.status
-    return (if (withPage) stringResource(R.string.settings_ad_upload_page, "filebin.net/${upload.bin}") + "  ·  " else "") +
-        when {
-            status.sending != null -> stringResource(R.string.settings_ad_upload_sending, status.sent, status.pending)
-            status.failed -> stringResource(R.string.settings_ad_upload_failed, status.sent, status.pending)
-            else -> stringResource(R.string.settings_ad_upload_done, status.sent, status.pending)
-        }
-}
-
 /**
- * Enregistrements pour l'analyse des pubs : la page filebin où ils partent tout seuls (adresse et QR code à scanner
- * avec le téléphone) et la liste de ceux encore sur l'appareil. Variante « Ma musique » ([musicTracks]) : l'adresse à
- * ouvrir sur un téléphone du même réseau pour envoyer des morceaux (petit serveur web de l'appareil, ouvert tant que la
- * fenêtre l'est).
+ * « Ma musique » (musique pendant les pubs) : l'adresse à ouvrir sur un téléphone du même réseau pour envoyer des
+ * morceaux (petit serveur web de l'appareil, ouvert tant que la fenêtre l'est).
  */
 @Composable
-internal fun AdRecordingsDialog(
-    recordings: List<AdRecordings.Recording>,
-    onShare: () -> AdRecordings.Share?,
+internal fun AdMusicDialog(
+    onShare: () -> AdMusicShare?,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
-    /** Variante « Ma musique » : envoyer des morceaux depuis le téléphone (même adresse). */
-    musicTracks: Int? = null,
-    /** Enregistrement en cours (minutes), qu'on peut arrêter d'ici ; `null` sans enregistrement. */
-    recordingMinutes: Int? = null,
-    onStopRecording: () -> Unit = {},
-    /** Supprime un seul enregistrement (nom du `.zip`). */
-    onDeleteOne: (String) -> Unit = {},
-    /** Page filebin des enregistrements. */
-    filebin: AdUploadUi = AdUploadUi(),
+    tracks: Int,
 ) {
     var address by remember { mutableStateOf<String?>(null) }
     var noNetwork by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
-        // Petit serveur web seulement pour la musique : les enregistrements passent par filebin.
-        val share = if (musicTracks != null) onShare() else null
-        if (musicTracks == null) return@DisposableEffect onDispose {}
+        val share = onShare()
         address = share?.address
         noNetwork = share == null
         onDispose { share?.close() }
@@ -1464,53 +1400,20 @@ internal fun AdRecordingsDialog(
             modifier = Modifier.widthIn(max = 620.dp).ignoreHeldOk(),
         ) {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    stringResource(if (musicTracks != null) R.string.settings_ad_music else R.string.settings_ad_recordings),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                if (musicTracks == null) {
-                    // Page filebin : QR code à scanner avec le téléphone, et l'adresse en clair.
-                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                        filebin.url?.let { QrCode(it, 150.dp) }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(stringResource(R.string.settings_ad_recordings_help), style = MaterialTheme.typography.bodyMedium)
-                            filebin.bin?.let {
-                                Text("filebin.net/$it", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                                Text(filebinStatus(filebin, withPage = false), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                } else if (noNetwork) {
-                    Text(stringResource(R.string.settings_ad_recordings_no_network), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.settings_ad_music), style = MaterialTheme.typography.titleLarge)
+                if (noNetwork) {
+                    Text(stringResource(R.string.settings_ad_music_no_network), style = MaterialTheme.typography.bodyMedium)
                 } else {
                     Text(stringResource(R.string.settings_ad_music_help), style = MaterialTheme.typography.bodyMedium)
                     Text(address.orEmpty(), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                    // Même adresse à viser avec l'appareil photo du téléphone.
+                    address?.let { QrCode(it, 140.dp) }
                 }
-                musicTracks?.let { Text(stringResource(R.string.settings_ad_music_count, it), style = MaterialTheme.typography.bodyMedium) }
-                // Enregistrement qui continue hors du lecteur : arrêté ici, il rejoint la liste une seconde après.
-                if (musicTracks == null && recordingMinutes != null) {
-                    PillButton(stringResource(R.string.settings_ad_recordings_stop, recordingMinutes), onStopRecording, icon = Icons.Filled.Close)
-                }
-                // Chaque enregistrement, avec son bouton pour le supprimer seul (liste qui défile s'il y en a beaucoup).
-                if (musicTracks == null && recordings.isNotEmpty()) {
-                    Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        recordings.forEach { file ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    "${file.name.removeSuffix(".zip")}  ·  ${megabytes(file.bytes)} Mo" + (file.location?.let { "  ·  $it" } ?: ""),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                PillButton(stringResource(R.string.settings_ad_recordings_delete_one), { onDeleteOne(file.name) }, icon = Icons.Filled.Delete, style = PillStyle.Ghost)
-                            }
-                        }
-                    }
-                }
+                Text(stringResource(R.string.settings_ad_music_count, tracks), style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PillButton(stringResource(R.string.settings_ad_recordings_close), onDismiss, modifier = Modifier.focusRequester(firstFocus), style = PillStyle.Primary)
+                    PillButton(stringResource(R.string.settings_ad_music_close), onDismiss, modifier = Modifier.focusRequester(firstFocus), style = PillStyle.Primary)
                     PillButton(
-                        stringResource(R.string.settings_ad_recordings_delete),
+                        stringResource(R.string.settings_ad_music_delete),
                         {
                             onDelete()
                             onDismiss()

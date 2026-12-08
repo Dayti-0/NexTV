@@ -53,16 +53,12 @@ import tv.nextv.app.data.settings.SettingsRepository
 import tv.nextv.app.data.update.AppUpdater
 import tv.nextv.app.player.AdMarksStore
 import tv.nextv.app.player.AdPrintStore
-import tv.nextv.app.player.AdRecordings
-import tv.nextv.app.player.AdTestedChannels
-import tv.nextv.app.player.AdUploads
 import tv.nextv.app.player.AdMusicLibrary
 import tv.nextv.app.player.removableMusicFolders
 import tv.nextv.app.player.PlayerFactory
 import tv.nextv.app.player.PreviewHandoffSlot
 import tv.nextv.app.player.TIMESHIFT_FILE
 import tv.nextv.app.player.smallMemoryDevice
-import tv.nextv.app.player.removableRecordingPlaces
 import tv.nextv.app.ui.home.Category
 import tv.nextv.app.ui.home.WatchedPlace
 import tv.nextv.core.audio.AdPrintLibrary
@@ -263,74 +259,16 @@ class AppContainer(context: Context) {
     /** « Baisser le son des pubs » : logo et carton de chaque chaîne, appris une fois et gardés sur l'appareil. */
     val adMarks = AdMarksStore(File(appContext.filesDir, "ad_marks"), applicationScope)
 
-    /** Enregistrements pour l'analyse des pubs (options du lecteur), envoyés sur filebin ([adUploads]). */
-    private val adRecordingsLazy = lazy { createAdRecordings() }
-    val adRecordings: AdRecordings by adRecordingsLazy
-
-    /**
-     * Enregistrement pour l'analyse des pubs en cours (il survit à la fermeture du lecteur) : les chaînes s'ouvrent alors
-     * dans leur moins bonne version (voir [tv.nextv.core.stream.QualityTarget.LOWEST]).
-     */
-    val analysisRecording: Boolean get() = adRecordingsLazy.isInitialized() && adRecordings.current != null
-
-    /**
-     * Enregistrement automatique en cours : la qualité d'analyse tourne d'une chaîne à l'autre ([analysisQualityTurn],
-     * avancé à chaque chaîne suivante). Coupé : la moins bonne version, comme avant.
-     */
-    @Volatile
-    var analysisQualityRotation = false
-
-    @Volatile
-    var analysisQualityTurn = 0
-
-    private fun createAdRecordings(): AdRecordings =
-        AdRecordings(File(appContext.filesDir, "ad_recordings"), BuildConfig.VERSION_NAME, removable = { removableRecordingPlaces(appContext) }).also { recordings ->
-            applicationScope.launch { settings.adRecordingsLocation.collect { recordings.selected = it } }
-            // Clés USB lues en arrière-plan : sur la box, créer un dossier sur la clé a bloqué l'appli plus de 5 s (ANR).
-            applicationScope.launch(Dispatchers.IO) { recordings.load() }
-            // Chaque enregistrement terminé part sur filebin.
-            recordings.onSaved = { adUploads.sendPending() }
-        }
-
-    /** Temps déjà enregistré pour l'analyse des pubs, par chaîne : l'enregistrement automatique va aux moins connues. */
-    val adTested: AdTestedChannels by lazy { AdTestedChannels(File(appContext.filesDir, "ad_tested.tsv")) }
-
-    /** Page filebin où partent les enregistrements d'analyse ; `null` tant qu'elle n'est pas tirée au hasard. */
-    @Volatile
-    private var adUploadPage: String? = null
-
-    /** Envoi des enregistrements d'analyse sur filebin.net, pour que Claude aille les y chercher. */
-    val adUploads: AdUploads by lazy {
-        AdUploads(
-            adRecordings, httpClients.client(RequestPurpose.METADATA), applicationScope, bin = { adUploadPage },
-            // Page fermée par filebin : la suivante est prise tout de suite et gardée (affichée dans les réglages).
-            moveTo = { page ->
-                adUploadPage = page
-                applicationScope.launch { settings.setAdUploadBin(page) }
-            },
-        ).also { uploads ->
-            applicationScope.launch {
-                settings.adUploadBin.collect { page ->
-                    adUploadPage = page
-                    // Page tirée au hasard la première fois ; ensuite (et à chaque lancement) ce qui n'est pas encore
-                    // parti part maintenant.
-                    if (page == null) settings.ensureAdUploadBin(AdUploads::newBin) else uploads.sendPending()
-                }
-            }
-        }
-    }
-
     private val readingUsb = AtomicBoolean(false)
 
     /**
-     * Relit les clés USB en arrière-plan (emplacements des enregistrements, musique des pubs), prêtes quand on lancera un
-     * enregistrement ou qu'une pub commencera. Rien si une lecture est déjà en cours (clé lente).
+     * Relit les clés USB en arrière-plan (musique des pubs), prête quand une pub commencera. Rien si une lecture est déjà
+     * en cours (clé lente).
      */
     fun refreshAdPlacesInBackground() {
         if (!readingUsb.compareAndSet(false, true)) return
         applicationScope.launch(Dispatchers.IO) {
             try {
-                adRecordings.locations()
                 adMusic.refresh()
             } finally {
                 readingUsb.set(false)
@@ -616,6 +554,12 @@ class AppContainer(context: Context) {
     /** Applique les réglages enregistrés, prépare le masquage des secrets et les actualisations périodiques. */
     fun start() {
         tvSync.start()
+        // Enregistrements d'analyse des pubs (retirés en 3.0.55) : ce qui en restait sur l'appareil est effacé.
+        applicationScope.launch(Dispatchers.IO) {
+            settings.forgetAdRecordings()
+            File(appContext.filesDir, "ad_recordings").deleteRecursively()
+            File(appContext.filesDir, "ad_tested.tsv").delete()
+        }
         // Lanceur NixTV Home : prévenu quand ses rangées changent (favoris, reprises, guide, matchs).
         launcherRows.start()
         // Rappels des programmes : vérifiés toutes les 15 s tant que l'appli tourne ; plusieurs à la même heure

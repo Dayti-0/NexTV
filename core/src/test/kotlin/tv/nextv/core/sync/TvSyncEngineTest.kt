@@ -1,6 +1,8 @@
 package tv.nextv.core.sync
 
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
@@ -112,13 +114,31 @@ class TvSyncEngineTest {
         values[playlist] = """{"name":"Ma playlist"}"""
     }
 
-    /** Relie [b] au groupe de [a] par le code affiché sur [a]. */
-    private fun link(a: TvSyncEngine, b: TvSyncEngine): JoinResult = runBlocking {
+    /** Code affiché lors de la dernière liaison. */
+    private var lastCode = ""
+
+    /**
+     * Relie [b] au groupe de [a] : [a] affiche un code, [b] le saisit, [a] voit sa demande (avec le même nombre de
+     * vérification que [b]) et l'accepte, ou la refuse si [accept] est faux.
+     */
+    private fun link(a: TvSyncEngine, b: TvSyncEngine, accept: Boolean = true): JoinResult = runBlocking {
+        val known = a.peerIds()
         val invite = a.createInvite()
-        val answer = async { a.awaitNewTv() }
-        yield()
-        val result = b.join(invite.code)
-        assertEquals("B", answer.await())
+        lastCode = invite.code
+        assertEquals(SyncPairing.LINK_DIGITS, invite.code.length)
+        val host = async {
+            val request = a.awaitRequest(invite)!!
+            assertTrue(a.answer(invite, request, accept))
+            request
+        }
+        var shown: String? = null
+        val result = b.join(invite.code) { shown = it }
+        val request = host.await()
+        assertEquals(SyncPairing.CHECK_DIGITS, request.check.length)
+        assertEquals(request.check, shown)
+        if (result is JoinResult.Joined) assertEquals(request.name, a.awaitNewTv(known))
+        // Code utilisé : sa page est supprimée de filebin.
+        assertTrue(relay.bins.keys.none { it.startsWith("nixtv-pair-") })
         result
     }
 
@@ -146,8 +166,8 @@ class TvSyncEngineTest {
         assertEquals("s:DARK", tvA.values[theme])
         assertEquals(listOf("B"), a.status.value.peers.map { it.name })
         assertEquals(listOf("A"), b.status.value.peers.map { it.name })
-        // L'invitation reste : le code sert encore pour d'autres télés.
-        assertEquals(listOf(SyncPairing.INVITE_FILE), relay.bins.getValue(SyncPairing.inviteBin(a.createInvite().code)).keys.toList())
+        // Le code ne sert qu'une fois.
+        assertEquals(JoinResult.UnknownCode, engine(FakeTv(), "C").join(lastCode))
     }
 
     @Test
@@ -159,11 +179,7 @@ class TvSyncEngineTest {
         val b = engine(tvB, "B")
         val c = engine(tvC, "C")
         link(a, b)
-        val invite = b.createInvite()
-        val answer = async { b.awaitNewTv() }
-        yield()
-        c.join(invite.code)
-        assertEquals("C", answer.await())
+        assertTrue(link(b, c) is JoinResult.Joined)
         // C n'avait aucune playlist : celle du groupe lui est ajoutée, avec ses favoris.
         assertTrue(scope in tvC.scopes)
         assertEquals("1", tvC.values[fav("tf1")])
@@ -247,34 +263,109 @@ class TvSyncEngineTest {
     }
 
     @Test
-    fun `the code never expires and works while the first tv is off`() = runBlocking {
+    fun `a refused tv gets nothing, and the code is closed`() = runBlocking {
         val tvA = tvWithPlaylist().apply { values[fav("tf1")] = "1" }
-        val a = engine(tvA, "A")
-        val code = a.createInvite().code
-        assertEquals(SyncPairing.LINK_DIGITS, code.length)
-        assertEquals(code, a.createInvite().code)
-        // A est éteinte : personne n'attend la réponse. B saisit le code deux jours plus tard.
-        now += 2 * DAY
         val tvB = FakeTv()
+        val a = engine(tvA, "A")
         val b = engine(tvB, "B")
-        assertTrue(b.join(code) is JoinResult.Joined)
-        assertTrue(scope in tvB.scopes)
-        assertEquals("1", tvB.values[fav("tf1")])
-        // Même code sur toutes les télés du groupe.
-        assertEquals(code, b.createInvite().code)
-
-        // Toutes éteintes plus de 7 jours : filebin a fermé la page du code. La première rallumée la refait.
-        val invitePage = SyncPairing.inviteBin(code)
-        relay.bins.remove(invitePage)
-        relay.closed += invitePage
-        now += 8 * DAY
-        b.sync()
-        val tvC = FakeTv()
-        val c = engine(tvC, "C")
-        assertTrue(c.join(code) is JoinResult.Joined)
-        assertEquals("1", tvC.values[fav("tf1")])
+        assertEquals(JoinResult.Refused, link(a, b, accept = false))
+        assertFalse(b.status.value.linked)
+        assertTrue(tvB.values.isEmpty())
+        assertEquals(JoinResult.UnknownCode, b.join(lastCode))
         a.sync()
-        assertEquals(listOf("B", "C"), a.status.value.peers.map { it.name })
+        assertTrue(a.status.value.peers.isEmpty())
+    }
+
+    @Test
+    fun `a code lasts ten minutes`() = runBlocking {
+        val a = engine(tvWithPlaylist(), "A")
+        val b = engine(FakeTv(), "B")
+        // Personne ne le saisit : il expire et sa page est supprimée.
+        val first = a.createInvite()
+        now += SyncPairing.VALID_MILLIS
+        assertNull(a.awaitRequest(first))
+        a.closeInvite(first)
+        assertEquals(JoinResult.UnknownCode, b.join(first.code))
+        // Télé éteinte avant de le fermer : l'offre est encore là, mais trop vieille.
+        val second = a.createInvite()
+        now += SyncPairing.VALID_MILLIS + TvSyncEngine.CLOCK_TOLERANCE_MILLIS
+        assertEquals(JoinResult.UnknownCode, b.join(second.code))
+        // Un nouveau code ferme le précédent.
+        val third = a.createInvite()
+        val fourth = a.createInvite()
+        assertFalse(SyncPairing.pairBin(third.code) in relay.bins)
+        assertNull(a.awaitRequest(third))
+        assertTrue(SyncPairing.pairBin(fourth.code) in relay.bins)
+    }
+
+    @Test
+    fun `a request without an answer gives up and is withdrawn`() = runBlocking {
+        val a = engine(tvWithPlaylist(), "A")
+        val b = engine(FakeTv(), "B")
+        val invite = a.createInvite()
+        val page = SyncPairing.pairBin(invite.code)
+        // Pas de réponse pendant toute la durée du code.
+        val result = b.join(invite.code) {
+            assertEquals(1, relay.bins.getValue(page).keys.count { it.startsWith(SyncPairing.REQUEST_PREFIX) })
+            now += SyncPairing.VALID_MILLIS
+        }
+        assertEquals(JoinResult.Expired, result)
+        assertTrue(relay.bins.getValue(page).keys.none { it.startsWith(SyncPairing.REQUEST_PREFIX) })
+        assertFalse(b.status.value.linked)
+
+        // « Annuler » : la demande est retirée aussi.
+        val waiting = launch { b.join(invite.code) { } }
+        while (relay.bins.getValue(page).keys.none { it.startsWith(SyncPairing.REQUEST_PREFIX) }) yield()
+        waiting.cancelAndJoin()
+        assertTrue(relay.bins.getValue(page).keys.none { it.startsWith(SyncPairing.REQUEST_PREFIX) })
+
+        // Code fermé sur l'autre télé pendant l'attente.
+        val closed = async { b.join(invite.code) }
+        while (relay.bins.getValue(page).keys.none { it.startsWith(SyncPairing.REQUEST_PREFIX) }) yield()
+        a.closeInvite(invite)
+        assertEquals(JoinResult.Expired, closed.await())
+    }
+
+    @Test
+    fun `nothing readable is left with the code alone`() = runBlocking {
+        val tvA = tvWithPlaylist()
+        val a = engine(tvA, "A")
+        val invite = a.createInvite()
+        val page = SyncPairing.pairBin(invite.code)
+        val host = async {
+            val request = a.awaitRequest(invite)!!
+            // Réponse déposée, pas encore lue : quelqu'un qui connaît le code ne peut pas l'ouvrir.
+            val reading = async { a.answer(invite, request, accept = true) }
+            while (relay.bins[page]?.keys?.any { it.startsWith(SyncPairing.ANSWER_PREFIX) } != true) yield()
+            val answer = relay.bins.getValue(page).entries.single { it.key.startsWith(SyncPairing.ANSWER_PREFIX) }.value
+            assertNull(SyncPairing.decodeAnswer(answer, SyncPairing.pairKey(invite.code)))
+            val spy = SyncPairing.newKeyPair()
+            val offer = SyncPairing.decodeOffer(relay.bins.getValue(page).getValue(SyncPairing.OFFER_FILE), invite.code)!!
+            val guess = SyncPairing.sharedKey(spy, offer.publicKey, offer.publicKey, spy.public.encoded)
+            assertNull(SyncPairing.decodeAnswer(answer, guess))
+            reading.await()
+        }
+        assertTrue(engine(FakeTv(), "B").join(invite.code) is JoinResult.Joined)
+        assertTrue(host.await())
+    }
+
+    @Test
+    fun `the former permanent invitation is removed from filebin`() = runBlocking {
+        val tvA = tvWithPlaylist()
+        val group = SyncGroup.create()
+        val store = MemoryStore().apply { save(SyncState(deviceId = "a", group = group, inviteGeneration = 1)) }
+        val legacyCode = SyncPairing.legacyCode(group)
+        for (page in listOf(SyncPairing.legacyInviteBin(legacyCode, 0), SyncPairing.legacyInviteBin(legacyCode, 1))) {
+            relay.bins[page] = hashMapOf("invitation.bin" to byteArrayOf(1))
+        }
+        val a = engine(tvA, "A", store)
+        a.sync()
+        assertTrue(relay.bins.keys.none { it.startsWith("nixtv-link-") })
+        assertTrue(store.load()!!.legacyInviteRemoved)
+        // Une seule fois : plus rien n'est demandé à filebin pour elle.
+        relay.bins[SyncPairing.legacyInviteBin(legacyCode, 0)] = hashMapOf("invitation.bin" to byteArrayOf(1))
+        a.sync()
+        assertTrue(SyncPairing.legacyInviteBin(legacyCode, 0) in relay.bins)
     }
 
     @Test

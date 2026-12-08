@@ -1,13 +1,12 @@
 package tv.nextv.app.ui.settings
 
-import tv.nextv.app.player.AdUploads
 import tv.nextv.app.player.AdRadios
 import tv.nextv.app.data.settings.AdSound
 import tv.nextv.app.player.allFilesAccessIntents
-import tv.nextv.app.player.describeStorage
+import tv.nextv.app.player.usbMusicNeedsAccess
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import tv.nextv.app.player.AdRecordings
+import tv.nextv.app.player.AdMusicShare
 import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -341,72 +340,35 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     /** Mise à jour de l'application. */
     val update: StateFlow<UpdateState> = container.updater.state
 
-    /** Enregistrements pour l'analyse des pubs gardés sur l'appareil. */
-    val adRecordings: StateFlow<List<AdRecordings.Recording>> = container.adRecordings.files
+    private val mutableUsbNeedsAccess = MutableStateFlow(false)
 
-    // Premier affichage avec ce qui est déjà connu, sans toucher aux clés USB : sur la box, créer un dossier sur la clé
-    // depuis le fil principal a bloqué l'ouverture des réglages plus de 5 s (ANR). Relu en arrière-plan ([refreshAdPlaces]).
-    private val mutableAdPlace = MutableStateFlow(adPlace(container.adRecordings.selected, fresh = false))
+    /** Clé USB branchée que l'appli ne peut pas lire (« Accès à tous les fichiers » à donner) : sa musique est ignorée. */
+    val usbNeedsAccess: StateFlow<Boolean> = mutableUsbNeedsAccess
 
-    /** Emplacement des enregistrements choisi (et s'il est branché). */
-    val adPlace: StateFlow<AdPlace> = mutableAdPlace
+    /** Relit la musique des clés USB (branchée ou retirée, autorisation accordée), en arrière-plan. */
+    private val vpnApps = MutableStateFlow(emptyList<VpnApp>())
 
-    /**
-     * État de l'emplacement [key]. [fresh] : clés relues (hors du fil principal seulement) ; sinon, la dernière lecture,
-     * sans la place libre d'une clé ni la description des stockages.
-     */
-    private fun adPlace(key: String?, fresh: Boolean = true): AdPlace {
-        val locations = if (fresh) container.adRecordings.locations() else container.adRecordings.knownLocations()
-        val location = locations.firstOrNull { it.key == key }
-        return AdPlace(
-            usb = key != null,
-            label = location?.label,
-            freeBytes = location?.takeIf { it.access == AdRecordings.Access.READY && (fresh || it.key == null) }?.freeBytes,
-            missing = location == null && fresh,
-            access = location?.access ?: AdRecordings.Access.READY,
-            storage = if (fresh) describeStorage(container.appContext) else "",
-            recordingMinutes = container.adRecordings.current?.takeIf { it.active }?.let { (it.recordedMillis / 60_000).toInt() },
-        )
+    /** VPN de la télé (Réglages › Réseau) : suivi en direct tant que les réglages sont affichés. */
+    val vpn: StateFlow<VpnState> = combine(Vpn.active(container.appContext), vpnApps) { active, apps -> VpnState(active, apps) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VpnState())
+
+    fun refreshVpnApps() {
+        viewModelScope.launch {
+            vpnApps.value = withContext(Dispatchers.IO) { Vpn.apps(container.appContext) }
+        }
     }
 
-    /** Relit les emplacements (clé USB branchée ou retirée) et les enregistrements. */
     fun refreshAdPlaces() {
-        // Réglages ouverts : un envoi raté (réseau coupé) est retenté.
-        container.adUploads.sendPending()
         viewModelScope.launch {
-            val key = settings.adRecordingsLocation.first()
-            container.adRecordings.selected = key
-            mutableAdPlace.value = withContext(Dispatchers.IO) {
-                container.adRecordings.refresh()
+            mutableUsbNeedsAccess.value = withContext(Dispatchers.IO) {
                 container.adMusic.refresh()
-                adPlace(key)
+                usbMusicNeedsAccess(container.appContext)
             }
         }
     }
 
-    /** Arrête l'enregistrement d'analyse en cours (il continue même lecteur fermé) ; la liste est relue ensuite. */
-    fun stopAdRecording() {
-        container.adRecordings.stop()
-        viewModelScope.launch {
-            kotlinx.coroutines.delay(1_500)
-            refreshAdPlaces()
-        }
-    }
-
-    /** Emplacement suivant : mémoire de l'appareil, puis chaque clé USB branchée. */
-    fun cycleAdPlace() {
-        viewModelScope.launch {
-            val locations = withContext(Dispatchers.IO) { container.adRecordings.locations() }
-            val index = locations.indexOfFirst { it.key == container.adRecordings.selected }
-            val next = locations[(index + 1) % locations.size]
-            container.adRecordings.selected = next.key
-            settings.setAdRecordingsLocation(next.key)
-            mutableAdPlace.value = withContext(Dispatchers.IO) { adPlace(next.key) }
-        }
-    }
-
-    /** Partage des enregistrements sur le réseau local, tant que le résultat n'est pas fermé ; `null` sans réseau. */
-    fun shareAdMusic(): AdRecordings.Share? = container.adRecordings.share(container.adMusic)
+    /** Page du réseau de la maison pour envoyer de la musique depuis le téléphone, tant qu'elle n'est pas fermée ; `null` sans réseau. */
+    fun shareAdMusic(): AdMusicShare? = AdMusicShare.open(container.adMusic)
 
     /** Clé AudD enregistrée (reconnaissance des morceaux des radios). */
     val auddKeySaved: StateFlow<Boolean> = settings.auddApiKey.map { it != null }
@@ -456,20 +418,6 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     /** Supprime la musique envoyée depuis le téléphone. */
     fun deleteAdMusic() {
         viewModelScope.launch(Dispatchers.IO) { container.adMusic.deleteUploads() }
-    }
-
-    fun deleteAdRecordings() {
-        viewModelScope.launch(Dispatchers.IO) { container.adRecordings.deleteAll() }
-    }
-
-    /** Envoi des enregistrements sur filebin : activé, page de l'appareil, état des envois. */
-    val adUpload: StateFlow<AdUploadUi> = combine(settings.adUploadBin, container.adUploads.status) { bin, status ->
-        AdUploadUi(bin, status)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AdUploadUi())
-
-    /** Supprime un seul enregistrement (nom de son `.zip`). */
-    fun deleteAdRecording(name: String) {
-        viewModelScope.launch(Dispatchers.IO) { container.adRecordings.delete(name) }
     }
 
     fun checkUpdate() = container.updater.check()
@@ -669,25 +617,6 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     }
 }
 
-/**
- * Emplacement des enregistrements pour l'analyse des pubs (Réglages › Son).
- * @property usb une clé USB est choisie (sinon la mémoire de l'appareil).
- * @property label nom de la clé donné par le système.
- * @property missing la clé choisie n'est pas branchée.
- * @property access peut-on y écrire (sinon : autorisation à donner, clé illisible…).
- */
-data class AdPlace(
-    val usb: Boolean = false,
-    val label: String? = null,
-    val freeBytes: Long? = null,
-    val missing: Boolean = false,
-    val access: AdRecordings.Access = AdRecordings.Access.READY,
-    /** Stockages annoncés par le système (pour la photo quand une clé n'est pas proposée). */
-    val storage: String = "",
-    /** Enregistrement d'analyse en cours (minutes), même lecteur fermé ; `null` sans enregistrement. */
-    val recordingMinutes: Int? = null,
-)
-
 /** Écran du système qui accorde l'accès aux clés USB (« Accès à tous les fichiers »), s'il existe. */
 fun SettingsViewModel.allFilesAccess(context: android.content.Context): List<android.content.Intent> = allFilesAccessIntents(context)
 
@@ -704,9 +633,3 @@ data class AdSoundUi(
     /** Volume de la musique, en pourcentage (voir AdMusicLevel). */
     val level: Int = tv.nextv.app.data.settings.AdMusicLevel.DEFAULT,
 )
-
-/** Envoi des enregistrements d'analyse sur filebin (Réglages › Son). */
-data class AdUploadUi(val bin: String? = null, val status: AdUploads.Status = AdUploads.Status()) {
-    /** Adresse complète de la page filebin (pour le QR code), `null` tant qu'elle n'est pas tirée. */
-    val url: String? get() = bin?.let { "https://filebin.net/$it" }
-}

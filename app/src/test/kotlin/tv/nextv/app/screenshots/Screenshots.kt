@@ -1186,6 +1186,7 @@ abstract class ScreenshotSuite(private val device: String) {
             onSaveTmdbKey = {},
             onClearTmdbKey = {},
             onProxy = {},
+            vpn = tv.nextv.app.ui.settings.VpnState(active = true, apps = listOf(tv.nextv.app.ui.settings.VpnApp("com.example.vpn", "Mon VPN"))),
             now = SampleData.NOW,
             initialPage = SettingsPage.NETWORK,
         )
@@ -1210,7 +1211,31 @@ abstract class ScreenshotSuite(private val device: String) {
                     peers = listOf(tv.nextv.core.sync.SyncDevice("a", "Fire TV du salon", at = SampleData.NOW - 3 * 60_000L)),
                     lastSyncAt = SampleData.NOW - 60_000L,
                 ),
-                invite = tv.nextv.core.sync.SyncInvite("48291306"),
+                invite = tv.nextv.core.sync.SyncInvite("48291306", expiresAt = SampleData.NOW + 8 * 60_000L),
+            ),
+            now = SampleData.NOW,
+            initialPage = SettingsPage.LINK,
+        )
+    }
+
+    /** Autre télé qui a saisi le code : demande à accepter, avec le nombre de vérification. */
+    @Test
+    fun settingsLinkRequest() = capture("16k2_reglages_teles_reliees_demande") {
+        SettingsContent(
+            state = SampleData.settings,
+            snackbarHostState = remember { SnackbarHostState() },
+            onBack = {},
+            onPlaylists = {},
+            onRefreshPlaylist = {},
+            onRefreshGuide = {},
+            onAutoQuality = {},
+            onSaveTmdbKey = {},
+            onClearTmdbKey = {},
+            onProxy = {},
+            tvLink = tv.nextv.app.ui.settings.TvLinkUi(
+                status = tv.nextv.core.sync.SyncStatus(linked = true, lastSyncAt = SampleData.NOW - 60_000L),
+                invite = tv.nextv.core.sync.SyncInvite("48291306", expiresAt = SampleData.NOW + 8 * 60_000L),
+                request = tv.nextv.core.sync.PairRequest("a1", "Fire TV de la chambre", "482913"),
             ),
             now = SampleData.NOW,
             initialPage = SettingsPage.LINK,

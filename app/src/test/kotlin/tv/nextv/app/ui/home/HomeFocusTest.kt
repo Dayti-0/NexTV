@@ -324,7 +324,7 @@ class HomeFocusTest {
         compose.mainClock.autoAdvance = false
         compose.setContent { Home(HomeLayout.STREAMING, HomeActions(), channelPages = pages) }
         compose.mainClock.advanceTimeBy(1_000)
-        tv.nextv.app.StillWatching.noteInput()
+        tv.nextv.app.RemoteInput.noteInput()
         compose.mainClock.advanceTimeBy(1_000)
         arrived.value = true
         repeat(5) {

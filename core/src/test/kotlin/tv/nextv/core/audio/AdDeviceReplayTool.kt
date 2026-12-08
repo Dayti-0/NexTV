@@ -274,7 +274,7 @@ class AdDeviceReplayTool {
         return out
     }
 
-    /** Enregistrement de l'appareil relu ([AdRecorder] de l'application). */
+    /** Enregistrement de l'appareil relu (ancien `AdRecorder` de l'application, retiré en 3.0.55). */
     private class DeviceRecording(
         val info: Map<String, String>,
         val slices: List<Slice>,

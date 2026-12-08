@@ -106,78 +106,6 @@ class AdVolumeControl {
         attenuating = guard.attenuating
     }
 
-    /** Enregistrement pour l'analyse des pubs en cours ([AdRecordings]) : reçoit le son, les images et les décisions. */
-    @Volatile
-    var recorder: AdRecorder? = null
-        private set
-
-    private var recordedLogo: LogoState? = null
-    private var recordedAttenuating = false
-    private var recordedCue: CueState? = null
-
-    /** Branche un enregistrement pour l'analyse ; il continue d'un flux à l'autre ([newStream]) jusqu'à [stopRecording]. */
-    fun record(recorder: AdRecorder, channel: String? = null) {
-        this.recorder?.finish()
-        recordedLogo = null
-        recordedCue = null
-        recordedAttenuating = false
-        this.recorder = recorder
-        guard.onEvent = eventSink
-        channel?.let { recorder.event(guard.now, "chaine", it) }
-    }
-
-    /** Ce que la détection voit et décide (ce qui ouvre ou ferme une page de pubs…), pour l'enregistrement d'analyse. */
-    private val eventSink: (Long, String, String) -> Unit = { time, what, detail -> recorder?.takeIf { it.active }?.event(time, what, detail) }
-
-    /** Chaîne en cours, notée dans l'enregistrement d'analyse (après un changement de chaîne). */
-    fun noteChannel(name: String) {
-        recorder?.takeIf { it.active }?.event(guard.now, "chaine", name)
-    }
-
-    /** Qualité lue (« FHD », « HD », « SD »), notée dans l'enregistrement d'analyse à chaque changement. */
-    fun noteQuality(quality: String) {
-        recorder?.takeIf { it.active }?.event(guard.now, "qualite", quality)
-    }
-
-    /** Arrête l'enregistrement d'analyse en cours (lecteur fermé). */
-    fun stopRecording() {
-        recorder?.finish()
-        recorder = null
-    }
-
-    /**
-     * Reprend un enregistrement d'analyse commencé ailleurs (lecteur fermé puis une autre chaîne ouverte depuis
-     * l'accueil, le guide, l'aperçu…) : il continue à la suite, la détection de ce lecteur repartant de zéro.
-     */
-    fun attach(recorder: AdRecorder, sameStream: Boolean = false) {
-        if (this.recorder === recorder || !recorder.active) return
-        recordedLogo = null
-        recordedCue = null
-        recordedAttenuating = false
-        this.recorder = recorder
-        guard.onEvent = eventSink
-        // Même détection qui continue (autre qualité de la chaîne) : son horloge aussi, pas de nouveau départ.
-        if (!sameStream) recorder.newStream()
-    }
-
-    /** Lecteur fermé ou rendu à l'aperçu : l'enregistrement d'analyse continue, sans lui (repris par [attach]). */
-    fun detachRecording() {
-        recorder = null
-    }
-
-    /** Durée de l'enregistrement d'analyse en cours (ms) ; `null` sans enregistrement. */
-    val recordingMillis: Long? get() = recorder?.takeIf { it.active }?.recordedMillis
-
-    /** Ce que la détection décide, pour l'enregistrement d'analyse (appelé depuis le fil du son). */
-    internal fun recordDecision() {
-        val recorder = recorder?.takeIf { it.active } ?: return
-        val guard = guard
-        if (guard.attenuating != recordedAttenuating) {
-            recordedAttenuating = guard.attenuating
-            recorder.event(guard.now, "baisse", if (recordedAttenuating) "1" else "0")
-        }
-    }
-
     private val logoWatcher = LogoWatcher(FRAME_WIDTH, FRAME_HEIGHT)
     private val small = ByteArray(SmallFrame.SIZE)
     private var logoFrameAt = NEVER
@@ -200,11 +128,6 @@ class AdVolumeControl {
      */
     fun newStream(marks: AdMarks? = null) {
         attenuating = false
-        // L'enregistrement d'analyse continue à la suite : la détection repart de zéro, il le note.
-        recorder?.takeIf { it.active }?.newStream()
-        recordedLogo = null
-        recordedCue = null
-        recordedAttenuating = false
         synchronized(logoWatcher) {
             logoWatcher.reset()
             marks?.logo?.let(logoWatcher::restore)
@@ -214,17 +137,13 @@ class AdVolumeControl {
             soundAt = NEVER
             cues = AdCues()
             val fresh = AdVolumeGuard().also {
-                it.onEvent = eventSink
                 it.separator = marks?.separator
                 it.logoFollowsBreaks = marks?.logoFollowsBreaks == true
                 it.logo = logo
             }
             printWatch = prints?.let { store ->
                 store.load()
-                AdPrintWatch(store.library, fresh, learner = store::learn, forget = store::forget).also { watch ->
-                    // Empreintes gardées par l'enregistrement d'analyse (à la place du son).
-                    watch.onPrint = { print, loud, time -> recorder?.takeIf { it.active }?.print(print, loud, time) }
-                }
+                AdPrintWatch(store.library, fresh, learner = store::learn, forget = store::forget)
             }
             guard = fresh
         }
@@ -232,13 +151,11 @@ class AdVolumeControl {
 
     /**
      * Même chaîne dans une autre version (qualité, serveur de secours) : la détection garde tout ce qu'elle sait — page
-     * de pubs en cours, son baissé, logo, horloge — et l'enregistrement d'analyse continue tel quel. Seuls les repères
-     * du flux (propres à chaque flux) sont oubliés.
+     * de pubs en cours, son baissé, logo, horloge. Seuls les repères du flux (propres à chaque flux) sont oubliés.
      */
     fun continueStream() {
         cues = AdCues()
         guard.cue = CueState.NONE
-        recordedCue = null
         // L'image de cette version peut être cadrée autrement : le logo appris est à y revoir avant que son absence
         // compte (sinon page de pubs ouverte en plein programme, logo pourtant à l'image).
         synchronized(logoWatcher) {
@@ -247,18 +164,11 @@ class AdVolumeControl {
             guard.logo = logo
             guard.versionChanged()
         }
-        recorder?.takeIf { it.active }?.event(guard.now, "version", "autre qualite de la meme chaine")
     }
 
     /** Repères du flux à la position de lecture [positionMs] (temps de la période du lecteur), donnés à la détection. */
     fun cueAt(positionMs: Long) {
-        val state = cues.state(positionMs)
-        guard.cue = state
-        val recorder = recorder?.takeIf { it.active } ?: return
-        if (state != recordedCue) {
-            recordedCue = state
-            recorder.event(guard.now, "reperes", state.name)
-        }
+        guard.cue = cues.state(positionMs)
     }
 
     /** Renforts de la détection, pour les infos de lecture ; `null` si l'option est désactivée. */
@@ -288,21 +198,14 @@ class AdVolumeControl {
         synchronized(logoWatcher) {
             pictureAt = nowMillis
             val guard = guard
-            val recorder = recorder?.takeIf { it.active }
             // Changements de plan : toutes les images. Logo : une par seconde suffit.
             if (SmallFrame.reduce(gray, FRAME_WIDTH, FRAME_HEIGHT, small)) {
                 guard.frame(small)
-                recorder?.small(small, guard.now)
             }
             if (logoFrameAt == NEVER || nowMillis - logoFrameAt >= LOGO_PERIOD_MILLIS) {
                 logoFrameAt = nowMillis
-                recorder?.logoFrame(gray, FRAME_WIDTH, FRAME_HEIGHT, guard.now)
                 logo = logoWatcher.frame(gray)
                 guard.logo = logo
-                if (recorder != null && logo != recordedLogo) {
-                    recordedLogo = logo
-                    recorder.event(guard.now, "logo", logo.name)
-                }
             }
         }
     }
@@ -380,7 +283,6 @@ class AdVolumeAudioProcessor(private val control: AdVolumeControl) : BaseAudioPr
         var target = gain
         var offset = 0
         val watch = control.printWatch?.takeIf { it.guard === guard }
-        val recorder = control.recorder?.takeIf { it.active }
         if (watch != null && mono.size < slice / channels + 1) mono = FloatArray(slice / channels + 1)
         while (offset < samples) {
             val count = min(slice, samples - offset)
@@ -394,7 +296,6 @@ class AdVolumeAudioProcessor(private val control: AdVolumeControl) : BaseAudioPr
             val duration = carry / sampleRate
             carry -= duration * sampleRate
             target = guard.process(energy / count, duration)
-            recorder?.sound(energy / count, duration, guard.now)
             if (watch != null) {
                 // Empreintes du son (pubs déjà entendues) : moyenne des canaux.
                 val frames = count / channels
@@ -411,7 +312,6 @@ class AdVolumeAudioProcessor(private val control: AdVolumeControl) : BaseAudioPr
         if (control.muteAds) target = ((target - MIN_GAIN) / (1 - MIN_GAIN)).coerceIn(0.0, 1.0)
         control.attenuating = guard.attenuating
         control.heard()
-        if (recorder != null) control.recordDecision()
         // Passage progressif de l'ancien gain au nouveau sur le bloc : pas de claquement.
         for (i in 0 until samples) {
             val g = gain + (target - gain) * (i + 1) / samples

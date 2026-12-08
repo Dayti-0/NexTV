@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import tv.nextv.core.log.Logger
 import tv.nextv.core.sync.JoinResult
+import tv.nextv.core.sync.PairRequest
 import tv.nextv.core.sync.SyncApplied
 import tv.nextv.core.sync.SyncInvite
 import tv.nextv.core.sync.SyncStatus
@@ -80,12 +81,24 @@ class TvSync(
     /** « Synchroniser maintenant ». */
     suspend fun syncNow(): SyncApplied? = runSync()
 
+    /** Nouveau code, valable 10 minutes et pour une seule télé. */
     suspend fun createInvite(): SyncInvite = engine.createInvite()
 
-    /** Nom de la prochaine télé qui rejoint le groupe (attente tant que le code est affiché). */
-    suspend fun awaitNewTv(): String = engine.awaitNewTv { runSync() }
+    /** Demande de la télé qui a saisi le code, ou `null` quand le code a expiré ou a été fermé. */
+    suspend fun awaitRequest(invite: SyncInvite): PairRequest? = engine.awaitRequest(invite)
 
-    suspend fun join(code: String): JoinResult = engine.join(code)
+    suspend fun answer(invite: SyncInvite, request: PairRequest, accept: Boolean): Boolean = engine.answer(invite, request, accept)
+
+    suspend fun closeInvite(invite: SyncInvite) = engine.closeInvite(invite)
+
+    /** Autres télés du groupe connues en ce moment, pour [awaitNewTv]. */
+    suspend fun peerIds(): Set<String> = engine.peerIds()
+
+    /** Nom de la prochaine télé qui rejoint le groupe (hors [known]). */
+    suspend fun awaitNewTv(known: Set<String>): String = engine.awaitNewTv(known) { runSync() }
+
+    /** Rejoint la télé qui affiche [code] ; [onWaiting] reçoit le nombre de vérification pendant l'attente de l'accord. */
+    suspend fun join(code: String, onWaiting: suspend (String) -> Unit = {}): JoinResult = engine.join(code, onWaiting)
 
     suspend fun leave() = engine.leave()
 

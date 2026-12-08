@@ -6,7 +6,6 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -161,11 +160,16 @@ class TvSyncLocalTest {
         salon.progress.replace(ProgressEntity(sourceId, "movie:alien", "MOVIE", 42, "Alien", null, null, 600_000, 7_000_000, 99))
 
         val chambre = tv("Chambre")
+        val known = salon.engine.peerIds()
         val invite = salon.engine.createInvite()
-        val answer = async { salon.engine.awaitNewTv() }
-        yield()
-        chambre.engine.join(invite.code)
-        assertEquals("Chambre", answer.await())
+        val host = async {
+            val request = salon.engine.awaitRequest(invite)!!
+            assertEquals("Chambre", request.name)
+            salon.engine.answer(invite, request, accept = true)
+        }
+        assertTrue(chambre.engine.join(invite.code) is tv.nextv.core.sync.JoinResult.Joined)
+        assertTrue(host.await())
+        assertEquals("Chambre", salon.engine.awaitNewTv(known))
 
         val added = chambre.store.getSources().single()
         assertEquals("Mon abonnement", added.name)
@@ -190,20 +194,18 @@ class TvSyncLocalTest {
     @Test
     fun `settings are shared except those of the device`() = runBlocking {
         settings.setAutoQuality(false)
-        settings.ensureAdUploadBin { "nixtv-test" }
-        // Page déjà tirée par une autre appli de test du même processus (réglages partagés) : c'est elle qui doit rester.
-        val bin = settings.adUploadBin.first()
+        settings.setAudioPassthrough(true)
         val synced = settings.syncedPreferences()
         assertEquals("b:false", synced["auto_quality"])
-        assertFalse("ad_upload_bin" in synced)
-        assertEquals(1, settings.applySyncedPreferences(mapOf("auto_quality" to "b:true", "ad_upload_bin" to "s:autre", "inconnu" to "s:x")))
+        assertFalse("audio_passthrough" in synced)
+        assertEquals(1, settings.applySyncedPreferences(mapOf("auto_quality" to "b:true", "audio_passthrough" to "b:false", "inconnu" to "s:x")))
         assertTrue(settings.autoQuality.first())
-        assertEquals(bin, settings.adUploadBin.first())
+        assertTrue(settings.audioPassthrough.first())
         // Valeur d'un autre type (autre version de l'appli) : ignorée.
         settings.applySyncedPreferences(mapOf("auto_quality" to "i:3"))
         assertTrue(settings.autoQuality.first())
         // Les clés du document partagé portent bien le nom du réglage.
         assertEquals("s", SyncKeys.parts(SyncKeys.setting("auto_quality"))[0])
-        Unit
+        settings.setAudioPassthrough(false)
     }
 }

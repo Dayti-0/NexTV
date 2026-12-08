@@ -348,24 +348,11 @@ class SettingsRepository(
         .map { prefs -> prefs[FRANCE3_REGION]?.let(tv.nextv.core.catalog.FranceRegions::keyOf) }
         .distinctUntilChanged()
 
-    /** Emplacement des enregistrements pour l'analyse des pubs : clé USB choisie (son identifiant) ; `null` : mémoire de l'appareil. */
-    val adRecordingsLocation: Flow<String?> = preferences.map { it[AD_RECORDINGS_LOCATION] }.distinctUntilChanged()
-
-    /** Page filebin (« bin ») de cet appareil, où partent tout seuls les enregistrements d'analyse. */
-    val adUploadBin: Flow<String?> = preferences.map { it[AD_UPLOAD_BIN] }.distinctUntilChanged()
-
-    /** Tire au hasard la page filebin de l'appareil, la première fois ; elle est gardée ensuite. */
-    suspend fun ensureAdUploadBin(newBin: () -> String) {
-        edit { prefs -> if (prefs[AD_UPLOAD_BIN] == null) prefs[AD_UPLOAD_BIN] = newBin() }
-    }
-
-    /** Page filebin suivante, quand filebin a fermé celle de l'appareil. */
-    suspend fun setAdUploadBin(page: String) {
-        edit { prefs -> prefs[AD_UPLOAD_BIN] = page }
-    }
-
-    suspend fun setAdRecordingsLocation(key: String?) {
-        edit { prefs -> if (key != null) prefs[AD_RECORDINGS_LOCATION] = key else prefs.remove(AD_RECORDINGS_LOCATION) }
+    /** Réglages des enregistrements d'analyse des pubs (retirés en 3.0.55) : effacés de l'appareil. */
+    suspend fun forgetAdRecordings() {
+        edit { prefs ->
+            for (name in RETIRED) prefs.remove(stringPreferencesKey(name))
+        }
     }
 
     suspend fun setFrance3Region(region: String?) {
@@ -810,27 +797,27 @@ class SettingsRepository(
         val LIVE_CENTER_MOSAIC = booleanKey("live_center_mosaic")
         val HIDE_UHD = booleanKey("hide_uhd")
         val FRANCE3_REGION = stringKey("france3_region")
-        val AD_RECORDINGS_LOCATION = stringKey("ad_recordings_location")
-        val AD_UPLOAD_BIN = stringKey("ad_upload_bin")
         val MERGE_CHANNELS = booleanKey("merge_channels")
         val FRENCH_ONLY = booleanKey("french_only")
         val LINEUP_VERSION = intKey("lineup_version")
         val AUDIO_PASSTHROUGH = booleanKey("audio_passthrough")
 
-        /** Réglages de la version 0.2.10 retirés depuis (rappels, code parental). */
-        val OBSOLETE = setOf("reminders", "parental_pin")
+        /** Réglages des enregistrements d'analyse des pubs, retirés en 3.0.55 (emplacement, page filebin). */
+        val RETIRED = setOf("ad_recordings_location", "ad_upload_bin")
+
+        /** Réglages de la version 0.2.10 retirés depuis (rappels, code parental), et ceux de [RETIRED]. */
+        val OBSOLETE = setOf("reminders", "parental_pin") + RETIRED
 
         /** Secrets chiffrés pour cet appareil, playlist active (numéro local), réglages retirés. */
         val NOT_PORTABLE = setOf(PROXY_CREDENTIALS, TMDB_KEY, FOOTBALL_KEY, AUDD_KEY, ACTIVE_PLAYLIST, EPG_IMPORT_VERSION, CATALOG_IMPORT_VERSION, LINEUP_VERSION).map { it.name }.toSet() + OBSOLETE
         val NOT_PORTABLE_PREFIXES = listOf(DECODER_PREFIX, RECENT_PREFIX, QUALITY_PREFIX, SOUND_PREFIX, BROKEN_PREFIX)
 
         /**
-         * Réglages propres à chaque appareil, jamais pris aux autres télés reliées : emplacement et envoi des
-         * enregistrements, son passé à l'ampli, passage sans coupure et bandes-annonces (selon la puissance de
+         * Réglages propres à chaque appareil, jamais pris aux autres télés reliées : son passé à l'ampli, passage sans coupure et bandes-annonces (selon la puissance de
          * l'appareil), réglage rapide fait, réseau (proxy).
          */
         val DEVICE_ONLY = setOf(
-            AD_RECORDINGS_LOCATION, AD_UPLOAD_BIN, AUDIO_PASSTHROUGH, PREVIEW_HANDOFF, TRAILER_AUTOPLAY, QUICK_SETUP_DONE,
+            AUDIO_PASSTHROUGH, PREVIEW_HANDOFF, TRAILER_AUTOPLAY, QUICK_SETUP_DONE,
         ).map { it.name }.toSet()
         val DEVICE_ONLY_PREFIXES = listOf("proxy_")
         const val DECODER_PREFIX = "decoder_"

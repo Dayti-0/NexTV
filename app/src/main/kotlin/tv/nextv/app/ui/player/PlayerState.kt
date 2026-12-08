@@ -180,10 +180,6 @@ data class PlayerUiState(
     val adWatch: AdWatch? = null,
     /** Renforts de la détection des pubs (repères du flux, pubs déjà apprises) : infos de lecture. */
     val adDetails: AdDetails? = null,
-    /** Enregistrement pour l'analyse des pubs en cours : minutes enregistrées ; `null` sans enregistrement. */
-    val adRecordingMinutes: Int? = null,
-    /** Enregistrement automatique en cours (essais) : chaînes parcourues ; `null` sinon. */
-    val autoRecordingChannels: Int? = null,
     /** Le flux n'a pas de son, ou dans un format que l'appareil ne lit pas. */
     val audioProblem: AudioProblem? = null,
     /** Son sans image (radio, Web radio) : l'animation des radios remplace l'écran noir. */

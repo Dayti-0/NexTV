@@ -92,7 +92,7 @@ internal class AutoQualityController(
                 enabled = start.autoQuality,
                 clock = System::currentTimeMillis,
                 decoderCeilingRank = decoderCeilingRank,
-                maxRank = if (start.analysis) start.analysisRank ?: options.minOf { StreamQuality.rankOf(it.quality) } else start.qualityTarget.maxRank(options),
+                maxRank = start.qualityTarget.maxRank(options),
                 broken = start.broken,
             )
         } else {
@@ -143,17 +143,6 @@ internal class AutoQualityController(
     }
 
     /**
-     * Enregistrement pour l'analyse des pubs qui vient de commencer : vrai si la chaîne en cours ([playingId]) doit être
-     * rouverte dans sa moins bonne version (voir [channelStart]). Rien quand la qualité a été choisie à la main.
-     */
-    fun wantsLowest(playingId: Long?): Boolean {
-        if (options.size <= 1 || lockedQuality != null) return false
-        val lowestRank = options.minOf { StreamQuality.rankOf(it.quality) }
-        val playing = options.firstOrNull { it.channelId == playingId } ?: return false
-        return StreamQuality.rankOf(playing.quality) > lowestRank
-    }
-
-    /**
      * Versions de la chaîne en cours qui n'ont pas pu s'ouvrir (avant d'avoir joué). Notées en panne seulement si une
      * autre version joue ensuite sur le même serveur ([confirmBroken]) : sinon c'était le serveur ou la connexion.
      */
@@ -179,7 +168,7 @@ internal class AutoQualityController(
      */
     private fun confirmBroken(variant: ChannelEntity) {
         brokenJob?.cancel()
-        if (variant.kind != ContentKind.LIVE.name || variant.variantKey.isEmpty() || container.analysisRecording) return
+        if (variant.kind != ContentKind.LIVE.name || variant.variantKey.isEmpty()) return
         brokenJob = scope.launch {
             delay(BROKEN_CONFIRM_MILLIS)
             // Encore en chargement : laissé un peu plus (démarrage lent), sans rien noter si elle ne joue toujours pas.
@@ -204,8 +193,7 @@ internal class AutoQualityController(
         confirmBroken(variant)
         workingQualityJob?.cancel()
         val quality = variant.quality
-        // Version basse de l'enregistrement d'analyse : pas retenue pour les prochaines ouvertures.
-        if (switcher == null || lockedQuality != null || container.analysisRecording || quality == null || variant.kind != ContentKind.LIVE.name || variant.variantKey.isEmpty()) return
+        if (switcher == null || lockedQuality != null || quality == null || variant.kind != ContentKind.LIVE.name || variant.variantKey.isEmpty()) return
         workingQualityJob = scope.launch {
             delay(WORKING_QUALITY_MILLIS)
             if (session.playing?.id == variant.id && state.value.error == null) {
@@ -289,10 +277,6 @@ internal class ChannelStart(
     val sounds: List<Int> = emptyList(),
     /** Qualité choisie à la main pour la chaîne (voir AppContainer.lockedQualities), `null` : automatique. */
     val lockedQuality: String? = null,
-    /** Ouverte pour l'enregistrement d'analyse des pubs : moins bonne version, sans remontée de qualité. */
-    val analysis: Boolean = false,
-    /** Enregistrement d'analyse : qualité gardée pendant toute la chaîne (pas de changement automatique). */
-    val analysisRank: Int? = null,
     /** Versions notées en panne (voir SettingsRepository.brokenVersions) : ni départ, ni remontée vers elles. */
     val broken: Set<Long> = emptySet(),
 )
@@ -369,17 +353,6 @@ internal suspend fun channelStart(
     }
     val preferredId = rememberedStart
         ?: if (options.any { it.channelId == requested.id }) requested.id else options.firstOrNull()?.channelId ?: requested.id
-    // Enregistrement pour l'analyse des pubs (il dure même lecteur fermé) : la moins bonne version. La détection ne
-    // regarde que des images réduites (480 × 270) et le son, pareils dans toutes les qualités : moins de débit et de
-    // décodage pour une box ou une Fire TV qui enregistre toute la nuit. Une qualité choisie à la main passe avant.
-    if (options.size > 1 && container.analysisRecording) {
-        // Enregistrement automatique : la qualité change d'une chaîne à l'autre (basse, puis au-dessus… puis la meilleure),
-        // pour comparer la détection selon la qualité (demande du 25/11/2026). Sinon, la moins bonne.
-        val ranks = options.map { StreamQuality.rankOf(it.quality) }.distinct().sorted()
-        val rank = if (container.analysisQualityRotation) ranks[Math.floorMod(container.analysisQualityTurn, ranks.size)] else ranks.first()
-        val chosen = options.filter { StreamQuality.rankOf(it.quality) == rank }.minBy { options.indexOf(it) }
-        return ChannelStart(options, chosen.channelId, autoQuality, qualityTarget, sounds, analysis = true, analysisRank = rank)
-    }
     // Qualité visée (réglages) : au plus HD, ou SD pour économiser la connexion.
     val targetId = if (options.size > 1) qualityTarget.start(options, preferredId) else preferredId
     // Version en panne : la meilleure qui marche à cette qualité ou en dessous (sinon au-dessus), dans l'ordre de la playlist.

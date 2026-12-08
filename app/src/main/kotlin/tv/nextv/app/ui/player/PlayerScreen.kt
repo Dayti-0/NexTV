@@ -256,7 +256,7 @@ fun PlayerScreen(
     // Écran maintenu allumé pendant la lecture, et pendant la pause d'un direct (son différé continue). Film mis en
     // pause, ou erreur affichée : l'économiseur d'écran du système peut se lancer (pause oubliée sur une télé).
     // Enregistrement automatique (toute la nuit) : l'écran reste allumé même sur une chaîne en erreur, le temps de passer à la suivante.
-    val keepScreenOn = (state.error == null && (playWhenReady || (state.isLive && state.paused))) || state.autoRecordingChannels != null
+    val keepScreenOn = (state.error == null && (playWhenReady || (state.isLive && state.paused)))
     // Film ou épisode : commandes NixTV (titre, progression, boutons), affichées au départ puis masquées.
     val film = !bannerMode && !state.isLive
     var filmControls by remember { mutableStateOf(true) }
@@ -730,11 +730,7 @@ fun PlayerScreen(
             vlcActive = vlc != null,
             lowerAdVolume = state.lowerAdVolume,
             onLowerAdVolume = viewModel::setLowerAdVolume,
-            adRecordingMinutes = state.adRecordingMinutes,
             onNotAnAd = viewModel::dismissAdBreak.takeIf { state.adMuted },
-            autoRecordingChannels = state.autoRecordingChannels,
-            onAutoRecording = viewModel::toggleAutoRecording.takeIf { state.lowerAdVolume && state.isLive && vlc == null },
-            onAdRecording = viewModel::toggleAdRecording.takeIf { state.lowerAdVolume && state.isLive && vlc == null },
             qualityTarget = qualityTarget,
             playingQuality = state.quality,
             onQuality = viewModel::chooseQuality,
@@ -869,16 +865,8 @@ fun PlayerOptionsPanel(
     modifier: Modifier = Modifier,
     lowerAdVolume: Boolean = false,
     onLowerAdVolume: (Boolean) -> Unit = {},
-    /** Enregistrement pour l'analyse des pubs en cours : minutes enregistrées ; `null` sans enregistrement. */
-    adRecordingMinutes: Int? = null,
     /** Page de pubs détectée en ce moment : « Ce n'est pas une pub » remet le son ; `null` : pas de page de pubs. */
     onNotAnAd: (() -> Unit)? = null,
-    /** Enregistrement automatique en cours : chaînes parcourues ; `null` sinon. */
-    autoRecordingChannels: Int? = null,
-    /** Commence ou arrête l'enregistrement automatique (essais) ; `null` : pas proposé. */
-    onAutoRecording: (() -> Unit)? = null,
-    /** Commence ou arrête l'enregistrement pour l'analyse des pubs ; `null` : pas proposé. */
-    onAdRecording: (() -> Unit)? = null,
     onBackToLive: (() -> Unit)? = null,
     /**
      * « Lire avec le moteur VLC » (son ou image que le lecteur de l'appli lit mal), ou, [vlcActive], « Lire avec
@@ -1027,37 +1015,6 @@ fun PlayerOptionsPanel(
                 if (isLive) OptionRow(stringResource(R.string.player_lower_ads), selected = lowerAdVolume) { onLowerAdVolume(!lowerAdVolume) }
                 // Détection trompée (son baissé ou musique sur le programme) : le son revient tout de suite.
                 onNotAnAd?.let { OptionRow(stringResource(R.string.player_not_an_ad), selected = false, onClick = it) }
-                // Enregistrement pour l'analyse des pubs (son, petites images, décisions), récupéré depuis Réglages.
-                onAdRecording?.let { toggle ->
-                    OptionRow(
-                        if (adRecordingMinutes != null) {
-                            stringResource(
-                                R.string.player_ad_recording_stop,
-                                if (adRecordingMinutes < 60) {
-                                    stringResource(R.string.player_ad_recording_minutes, adRecordingMinutes)
-                                } else {
-                                    stringResource(R.string.player_ad_recording_hours, adRecordingMinutes / 60, adRecordingMinutes % 60)
-                                },
-                            )
-                        } else {
-                            stringResource(R.string.player_ad_recording_start)
-                        },
-                        selected = adRecordingMinutes != null,
-                        onClick = toggle,
-                    )
-                }
-                // Essais : enregistrement qui change de chaîne tout seul (toute la nuit), dans la liste d'où la chaîne a été ouverte.
-                onAutoRecording?.let { toggle ->
-                    OptionRow(
-                        if (autoRecordingChannels != null) {
-                            stringResource(R.string.player_auto_recording_stop, autoRecordingChannels)
-                        } else {
-                            stringResource(R.string.player_auto_recording_start)
-                        },
-                        selected = autoRecordingChannels != null,
-                        onClick = toggle,
-                    )
-                }
                 // Arrêt programmé : chaque appui passe à la durée suivante (30 min, 1 h, 1 h 30, 2 h, puis désactivé).
                 onSleep?.let { choose ->
                     OptionRow(

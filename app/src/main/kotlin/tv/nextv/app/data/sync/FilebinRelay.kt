@@ -14,7 +14,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
- * Pages filebin.net des télés reliées (le même service que l'envoi des enregistrements). Une page n'existe que par
+ * Pages filebin.net des télés reliées et de la configuration à distance. Une page n'existe que par
  * son nom, tiré au hasard ; filebin la garde 7 jours après le dernier dépôt, et refuse d'écrire de nouveau dans une
  * page supprimée ou expirée (405).
  *

@@ -32,7 +32,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
-import tv.nextv.app.player.AdTestedChannels
 import tv.nextv.app.player.CodecFailure
 import tv.nextv.app.player.HandoffMiss
 import tv.nextv.app.player.VlcPlayback
@@ -307,10 +306,6 @@ class PlayerViewModel(
     /** Passages de la surveillance depuis la dernière sauvegarde de ce que « baisser le son des pubs » a appris. */
     private var adMarksChecks = 0
 
-    /** Chaîne notée en dernier dans l'enregistrement d'analyse. */
-    private var adRecordedChannel = ""
-    private var adRecordedQuality: String? = null
-
     /** Musique pendant les pubs (réglage « Pendant les pubs ») : radio ou morceaux de l'appareil, à la place du son baissé. */
     private val adMusic = tv.nextv.app.player.AdMusicPlayer(context.applicationContext)
     private var adSoundMode = AdSound.LOWER
@@ -340,18 +335,6 @@ class PlayerViewModel(
 
     /** Son de la radio des pubs, pour les barres de l'écran des pubs. */
     val adMusicSpectrum: tv.nextv.core.audio.SpectrumAnalyzer get() = adMusic.spectrum
-
-    /** Enregistrement d'analyse en train d'être coupé (fichier suivant) : l'automatique continue. */
-    private var adRecordingSplitting = false
-
-    /** Enregistrement automatique (essais) : change de chaîne tout seul, toute la nuit s'il le faut. */
-    private var autoRecording: kotlinx.coroutines.Job? = null
-
-    /** Chaînes qui ne se lisaient pas pendant l'enregistrement automatique : passées en dernier. */
-    private val autoFailed = HashSet<String>()
-
-    /** Dernier instant compté dans le temps enregistré de la chaîne ([AdTestedChannels]). */
-    private var adTestedAt = 0L
 
     init {
         // Attention : rien de ce qui est déclaré plus bas dans la classe n'est encore prêt ici.
@@ -400,45 +383,8 @@ class PlayerViewModel(
                 )
                 val adWatch = if (vlc == null) engine.adVolume.watch() else null
                 val adDetails = if (vlc == null) engine.adDetails() else null
-                // Enregistrement d'analyse coupé avant 30 Mo (la limite d'un envoi), ou au bout de deux heures.
-                if (engine.adRecordingBytes >= AD_RECORDING_SPLIT_BYTES || (engine.adRecordingMillis ?: 0) >= AD_RECORDING_SPLIT_MILLIS) splitAdRecording()
-                val adRecording = engine.adRecordingMillis?.let { (it / 60_000).toInt() }
-                // Temps enregistré sur la chaîne (lue, pas en pause) : l'enregistrement automatique va aux moins connues.
-                val testedNow = SystemClock.elapsedRealtime()
-                val testedName = state.value.channelName
-                if (adRecording != null && adTestedAt > 0 && state.value.error == null && !state.value.paused && testedName.isNotBlank()) {
-                    val credited = (testedNow - adTestedAt).coerceAtMost(AD_TESTED_MAX_STEP_MILLIS)
-                    viewModelScope.launch(Dispatchers.IO) { container.adTested.add(testedName, credited) }
-                }
-                adTestedAt = testedNow
-                // Enregistrement d'analyse : la chaîne regardée y est notée à chaque changement.
-                if (adRecording != null && state.value.channelName != adRecordedChannel) {
-                    adRecordedChannel = state.value.channelName
-                    engine.noteAdRecordingChannel(adRecordedChannel)
-                }
-                // Qualité lue, notée aussi : les enregistrements comparent la détection selon la qualité (rotation de
-                // l'enregistrement automatique, AppContainer.analysisQualityTurn).
-                if (adRecording != null && state.value.quality != null && state.value.quality != adRecordedQuality) {
-                    adRecordedQuality = state.value.quality
-                    adRecordedQuality?.let(engine::noteAdRecordingQuality)
-                }
-                if (state.value.adMuted != adMuted || state.value.adWatch != adWatch || state.value.adDetails != adDetails ||
-                    state.value.adRecordingMinutes != adRecording
-                ) {
-                    // Enregistrement d'analyse arrêté tout seul (plus de place sur l'appareil) : dit dans le bandeau.
-                    val ended = state.value.adRecordingMinutes != null && adRecording == null
-                    val notice = when {
-                        !ended -> null
-                        engine.adRecordingStopReason == "place" -> resources.getString(R.string.player_ad_recording_full)
-                        engine.adRecordingStopReason == "erreur" -> resources.getString(R.string.player_ad_recording_write_error)
-                        else -> resources.getString(R.string.player_ad_recording_stopped)
-                    }
-                    mutableState.update {
-                        it.copy(
-                            adMuted = adMuted, adWatch = adWatch, adDetails = adDetails, adRecordingMinutes = adRecording,
-                            qualityNotice = notice ?: it.qualityNotice,
-                        )
-                    }
+                if (state.value.adMuted != adMuted || state.value.adWatch != adWatch || state.value.adDetails != adDetails) {
+                    mutableState.update { it.copy(adMuted = adMuted, adWatch = adWatch, adDetails = adDetails) }
                 }
                 // Logo de la chaîne appris pendant cette lecture : gardé chaque minute, pas seulement à la sortie.
                 if (++adMarksChecks >= AD_MARKS_SAVE_CHECKS) {
@@ -668,180 +614,6 @@ class PlayerViewModel(
 
     /** Images rapprochées demandées (un silence est en cours) au lieu d'une par seconde. */
     val adFramesWanted: Boolean get() = engine.adVolume.wantsFrames
-
-    /** Options › « Enregistrer pour l'analyse des pubs » : commence ou arrête l'enregistrement (à partir de la chaîne en cours). */
-    fun toggleAdRecording() {
-        adRecordedChannel = state.value.channelName
-        val recording = state.value.adRecordingMinutes != null
-        // Arrêté trop tôt : pas gardé (pas assez de pages de pub pour servir), et l'appli le dit.
-        val tooShort = recording && (engine.adRecordingMillis ?: 0L) < tv.nextv.app.player.AD_RECORDING_MIN_MILLIS
-        val started = engine.toggleAdRecording(state.value.channelName.ifBlank { "chaine" })
-        mutableState.update {
-            it.copy(
-                adRecordingMinutes = if (recording || !started) null else 0,
-                qualityNotice = when {
-                    recording && tooShort -> resources.getString(R.string.player_ad_recording_too_short)
-                    recording -> resources.getString(R.string.player_ad_recording_stopped)
-                    !started && engine.adRecordingRefusal == "usb" -> resources.getString(R.string.player_ad_recording_no_usb)
-                    !started && engine.adRecordingRefusal == "autorisation" -> resources.getString(R.string.player_ad_recording_no_access)
-                    !started && engine.adRecordingRefusal == "usb_illisible" -> resources.getString(R.string.player_ad_recording_usb_unwritable)
-                    !started -> resources.getString(R.string.player_ad_recording_failed)
-                    else -> it.qualityNotice
-                },
-            )
-        }
-        if (recording || started) followAnalysisQuality(started = !recording)
-    }
-
-    /**
-     * Enregistrement d'analyse commencé ([started]) : la chaîne passe à sa moins bonne version (même chaîne : la détection
-     * et l'enregistrement continuent) ; arrêté : elle revient à la qualité visée. Pas pendant une pause, un différé ou un replay.
-     */
-    private fun followAnalysisQuality(started: Boolean) {
-        viewModelScope.launch {
-            if (delayed.recording || delayed.replay != null || state.value.paused || state.value.liveDelayMs > 0) return@launch
-            val primary = session.channel ?: return@launch
-            val playingId = session.playing?.id
-            val reload = if (started) quality.wantsLowest(playingId) else quality.changesVersion(qualityTarget.value, playingId)
-            if (reload) load(primary.id)
-        }
-    }
-
-    /** Fin d'une heure d'enregistrement d'analyse : ce fichier se ferme, le suivant commence aussitôt. */
-    private fun splitAdRecording() {
-        adRecordingSplitting = true
-        engine.toggleAdRecording(state.value.channelName.ifBlank { "chaine" })
-        engine.toggleAdRecording(state.value.channelName.ifBlank { "chaine" })
-        adRecordedChannel = state.value.channelName
-        adRecordingSplitting = false
-    }
-
-    /**
-     * Options › « Enregistrement automatique » (pour les essais) : enregistre pour l'analyse des pubs et passe tout seul à
-     * la chaîne suivante de la liste d'où la chaîne a été ouverte (favoris, catégorie…) toutes les [AUTO_STAY_MILLIS] —
-     * sans quitter une page de pubs en cours (au plus [AUTO_EXTRA_MILLIS] de plus), et tout de suite après
-     * [AUTO_ERROR_MILLIS] sur une chaîne qui ne se lit pas. S'arrête avec l'enregistrement (à la main, ou place pleine).
-     */
-    fun toggleAutoRecording() {
-        if (autoRecording != null) {
-            stopAutoRecording()
-            if (state.value.adRecordingMinutes != null) toggleAdRecording()
-            return
-        }
-        if (state.value.adRecordingMinutes == null) toggleAdRecording()
-        if (state.value.adRecordingMinutes == null) return
-        mutableState.update { it.copy(autoRecordingChannels = 1) }
-        container.analysisQualityRotation = true
-        autoFailed.clear()
-        autoRecording = viewModelScope.launch {
-            // Dès le départ, la chaîne la moins connue de la liste, si celle-ci l'est déjà nettement plus.
-            autoStart()
-            var since = SystemClock.elapsedRealtime()
-            var errorSince = 0L
-            while (true) {
-                delay(AUTO_CHECK_MILLIS)
-                // Enregistrement arrêté (à la main, place pleine, clé retirée) : l'automatique aussi.
-                if (engine.adRecordingMillis == null && !adRecordingSplitting) break
-                val now = SystemClock.elapsedRealtime()
-                val stayed = now - since
-                errorSince = if (state.value.error != null) errorSince.takeIf { it > 0 } ?: now else 0L
-                val failing = errorSince > 0 && now - errorSince >= AUTO_ERROR_MILLIS
-                val inBreak = engine.adVolume.attenuating
-                if (failing || (stayed >= AUTO_STAY_MILLIS && !inBreak) || stayed >= AUTO_STAY_MILLIS + AUTO_EXTRA_MILLIS) {
-                    session.listed?.let { if (failing) autoFailed += AdTestedChannels.key(it.title) }
-                    withContext(Dispatchers.IO) { container.adTested.save() }
-                    autoNext()
-                    since = SystemClock.elapsedRealtime()
-                    errorSince = 0L
-                    mutableState.update { it.copy(autoRecordingChannels = (it.autoRecordingChannels ?: 0) + 1) }
-                }
-            }
-            autoRecording = null
-            container.analysisQualityRotation = false
-            mutableState.update { it.copy(autoRecordingChannels = null) }
-        }
-    }
-
-    /** Chaîne candidate de l'enregistrement automatique : son nom et de quoi l'ouvrir. */
-    private class AutoCandidate(val title: String, val open: suspend () -> Long?)
-
-    /**
-     * Chaînes de l'enregistrement automatique, dans l'ordre de la liste : les favoris ou la catégorie d'où la chaîne a
-     * été ouverte ; ouverte d'ailleurs (« Toutes les chaînes »…), les grandes chaînes à pub de la TNT
-     * ([AUTO_TNT_NUMBERS]) présentes dans la playlist, plutôt que des centaines de chaînes dans l'ordre.
-     */
-    private suspend fun autoCandidates(current: ChannelEntity): List<AutoCandidate> {
-        val dao = container.channelDao
-        val now = System.currentTimeMillis()
-        val rows = when {
-            fromFavorites -> dao.observeFavoriteChannels(current.sourceId, now).first()
-            zapGroup != null -> dao.channelRow(current.sourceId, zapGroup.orEmpty(), now, AUTO_GROUP_LIMIT)
-            else -> null
-        }
-        if (rows != null) return rows.map { row -> AutoCandidate(row.title) { row.id } }
-        val byNumber = dao.lineupRows(current.sourceId).sortedBy { it.position }
-            .mapNotNull { row -> tv.nextv.core.epg.TntChannels.number(row.title)?.let { it to row } }
-            .filter { (number, _) -> number in AUTO_TNT_NUMBERS }
-            .distinctBy { it.first }
-            .toMap()
-        return AUTO_TNT_NUMBERS.mapNotNull { number ->
-            byNumber[number]?.let { row -> AutoCandidate(row.title) { dao.primaryIdByKey(current.sourceId, row.itemKey) } }
-        }
-    }
-
-    /**
-     * Chaîne où aller : la moins enregistrée jusqu'ici ([AdTestedChannels], avec ce que Claude a déjà analysé), en
-     * passant en dernier celles qui ne se lisaient pas ; à égalité, la première après la chaîne en cours dans la liste.
-     * Jamais la chaîne en cours (ni une autre version d'elle).
-     */
-    private fun pickAutoChannel(candidates: List<AutoCandidate>, currentTitle: String): AutoCandidate? {
-        val here = AdTestedChannels.key(currentTitle)
-        val unique = candidates.distinctBy { AdTestedChannels.key(it.title) }
-        val start = unique.indexOfFirst { AdTestedChannels.key(it.title) == here }
-        val ordered = if (start < 0) unique else unique.drop(start + 1) + unique.take(start)
-        val others = ordered.filter { AdTestedChannels.key(it.title) != here }
-        val readable = others.filter { AdTestedChannels.key(it.title) !in autoFailed }.ifEmpty { others }
-        return readable.minByOrNull { container.adTested.millis(it.title) }
-    }
-
-    /** Départ de l'enregistrement automatique : sur la chaîne la moins connue, si la chaîne en cours l'est nettement plus. */
-    private suspend fun autoStart() {
-        val current = session.listed ?: return
-        val best = withContext(Dispatchers.IO) {
-            val candidates = autoCandidates(current)
-            pickAutoChannel(candidates, current.title)?.takeIf { best ->
-                container.adTested.millis(best.title) + AUTO_START_MARGIN_MILLIS < container.adTested.millis(current.title)
-            }
-        } ?: return
-        val id = best.open() ?: return
-        if (id != current.id) {
-            load(id)
-            mutableState.update { it.copy(autoRecordingChannels = (it.autoRecordingChannels ?: 0) + 1) }
-            loadJob?.join()
-        }
-    }
-
-    /**
-     * Chaîne suivante de l'enregistrement automatique ([pickAutoChannel]) ; à défaut, la suivante de la liste. Rend la
-     * main une fois la chaîne ouverte : jusque-là, l'erreur affichée est encore celle de la chaîne quittée, et elle ne
-     * doit pas compter contre la nouvelle (sur une machine lente, la nouvelle était marquée « ne se lit pas » et sautée).
-     */
-    private suspend fun autoNext() {
-        val current = session.listed ?: return
-        val next = withContext(Dispatchers.IO) { pickAutoChannel(autoCandidates(current), current.title) }
-        // Chaîne suivante dans la qualité suivante (voir AppContainer.analysisQualityRotation).
-        container.analysisQualityTurn++
-        val id = next?.open()
-        if (id != null && id != current.id) load(id) else zap(+1)
-        loadJob?.join()
-    }
-
-    private fun stopAutoRecording() {
-        autoRecording?.cancel()
-        autoRecording = null
-        container.analysisQualityRotation = false
-        mutableState.update { it.copy(autoRecordingChannels = null) }
-    }
 
     /**
      * Musique des pubs : elle monte quand la page de pubs commence (son de la chaîne coupé), s'efface quand le programme
@@ -1966,33 +1738,6 @@ class PlayerViewModel(
     }
 
     companion object {
-        /** Enregistrement automatique : temps passé sur chaque chaîne, prolongé pendant une page de pubs. */
-        const val AUTO_STAY_MILLIS = 30 * 60_000L
-        const val AUTO_EXTRA_MILLIS = 10 * 60_000L
-
-        /**
-         * Enregistrement automatique ouvert depuis « Toutes les chaînes » : chaînes à pub de la TNT (numéros ; ni Arte,
-         * ni LCP, ni franceinfo, sans pub).
-         */
-        val AUTO_TNT_NUMBERS = listOf(1, 2, 3, 6, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25)
-
-        /** Au départ de l'automatique, la chaîne en cours est quittée si une autre est moins connue d'au moins ce temps. */
-        const val AUTO_START_MARGIN_MILLIS = 10 * 60_000L
-
-        /** Chaînes lues d'une catégorie pour l'automatique. */
-        const val AUTO_GROUP_LIMIT = 500
-
-        /** Temps compté au plus d'un coup pour une chaîne (appareil en veille entre deux relevés). */
-        const val AD_TESTED_MAX_STEP_MILLIS = 5_000L
-
-        /** Enregistrement d'analyse coupé en fichiers de moins de 30 Mo (envoi), et au plus de cette durée. */
-        const val AD_RECORDING_SPLIT_BYTES = 27L * 1024 * 1024
-        const val AD_RECORDING_SPLIT_MILLIS = 2 * 60 * 60_000L
-
-        /** Chaîne qui ne se lit pas : la suivante après ce délai. */
-        const val AUTO_ERROR_MILLIS = 60_000L
-        const val AUTO_CHECK_MILLIS = 10_000L
-
         const val ARG_CHANNEL_ID = "channelId"
         const val ARG_RESUME = "resume"
 

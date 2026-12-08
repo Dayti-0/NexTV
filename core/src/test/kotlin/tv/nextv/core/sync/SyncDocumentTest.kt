@@ -2,6 +2,7 @@ package tv.nextv.core.sync
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -67,9 +68,42 @@ class SyncDocumentTest {
         assertEquals("123456", SyncPairing.normalize(" 123 456 "))
         assertNull(SyncPairing.normalize("12345"))
         assertEquals("482 913", SyncPairing.display("482913"))
+        assertEquals("4829 1306", SyncPairing.display("48291306"))
+        assertEquals(8, SyncPairing.newLinkCode().length)
+        assertNull(SyncPairing.normalize("1234567", SyncPairing.LINK_DIGITS))
+    }
+
+    @Test
+    fun `a pairing needs the code, and only the two tvs can read the answer`() {
+        val host = SyncPairing.newKeyPair()
+        val guest = SyncPairing.newKeyPair()
+        val offer = SyncPairing.encodeOffer(SyncPairing.Offer(host.public.encoded, "Salon", 42), "11111111")
+        assertEquals("Salon", SyncPairing.decodeOffer(offer, "11111111")?.from)
+        assertNull(SyncPairing.decodeOffer(offer, "11111112"))
+        val request = SyncPairing.encodeRequest(SyncPairing.Request(guest.public.encoded, "Chambre"), "11111111")
+        assertEquals("Chambre", SyncPairing.decodeRequest(request, "11111111")?.name)
+        assertNull(SyncPairing.decodeRequest(request, "22222222"))
+
+        // Même clé et même nombre de vérification des deux côtés.
+        val hostKey = SyncPairing.sharedKey(host, guest.public.encoded, host.public.encoded, guest.public.encoded)
+        val guestKey = SyncPairing.sharedKey(guest, host.public.encoded, host.public.encoded, guest.public.encoded)
+        assertArrayEquals(hostKey, guestKey)
+        val check = SyncPairing.checkNumber(host.public.encoded, guest.public.encoded)
+        assertEquals(6, check.length)
+        // Une autre télé qui aurait pris la place de la demande n'a pas le même nombre, ni la clé.
+        val spy = SyncPairing.newKeyPair()
+        assertNotEquals(check, SyncPairing.checkNumber(host.public.encoded, spy.public.encoded))
+        val spyKey = SyncPairing.sharedKey(spy, host.public.encoded, host.public.encoded, spy.public.encoded)
+
         val group = SyncGroup.create()
-        val invite = SyncPairing.encodeInvite(group, "Salon", "111111")
-        assertEquals("Salon", SyncPairing.decodeInvite(invite, "111111")?.from)
-        assertNull(SyncPairing.decodeInvite(invite, "111112"))
+        val answer = SyncPairing.encodeAnswer(SyncPairing.Answer(group, 2, "Salon"), hostKey)
+        val read = SyncPairing.decodeAnswer(answer, guestKey)!!
+        assertEquals(group.bin, read.group!!.bin)
+        assertArrayEquals(group.key, read.group!!.key)
+        assertEquals(2, read.generation)
+        assertNull(SyncPairing.decodeAnswer(answer, spyKey))
+        assertNull(SyncPairing.decodeAnswer(answer, SyncPairing.pairKey("11111111")))
+        // Refus : pas de groupe.
+        assertNull(SyncPairing.decodeAnswer(SyncPairing.encodeAnswer(SyncPairing.Answer(null, 0, "Salon"), hostKey), guestKey)!!.group)
     }
 }

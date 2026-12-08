@@ -460,11 +460,11 @@ class PlayerViewModelTest {
     }
 
     /**
-     * Autre qualité de la même chaîne pendant un enregistrement d'analyse : la détection des pubs et l'enregistrement
-     * continuent tels quels, sans repartir de zéro comme pour une autre chaîne.
+     * Autre qualité de la même chaîne : la détection des pubs continue telle quelle, sans repartir de zéro comme pour une
+     * autre chaîne.
      */
     @Test
-    fun anotherQualityOfTheSameChannelKeepsTheAdDetectionAndTheRecording() {
+    fun anotherQualityOfTheSameChannelKeepsTheAdDetection() {
         java.net.ServerSocket(0).use { server ->
             runBlocking { container.settings.setLowerAdVolume(true) }
             val sourceId = runBlocking { container.sourceRepository.add(SourceInput(name = "Test", location = SourceLocation.Remote("http://127.0.0.1:9/list.m3u"))) }
@@ -485,30 +485,23 @@ class PlayerViewModelTest {
             val (viewModel, store) = open(fhd)
             viewModel.onStart()
             idle()
-            viewModel.toggleAdRecording()
-            idle()
-            val recorder = checkNotNull(container.adRecordings.current)
-            assertEquals(0, recorder.streamChanges)
+            val guard = viewModel.engine.adVolume.guard
             viewModel.lockQuality("SD")
             val deadline = System.nanoTime() + 8_000_000_000L
             do idle() while (viewModel.state.value.quality != "SD" && System.nanoTime() < deadline)
             assertEquals("SD", viewModel.state.value.quality)
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
             idle()
-            assertTrue(recorder.active)
-            assertSame(recorder, container.adRecordings.current)
-            assertNotNull(viewModel.state.value.adRecordingMinutes)
             // Pas de nouveau départ de la détection : c'est la même chaîne.
-            assertEquals(0, recorder.streamChanges)
-            viewModel.toggleAdRecording()
+            assertTrue(viewModel.engine.adVolume.enabled)
+            assertSame(guard, viewModel.engine.adVolume.guard)
             store.clear()
         }
     }
 
     /**
      * Radio (son sans image) : la détection des pubs s'arrête. Sans image, elle prenait le silence entre deux morceaux
-     * pour une coupure et baissait la musique, de nouveau à chaque changement de radio. L'enregistrement d'analyse en
-     * cours n'est pas arrêté pour autant.
+     * pour une coupure et baissait la musique, de nouveau à chaque changement de radio.
      */
     @Test
     fun aRadioStreamStopsTheAdDetection() {
@@ -518,67 +511,12 @@ class PlayerViewModelTest {
         viewModel.onStart()
         idle()
         assertTrue(viewModel.engine.adVolume.enabled)
-        viewModel.toggleAdRecording()
-        idle()
-        val recorder = checkNotNull(container.adRecordings.current)
         // Pistes du flux : du son seulement.
         viewModel.engine.radioStream()
         idle()
         assertFalse(viewModel.engine.adVolume.enabled)
         assertFalse(viewModel.engine.adVolume.attenuating)
-        assertTrue(recorder.active)
-        assertSame(recorder, container.adRecordings.current)
-        viewModel.toggleAdRecording()
         store.clear()
-    }
-
-    /**
-     * Enregistrement pour l'analyse des pubs : la chaîne passe à sa moins bonne version (images réduites et son seulement,
-     * pareils dans toutes les qualités), sans repartir de zéro ; les chaînes ouvertes pendant l'enregistrement aussi, et la
-     * qualité visée revient à l'arrêt. La version basse n'est pas retenue comme « dernière qualité qui a fonctionné ».
-     */
-    @Test
-    fun theAdAnalysisRecordingPlaysTheLowestQuality() {
-        java.net.ServerSocket(0).use { server ->
-            runBlocking { container.settings.setLowerAdVolume(true) }
-            val sourceId = runBlocking { container.sourceRepository.add(SourceInput(name = "Test", location = SourceLocation.Remote("http://127.0.0.1:9/list.m3u"))) }
-            fun live(name: String, n: Int): Channel {
-                val parsed = tv.nextv.core.catalog.QualityParser.parse(name)
-                return Channel(
-                    position = n, name = name, stream = StreamDescriptor("http://127.0.0.1:${server.localPort}/live/$n.ts"), kind = ContentKind.LIVE,
-                    title = parsed.baseName, variantKey = tv.nextv.core.catalog.LiveVariants.key(parsed.variantKey), quality = parsed.quality,
-                )
-            }
-            val names = listOf("FR| TMC FHD", "FR| TMC HD", "FR| TMC SD")
-            runBlocking {
-                container.settings.setAutoQuality(true)
-                container.settings.setQualityTarget(tv.nextv.core.stream.QualityTarget.BEST)
-                container.playlistStore.replaceChannels(sourceId, tv.nextv.core.catalog.LiveVariants.unify(names.mapIndexed { n, name -> live(name, n) }))
-            }
-            val key = tv.nextv.core.catalog.LiveVariants.key(tv.nextv.core.catalog.QualityParser.parse(names.first()).variantKey)
-            val versions = runBlocking { container.channelDao.variants(sourceId, key) }
-            val fhd = checkNotNull(runBlocking { container.channelDao.get(versions.first { it.quality == "FHD" }.id) })
-            val sd = versions.first { it.quality == "SD" }.id
-            val (viewModel, store) = open(fhd.id)
-            viewModel.onStart()
-            idle()
-            assertEquals("FHD", viewModel.state.value.quality)
-            viewModel.toggleAdRecording()
-            val deadline = System.nanoTime() + 8_000_000_000L
-            do idle() while (viewModel.state.value.quality != "SD" && System.nanoTime() < deadline)
-            assertEquals("SD", viewModel.state.value.quality)
-            val recorder = checkNotNull(container.adRecordings.current)
-            assertTrue(container.analysisRecording)
-            assertEquals(0, recorder.streamChanges)
-            assertEquals(sd, runBlocking { channelStart(container, fhd, fhd, isLive = true) }.startId)
-            viewModel.toggleAdRecording()
-            val back = System.nanoTime() + 8_000_000_000L
-            do idle() while (viewModel.state.value.quality != "FHD" && System.nanoTime() < back)
-            assertEquals("FHD", viewModel.state.value.quality)
-            assertFalse(container.analysisRecording)
-            assertEquals(fhd.id, runBlocking { channelStart(container, fhd, fhd, isLive = true) }.startId)
-            store.clear()
-        }
     }
 
     /**
@@ -1295,107 +1233,6 @@ class PlayerViewModelTest {
         awaitOtherChannel(viewModel, "Canal+")
         assertEquals("TF1", viewModel.state.value.channelName)
         store.clear()
-    }
-
-    /**
-     * Enregistrement automatique (essais) : il enregistre et passe tout seul à la chaîne suivante de la liste. Ici les
-     * chaînes ne se lisent pas (adresse fermée) : la suivante vient au bout d'une minute, sans attendre la demi-heure.
-     */
-    @Test
-    fun automaticRecordingMovesToTheNextChannelByItself() {
-        runBlocking { container.settings.setLowerAdVolume(true) }
-        val sourceId = runBlocking {
-            val id = container.sourceRepository.add(SourceInput(name = "Auto", location = SourceLocation.Remote("http://127.0.0.1:9/auto.m3u")))
-            container.playlistStore.replaceChannels(
-                id,
-                listOf("TF1", "Canal+", "France 2", "M6").mapIndexed { index, name ->
-                    Channel(position = index, name = name, stream = StreamDescriptor("http://127.0.0.1:9/live/$index.ts"), groupTitle = "TNT", title = name)
-                },
-            )
-            id
-        }
-        val tf1 = runBlocking { checkNotNull(container.channelDao.primaryIdByKey(sourceId, "live:tf1")) }
-        val (viewModel, store) = open(tf1)
-        viewModel.onStart()
-        idle()
-        assertEquals("TF1", viewModel.state.value.channelName)
-        viewModel.toggleAutoRecording()
-        idle()
-        assertNotNull(viewModel.state.value.adRecordingMinutes)
-        // Dès le départ, la chaîne à pub la moins connue de la liste : France 2 (TF1 et M6 ont déjà été analysées plus
-        // longtemps), pas Canal+ (sans pub, pas dans les chaînes de l'automatique).
-        awaitOtherChannel(viewModel, "TF1")
-        assertEquals("France 2", viewModel.state.value.channelName)
-        assertEquals(2, viewModel.state.value.autoRecordingChannels)
-        // Temps du lecteur avancé par pas de 10 s (au plus 40 min) jusqu'au changement de chaîne.
-        // L'erreur de lecture de la chaîne fermée arrive du lecteur en temps réel : sur une machine chargée (CI, suite
-        // complète), elle venait après les 40 min avancées d'un coup, et la chaîne ne changeait plus. Le temps continue
-        // donc d'avancer tant qu'elle n'a pas changé, pendant au plus 20 s réelles.
-        var steps = 0
-        val realDeadline = System.nanoTime() + 20_000_000_000L
-        while (viewModel.state.value.channelName == "France 2" && (steps++ < 240 || System.nanoTime() < realDeadline)) {
-            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
-            Thread.sleep(20)
-        }
-        awaitOtherChannel(viewModel, "France 2")
-        // France 2 ne se lit pas : la suivante la moins connue, M6 (5 h 47 analysées), avant TF1 (6 h 40).
-        assertEquals("M6", viewModel.state.value.channelName)
-        assertTrue((viewModel.state.value.autoRecordingChannels ?: 0) >= 2)
-        // L'enregistrement continue d'une chaîne à l'autre ; arrêter l'automatique arrête aussi l'enregistrement.
-        assertNotNull(viewModel.state.value.adRecordingMinutes)
-        viewModel.toggleAutoRecording()
-        idle()
-        assertNull(viewModel.state.value.autoRecordingChannels)
-        assertNull(viewModel.state.value.adRecordingMinutes)
-        store.clear()
-    }
-
-    /**
-     * Enregistrement d'analyse : lecteur fermé (retour à l'accueil) puis une autre chaîne ouverte, il continue sur
-     * celle-ci au lieu de s'arrêter.
-     */
-    @Test
-    fun analysisRecordingGoesOnWhenAnotherChannelIsOpenedFromHome() {
-        runBlocking { container.settings.setLowerAdVolume(true) }
-        val sourceId = runBlocking {
-            val id = container.sourceRepository.add(SourceInput(name = "Rec", location = SourceLocation.Remote("http://127.0.0.1:9/rec.m3u")))
-            container.playlistStore.replaceChannels(
-                id,
-                listOf("TF1", "M6").mapIndexed { index, name ->
-                    Channel(position = index, name = name, stream = StreamDescriptor("http://127.0.0.1:9/live/r$index.ts"), groupTitle = "TNT", title = name)
-                },
-            )
-            id
-        }
-        fun idOf(key: String) = runBlocking { checkNotNull(container.channelDao.primaryIdByKey(sourceId, key)) }
-        val (first, firstStore) = open(idOf("live:tf1"))
-        first.onStart()
-        idle()
-        first.toggleAdRecording()
-        idle()
-        assertNotNull(first.state.value.adRecordingMinutes)
-        val recorder = checkNotNull(container.adRecordings.current)
-        // Retour à l'accueil : le lecteur se ferme, l'enregistrement continue.
-        firstStore.clear()
-        idle()
-        assertTrue(recorder.active)
-        val (second, secondStore) = open(idOf("live:m6"))
-        second.onStart()
-        idle()
-        assertEquals("M6", second.state.value.channelName)
-        assertSame(recorder, second.let { container.adRecordings.current })
-        // Repris par ce lecteur : les options le montrent, et on peut l'arrêter d'ici.
-        val deadline = System.nanoTime() + 5_000_000_000L
-        while (second.state.value.adRecordingMinutes == null && System.nanoTime() < deadline) {
-            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
-            Thread.sleep(20)
-        }
-        assertNotNull(second.state.value.adRecordingMinutes)
-        second.toggleAdRecording()
-        idle()
-        assertTrue(!recorder.active)
-        assertNull(second.state.value.adRecordingMinutes)
-        secondStore.clear()
     }
 
     /** Radio à la place des pubs : l'écran s'ouvre, « ce n'est pas une pub » et la fermeture ne plantent pas. */

@@ -446,11 +446,7 @@ internal class PlayerEngine(
         // Le traitement « baisser le son des pubs » reste branché sur ce lecteur : coupé dans l'aperçu ; cet écran en
         // prend un nouveau pour un éventuel lecteur suivant.
         saveAdMarks()
-        val control = adVolume.also {
-            it.enabled = false
-            // L'enregistrement d'analyse ne suit pas l'aperçu : il reprendra avec le prochain lecteur plein écran.
-            it.detachRecording()
-        }
+        val control = adVolume.also { it.enabled = false }
         adVolume = AdVolumeControl()
         adMarksKey = null
         adMarks = null
@@ -557,7 +553,6 @@ internal class PlayerEngine(
         }
         generation++
         // « Baisser le son des pubs » : le traitement du son de ce lecteur, réglé comme en plein écran.
-        adVolume.detachRecording()
         adVolume = handoff.adVolume
         startAdWatch()
         receivedRate.reset()
@@ -653,7 +648,6 @@ internal class PlayerEngine(
         if (!adVolume.enabled) return
         adVolume.enabled = false
         adVolume.prints = null
-        adVolume.detachRecording()
         adVolume.newStream(null)
     }
 
@@ -667,9 +661,8 @@ internal class PlayerEngine(
         adContinuing = null
         if (continuing != null && continuing === adVolume && enabled) {
             // Même chaîne, autre qualité : la détection continue (page de pubs en cours, logo, son baissé), seuls les
-            // repères du flux sont à relire ; l'enregistrement d'analyse continue sans coupure.
+            // repères du flux sont à relire.
             adVolume.prints = container.adPrints
-            container.adRecordings.current?.let { adVolume.attach(it, sameStream = true) }
             adVolume.continueStream()
             return
         }
@@ -683,12 +676,7 @@ internal class PlayerEngine(
         adVolume.enabled = enabled
         adVolume.prints = if (enabled) container.adPrints else null
         adVolume.newStream(adMarks)
-        // Enregistrement d'analyse en cours (lancé sur une autre chaîne, peut-être dans un autre lecteur) : il continue
-        // sur celle-ci. Son emplacement (réglages) est aussi lu dès maintenant, prêt quand on en lancera un.
-        if (enabled) container.adRecordings.current?.let(adVolume::attach)
-        // Envoi sur filebin (s'il est activé) : ce qui n'était pas encore parti part dès la première chaîne ouverte.
-        if (enabled) container.adUploads
-        // Clés USB relues en arrière-plan (jamais sur le fil principal) : l'emplacement est prêt si l'on lance un enregistrement.
+        // Musique des clés USB relue en arrière-plan (jamais sur le fil principal) : prête quand une pub commencera.
         if (enabled) container.refreshAdPlacesInBackground()
     }
 
@@ -765,38 +753,6 @@ internal class PlayerEngine(
     /** Renforts de la détection des pubs (repères du flux, pubs connues), pour les infos de lecture. */
     fun adDetails(): AdDetails? = adVolume.details()
 
-    /**
-     * Enregistrement pour l'analyse des pubs, à partir de la chaîne en cours : le commence, ou l'arrête s'il est en
-     * cours. Il dure jusqu'à ce qu'on l'arrête (ou que la place manque), même d'une chaîne à l'autre. `false` s'il n'a
-     * pas pu commencer (option des pubs désactivée, plus assez de place).
-     */
-    fun toggleAdRecording(channel: String): Boolean {
-        if (adVolume.recordingMillis != null) {
-            container.adRecordings.stop()
-            adVolume.stopRecording()
-            return true
-        }
-        if (!adVolume.enabled) return false
-        return container.adRecordings.start(channel, adVolume) != null
-    }
-
-    /** Durée de l'enregistrement d'analyse en cours (ms) ; `null` sans enregistrement. */
-    val adRecordingMillis: Long? get() = adVolume.recordingMillis
-
-    /** Taille du fichier d'enregistrement d'analyse en cours (octets) ; 0 sans enregistrement. */
-    val adRecordingBytes: Long get() = adVolume.recorder?.takeIf { it.active }?.bytes ?: 0L
-
-    /** Pourquoi le dernier enregistrement d'analyse s'est arrêté tout seul (« place », « erreur » : clé retirée), `null` sinon. */
-    val adRecordingStopReason: String? get() = container.adRecordings.current?.stopReason
-
-    /** Pourquoi le dernier enregistrement d'analyse n'a pas pu commencer (« usb » : clé débranchée, « place »). */
-    val adRecordingRefusal: String? get() = container.adRecordings.refusal
-
-    /** Chaîne en cours, notée dans l'enregistrement d'analyse. */
-    fun noteAdRecordingChannel(name: String) = adVolume.noteChannel(name)
-
-    fun noteAdRecordingQuality(quality: String) = adVolume.noteQuality(quality)
-
     /** Repères connus du direct en cours, avec ce que la détection vient d'en apprendre. */
     private fun learnedAdMarks(): AdMarks {
         val learned = adVolume.marks()
@@ -845,9 +801,6 @@ internal class PlayerEngine(
     fun release() {
         releasePendingHandoff()
         saveAdMarks()
-        // Lecteur fermé (retour à l'accueil, autre chaîne choisie ailleurs) : l'enregistrement d'analyse continue, il
-        // reprendra avec la prochaine chaîne ouverte ; il s'arrête par les options du lecteur ou par Réglages › Son.
-        adVolume.detachRecording()
         exoPlayer?.let {
             it.removeListener(listener)
             it.removeAnalyticsListener(analytics)

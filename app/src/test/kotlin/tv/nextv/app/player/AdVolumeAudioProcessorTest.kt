@@ -249,11 +249,9 @@ class AdVolumeAudioProcessorTest {
     }
 
     @Test
-    fun `another quality of the same channel keeps the break, the sound lowered and the recording`() {
-        val recordings = AdRecordings(java.io.File.createTempFile("rec", "").also { it.delete(); it.mkdirs() }, "0.0.0-test", minMillis = 1_000)
+    fun `another quality of the same channel keeps the break and the sound lowered`() {
         picture = scene()
         play(60.0)
-        val recorder = recordings.start("TF1", control)!!
         nextSpot()
         play(20.0)
         nextSpot()
@@ -261,15 +259,11 @@ class AdVolumeAudioProcessorTest {
         assertTrue(control.attenuating)
         assertTrue(lowered < AMPLITUDE / 10)
         val guard = control.guard
-        val before = recorder.recordedMillis
         // Autre qualité de la même chaîne : rien ne repart de zéro (contrairement à une autre chaîne).
         control.continueStream()
         assertSame(guard, control.guard)
         assertTrue(control.attenuating)
         assertTrue("son toujours baissé", play(2.0) < AMPLITUDE / 10)
-        assertTrue(recorder.active)
-        assertTrue("horloge ${recorder.recordedMillis} après $before", recorder.recordedMillis in before + 1_500..before + 2_500)
-        recordings.stop()
     }
 
     @Test

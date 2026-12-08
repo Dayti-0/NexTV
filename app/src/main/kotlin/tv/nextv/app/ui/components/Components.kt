@@ -383,9 +383,9 @@ private const val FOCUS_READY_FRAMES = 12
  * donnait au premier élément en haut à gauche (en Streaming, le menu, qui s'ouvrait).
  */
 suspend fun holdInitialFocus(placed: () -> Boolean, request: () -> Unit) {
-    val keys = tv.nextv.app.StillWatching.inputCount
+    val keys = tv.nextv.app.RemoteInput.inputCount
     var start = -1L
-    while (!placed() && tv.nextv.app.StillWatching.inputCount == keys) {
+    while (!placed() && tv.nextv.app.RemoteInput.inputCount == keys) {
         request()
         val now = androidx.compose.runtime.withFrameNanos { it }
         if (start < 0) start = now

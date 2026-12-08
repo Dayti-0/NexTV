@@ -1,18 +1,21 @@
 package tv.nextv.core.sync
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okio.ByteString.Companion.encodeUtf8
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import tv.nextv.core.log.Logger
 import java.io.IOException
+import java.security.KeyPair
 import java.security.SecureRandom
 
 /**
@@ -71,9 +74,13 @@ data class SyncState(
     /** Autres télés du groupe, d'après leurs derniers dépôts. */
     val peers: List<SyncDevice> = emptyList(),
     val lastSyncAt: Long = 0,
-    /** Dernier dépôt de l'invitation du code du groupe par cette télé (0 : à refaire) et sa page ([SyncPairing.inviteBin]). */
+    /**
+     * Ancienne invitation permanente (jusqu'à 3.0.54) : dernier dépôt et page ([SyncPairing.legacyInviteBin]), et si elle
+     * a été effacée de filebin ([legacyInviteRemoved]).
+     */
     val inviteAt: Long = 0,
     val inviteGeneration: Int = 0,
+    val legacyInviteRemoved: Boolean = false,
 )
 
 /** Lecture et écriture de [SyncState] sur l'appareil (appels bloquants, faits hors du fil principal). */
@@ -93,14 +100,23 @@ data class SyncStatus(
     val running: Boolean = false,
 )
 
-/** Code du groupe affiché sur la télé : permanent, le même sur toutes les télés reliées. */
-data class SyncInvite(val code: String)
+/** Code affiché sur la télé : tiré au hasard, valable jusqu'à [expiresAt] (horloge de l'appareil), pour une seule télé. */
+data class SyncInvite(val code: String, val expiresAt: Long = Long.MAX_VALUE)
+
+/** Télé qui a saisi le code et demande à rejoindre le groupe : à accepter ou refuser sur la télé qui l'affiche. */
+data class PairRequest(val id: String, val name: String, val check: String)
 
 sealed interface JoinResult {
     data class Joined(val from: String, val applied: SyncApplied, val synced: Boolean) : JoinResult
 
-    /** Aucune invitation sous ce code (faute de frappe, ou groupe dont aucune télé n'a déposé l'invitation). */
+    /** Aucun code en cours sous ce numéro (faute de frappe, code expiré ou déjà utilisé). */
     data object UnknownCode : JoinResult
+
+    /** La télé qui affichait le code a refusé la demande. */
+    data object Refused : JoinResult
+
+    /** Pas de réponse avant la fin du code, ou code fermé sur l'autre télé. */
+    data object Expired : JoinResult
 
     data object AlreadyLinked : JoinResult
 
@@ -237,16 +253,19 @@ class TvSyncEngine(
             uploadedDigest = digest
             uploadedAt = now
         }
-        var inviteAt = start.inviteAt
-        var inviteGeneration = start.inviteGeneration
-        if (inviteAt == 0L || now - inviteAt >= REUPLOAD_MILLIS || generation != start.generation) {
-            try {
-                inviteGeneration = publishInvite(group, generation, inviteGeneration)
-                inviteAt = now
-            } catch (e: IOException) {
-                // Refait au passage suivant ; les documents, eux, sont à jour.
-                logger?.warn(TAG, "Invitation du groupe non déposée : ${e.message}")
+        // Ancienne invitation permanente (jusqu'à 3.0.54) : effacée de filebin, son code ne sert plus à rien.
+        var legacyRemoved = start.legacyInviteRemoved
+        if (!legacyRemoved) {
+            val code = SyncPairing.legacyCode(group)
+            for (page in 0..start.inviteGeneration + 1) {
+                try {
+                    relay.deleteBin(SyncPairing.legacyInviteBin(code, page))
+                } catch (e: IOException) {
+                    // Page déjà fermée par filebin : rien à effacer.
+                }
             }
+            legacyRemoved = true
+            logger?.info(TAG, "Ancienne invitation permanente effacée")
         }
         val before = state()
         val finished = before.copy(
@@ -259,8 +278,7 @@ class TvSyncEngine(
             uploadedAt = uploadedAt,
             peers = peers.values.sortedBy { it.name },
             lastSyncAt = now,
-            inviteAt = inviteAt,
-            inviteGeneration = inviteGeneration,
+            legacyInviteRemoved = legacyRemoved,
         )
         // Rien de neuf (le cas de presque tous les passages) : pas de réécriture du fichier, seulement l'heure en mémoire.
         if (finished.copy(lastSyncAt = before.lastSyncAt, peers = before.peers) == before && finished.peers.map { it.id } == before.peers.map { it.id }) {
@@ -275,54 +293,143 @@ class TvSyncEngine(
         return applied
     }
 
-    /**
-     * Dépose l'invitation du groupe sous son code, sur la page [inviteGeneration] ou la suivante si filebin l'a fermée.
-     * @return la page utilisée.
-     */
-    private suspend fun publishInvite(group: SyncGroup, generation: Int, inviteGeneration: Int): Int {
-        val code = SyncPairing.codeOf(group)
-        val bytes = SyncPairing.encodeInvite(group, deviceName(), code, generation)
-        var page = inviteGeneration
-        while (true) {
-            try {
-                relay.write(SyncPairing.inviteBin(code, page), SyncPairing.INVITE_FILE, bytes)
-                return page
-            } catch (e: SyncBinClosedException) {
-                if (page - inviteGeneration >= MAX_PAGE_SKIPS) throw e
-                page++
-            }
-        }
+    /** Code affiché en ce moment par cette télé (un seul à la fois) et ce qu'il faut pour répondre aux demandes. */
+    private class Hosting(val invite: SyncInvite, val keyPair: KeyPair, val offerPublic: ByteArray) {
+        val page = SyncPairing.pairBin(invite.code)
+        val seen = HashSet<String>()
+        val requests = HashMap<String, ByteArray>()
     }
 
+    @Volatile
+    private var hosting: Hosting? = null
+
     /**
-     * Code pour relier une autre télé (crée le groupe si cette télé n'en a pas encore). Le code ne change pas et
-     * n'expire pas : l'invitation est déposée tout de suite, puis redéposée par chaque télé du groupe.
+     * Nouveau code pour relier une autre télé (crée le groupe si cette télé n'en a pas encore), valable
+     * [SyncPairing.VALID_MILLIS] et pour une seule télé : l'offre est déposée, puis [awaitRequest] attend une demande.
+     * Le code précédent, s'il y en avait un, est fermé.
      * @throws IOException sans réseau.
      */
-    suspend fun createInvite(): SyncInvite = mutex.withLock {
-        var state = state()
-        val group = state.group ?: SyncGroup.create(random).also {
-            // Première télé du groupe : tout ce qu'elle a part au premier dépôt.
-            state = state.copy(group = it, document = SyncDocument(), base = SyncSnapshot(), joining = false, uploadedDigest = null, peers = emptyList())
+    suspend fun createInvite(): SyncInvite {
+        hosting?.let { closeInvite(it.invite) }
+        mutex.withLock {
+            var state = state()
+            if (state.group == null) {
+                // Première télé du groupe : tout ce qu'elle a part au premier dépôt.
+                state = state.copy(
+                    group = SyncGroup.create(random), document = SyncDocument(), base = SyncSnapshot(), joining = false,
+                    uploadedDigest = null, peers = emptyList(), legacyInviteRemoved = true,
+                )
+                save(state)
+            }
+            // Document de cette télé déposé tout de suite : l'autre télé trouve tout dès que sa demande est acceptée.
+            syncLocked()
+            if (mutableStatus.value.failedAt != 0L) throw IOException("Synchronisation impossible")
         }
-        // Invitation redéposée à coup sûr (page perdue entre-temps) avec le document de cette télé : l'autre télé
-        // trouve tout dès qu'elle a saisi le code, même si celle-ci est éteinte entre-temps.
-        save(state.copy(inviteAt = 0))
-        syncLocked()
-        if (mutableStatus.value.failedAt != 0L || state().inviteAt == 0L) throw IOException("Synchronisation impossible")
-        SyncInvite(SyncPairing.codeOf(group))
+        val keyPair = SyncPairing.newKeyPair(random)
+        val offerPublic = keyPair.public.encoded
+        repeat(CODE_ATTEMPTS) { attempt ->
+            val invite = SyncInvite(SyncPairing.newLinkCode(random), clock() + SyncPairing.VALID_MILLIS)
+            val offer = SyncPairing.Offer(offerPublic, deviceName(), invite.expiresAt)
+            try {
+                relay.write(SyncPairing.pairBin(invite.code), SyncPairing.OFFER_FILE, SyncPairing.encodeOffer(offer, invite.code))
+            } catch (e: SyncBinClosedException) {
+                // Page d'un ancien code déjà supprimée (filebin n'y écrit plus) : un autre code.
+                if (attempt == CODE_ATTEMPTS - 1) throw e
+                return@repeat
+            }
+            hosting = Hosting(invite, keyPair, offerPublic)
+            logger?.info(TAG, "Code de liaison affiché (valable ${SyncPairing.VALID_MILLIS / 60_000} min)")
+            return invite
+        }
+        throw IOException("Aucun code disponible")
     }
 
     /**
-     * Attend qu'une nouvelle télé rejoigne le groupe (tant que le code est affiché) : son document apparaît sur la page
-     * commune. Synchronise alors (par [syncNow]) et @return son nom.
+     * Attend qu'une télé saisisse le code [invite] (sa demande arrive sur la page du code).
+     * @return la demande, à accepter ou refuser par [answer] ; `null` quand le code a expiré ou a été fermé.
      */
-    suspend fun awaitNewTv(syncNow: suspend () -> Unit = { this.sync() }): String {
-        val known = mutex.withLock { state().peers.map { it.id }.toHashSet() }
-        val started = clock()
+    suspend fun awaitRequest(invite: SyncInvite): PairRequest? {
         while (true) {
-            // Code laissé longtemps à l'écran : la page est relue moins souvent.
-            delay(if (clock() - started < FAST_WAIT_MILLIS) pollMillis else SLOW_POLL_MILLIS)
+            val hosted = hosting?.takeIf { it.invite == invite } ?: return null
+            if (clock() >= invite.expiresAt) return null
+            val files = try {
+                relay.list(hosted.page)
+            } catch (e: IOException) {
+                delay(pollMillis)
+                continue
+            }
+            for (name in files.keys.sorted()) {
+                if (!name.startsWith(SyncPairing.REQUEST_PREFIX) || !name.endsWith(SyncPairing.FILE_SUFFIX) || !hosted.seen.add(name)) continue
+                val bytes = try {
+                    relay.read(hosted.page, name)
+                } catch (e: IOException) {
+                    hosted.seen -= name
+                    continue
+                } ?: continue
+                // Demande illisible avec le code : pas une télé qui l'a saisi, ignorée.
+                val request = SyncPairing.decodeRequest(bytes, invite.code) ?: continue
+                val id = name.removePrefix(SyncPairing.REQUEST_PREFIX).removeSuffix(SyncPairing.FILE_SUFFIX)
+                hosted.requests[id] = request.publicKey
+                return PairRequest(id, request.name.ifBlank { "?" }, SyncPairing.checkNumber(hosted.offerPublic, request.publicKey))
+            }
+            delay(pollMillis)
+        }
+    }
+
+    /**
+     * Répond à la demande [request] : acceptée, l'autre télé reçoit le groupe (chiffré pour elle seule) ; refusée, elle
+     * le lit. Le code est fermé dans les deux cas, une fois la réponse lue (ou au bout de [ANSWER_READ_MILLIS]).
+     * @return faux si la réponse n'a pas pu partir (pas de réseau, code déjà fermé).
+     */
+    suspend fun answer(invite: SyncInvite, request: PairRequest, accept: Boolean): Boolean {
+        val hosted = hosting?.takeIf { it.invite == invite } ?: return false
+        val requestPublic = hosted.requests[request.id] ?: return false
+        val answerFile = SyncPairing.answerFile(request.id)
+        try {
+            val key = SyncPairing.sharedKey(hosted.keyPair, requestPublic, hosted.offerPublic, requestPublic)
+            val state = mutex.withLock { state() }
+            val group = if (accept) state.group ?: return false else null
+            val answer = SyncPairing.Answer(group, state.generation, deviceName())
+            relay.write(hosted.page, answerFile, SyncPairing.encodeAnswer(answer, key))
+        } catch (e: IOException) {
+            return false
+        }
+        logger?.info(TAG, if (accept) "Demande de liaison acceptée" else "Demande de liaison refusée")
+        // L'autre télé supprime la page du code en lisant la réponse ; sinon, elle est supprimée d'ici peu après.
+        val until = clock() + ANSWER_READ_MILLIS
+        while (clock() < until) {
+            delay(pollMillis)
+            val files = try {
+                relay.list(hosted.page)
+            } catch (e: IOException) {
+                continue
+            }
+            // Réponse lue (l'autre télé supprime alors la page), ou demande retirée (l'autre télé a abandonné).
+            if (answerFile !in files || SyncPairing.requestFile(request.id) !in files) break
+        }
+        closeInvite(invite)
+        return true
+    }
+
+    /** Ferme le code [invite] (« Fermer le code », expiration, sortie de la page) : sa page est supprimée de filebin. */
+    suspend fun closeInvite(invite: SyncInvite) {
+        val hosted = hosting?.takeIf { it.invite == invite }
+        if (hosted != null) hosting = null
+        try {
+            relay.deleteBin(SyncPairing.pairBin(invite.code))
+        } catch (e: IOException) {
+            // Sans réseau : la page reste, mais elle ne contient rien de secret et plus personne n'y répond.
+        }
+    }
+
+    /**
+     * Attend qu'une nouvelle télé rejoigne le groupe : son document apparaît sur la page commune. Synchronise alors
+     * (par [syncNow]) et @return son nom.
+     */
+    suspend fun awaitNewTv(known: Set<String>? = null, syncNow: suspend () -> Unit = { this.sync() }): String {
+        val before = known?.toHashSet() ?: mutex.withLock { state().peers.map { it.id }.toHashSet() }
+        while (true) {
+            delay(pollMillis)
             val state = loaded ?: continue
             val group = state.group ?: continue
             val files = try {
@@ -333,43 +440,108 @@ class TvSyncEngine(
             val arrived = files.keys
                 .filter { it.startsWith(FILE_PREFIX) && it.endsWith(FILE_SUFFIX) }
                 .map { it.removePrefix(FILE_PREFIX).removeSuffix(FILE_SUFFIX) }
-                .filter { it != state.deviceId && it !in known }
+                .filter { it != state.deviceId && it !in before }
             if (arrived.isEmpty()) continue
             syncNow()
-            state().peers.firstOrNull { it.id !in known }?.let { return it.name.ifBlank { "?" } }
+            state().peers.firstOrNull { it.id !in before }?.let { return it.name.ifBlank { "?" } }
             // Document illisible (autre groupe, fichier abîmé) : plus attendu.
-            if (mutableStatus.value.failedAt == 0L) known += arrived
+            if (mutableStatus.value.failedAt == 0L) before += arrived
         }
     }
 
-    /** Rejoint le groupe avec le code affiché sur une de ses télés (même éteinte depuis), puis synchronise. */
-    suspend fun join(code: String): JoinResult = mutex.withLock {
-        var found: Pair<SyncPairing.Invite, Int>? = null
-        try {
-            for (page in 0..MAX_PAGE_SKIPS) {
-                val bytes = relay.read(SyncPairing.inviteBin(code, page), SyncPairing.INVITE_FILE) ?: continue
-                val decoded = SyncPairing.decodeInvite(bytes, code) ?: continue
-                found = decoded to page
-                break
-            }
+    /** Autres télés du groupe connues en ce moment (identifiants), pour [awaitNewTv]. */
+    suspend fun peerIds(): Set<String> = mutex.withLock { state().peers.map { it.id }.toSet() }
+
+    /**
+     * Demande à rejoindre le groupe de la télé qui affiche [code] : la demande y apparaît, avec le nombre de
+     * vérification que reçoit aussi [onWaiting] ; on l'accepte là-bas, puis cette télé synchronise. Attend la réponse
+     * au plus [SyncPairing.VALID_MILLIS].
+     */
+    suspend fun join(code: String, onWaiting: suspend (check: String) -> Unit = {}): JoinResult {
+        val page = SyncPairing.pairBin(code)
+        val offer = try {
+            relay.read(page, SyncPairing.OFFER_FILE)
         } catch (e: IOException) {
-            return@withLock JoinResult.Offline
+            return JoinResult.Offline
+        }?.let { SyncPairing.decodeOffer(it, code) } ?: return JoinResult.UnknownCode
+        val start = clock()
+        // Horloges des deux télés à quelques minutes près : seul un code nettement expiré est refusé d'ici.
+        if (offer.expiresAt + CLOCK_TOLERANCE_MILLIS < start) return JoinResult.UnknownCode
+        val keyPair = SyncPairing.newKeyPair(random)
+        val requestPublic = keyPair.public.encoded
+        val id = randomText(random, 12)
+        try {
+            relay.write(page, SyncPairing.requestFile(id), SyncPairing.encodeRequest(SyncPairing.Request(requestPublic, deviceName()), code))
+        } catch (e: SyncBinClosedException) {
+            return JoinResult.UnknownCode
+        } catch (e: IOException) {
+            return JoinResult.Offline
         }
-        val (decoded, invitePage) = found ?: return@withLock JoinResult.UnknownCode
-        val group = decoded.group
-        val previous = state()
-        if (previous.group == group) return@withLock JoinResult.AlreadyLinked
-        previous.group?.let { old -> runCatching { relay.deleteFile(pageOf(old, previous.generation), fileName(previous.deviceId)) } }
-        // Invitation qui vient d'être lue : déjà en place, pas à redéposer tout de suite.
-        save(
-            SyncState(
-                deviceId = previous.deviceId, group = group, generation = decoded.generation, joining = true,
-                inviteAt = clock(), inviteGeneration = invitePage,
-            ),
-        )
-        merged.clear()
-        val applied = syncLocked()
-        JoinResult.Joined(decoded.from, applied ?: SyncApplied(), synced = mutableStatus.value.failedAt == 0L)
+        val key = try {
+            SyncPairing.sharedKey(keyPair, offer.publicKey, offer.publicKey, requestPublic)
+        } catch (e: SyncFormatException) {
+            return JoinResult.UnknownCode
+        }
+        var answer: SyncPairing.Answer? = null
+        try {
+            onWaiting(SyncPairing.checkNumber(offer.publicKey, requestPublic))
+            var missingOffer = 0
+            while (answer == null) {
+                delay(pollMillis)
+                if (clock() - start > SyncPairing.VALID_MILLIS) {
+                    withdraw(page, id)
+                    return JoinResult.Expired
+                }
+                val files = try {
+                    relay.list(page)
+                } catch (e: IOException) {
+                    continue
+                }
+                if (SyncPairing.OFFER_FILE !in files) {
+                    // Code fermé sur l'autre télé (ou expiré) sans réponse : vérifié deux fois, filebin peut hésiter.
+                    if (++missingOffer >= 2) return JoinResult.Expired
+                    continue
+                }
+                missingOffer = 0
+                if (SyncPairing.answerFile(id) !in files) continue
+                val bytes = try {
+                    relay.read(page, SyncPairing.answerFile(id))
+                } catch (e: IOException) {
+                    continue
+                } ?: continue
+                // Réponse illisible avec la clé de la liaison : pas celle de l'autre télé, ignorée.
+                answer = SyncPairing.decodeAnswer(bytes, key)
+            }
+        } catch (e: CancellationException) {
+            // « Annuler » : la demande est retirée, l'autre télé n'a plus rien à accepter.
+            withContext(NonCancellable) { withdraw(page, id) }
+            throw e
+        }
+        // Réponse lue : le code est fermé pour tout le monde.
+        try {
+            relay.deleteBin(page)
+        } catch (e: IOException) {
+            // L'autre télé le fermera elle-même.
+        }
+        val group = answer.group ?: return JoinResult.Refused
+        return mutex.withLock {
+            val previous = state()
+            if (previous.group == group) return@withLock JoinResult.AlreadyLinked
+            previous.group?.let { old -> runCatching { relay.deleteFile(pageOf(old, previous.generation), fileName(previous.deviceId)) } }
+            save(SyncState(deviceId = previous.deviceId, group = group, generation = answer.generation, joining = true, legacyInviteRemoved = true))
+            merged.clear()
+            val applied = syncLocked()
+            JoinResult.Joined(answer.from, applied ?: SyncApplied(), synced = mutableStatus.value.failedAt == 0L)
+        }
+    }
+
+    /** Retire la demande [id] de la page du code (abandon, expiration). */
+    private suspend fun withdraw(page: String, id: String) {
+        try {
+            relay.deleteFile(page, SyncPairing.requestFile(id))
+        } catch (e: IOException) {
+            // Sans réseau : la demande expire avec le code.
+        }
     }
 
     /** Détache cette télé du groupe : elle garde tout ce qu'elle a, les autres ne la voient plus. */
@@ -387,11 +559,16 @@ class TvSyncEngine(
         const val FILE_SUFFIX = ".bin"
         const val POLL_MILLIS = 3_000L
 
-        /** Attente d'une nouvelle télé : page relue toutes les [POLL_MILLIS] pendant 10 min, puis chaque minute. */
-        const val FAST_WAIT_MILLIS = 10 * 60_000L
-        const val SLOW_POLL_MILLIS = 60_000L
+        /** Réponse à une demande de liaison : la page du code est supprimée une fois lue, ou au bout de ce temps. */
+        const val ANSWER_READ_MILLIS = 2 * 60_000L
 
-        /** Dépôt (document, invitation) refait au moins tous les 3 jours : filebin garde la page 7 jours après le dernier. */
+        /** Écart d'horloge toléré entre deux télés pour la fin d'un code. */
+        const val CLOCK_TOLERANCE_MILLIS = 5 * 60_000L
+
+        /** Codes essayés quand la page d'un code tiré au hasard est déjà fermée par filebin. */
+        const val CODE_ATTEMPTS = 3
+
+        /** Dépôt du document refait au moins tous les 3 jours : filebin garde la page 7 jours après le dernier. */
         const val REUPLOAD_MILLIS = 3L * 24 * 60 * 60_000L
 
         fun fileName(deviceId: String) = "$FILE_PREFIX$deviceId$FILE_SUFFIX"
@@ -435,6 +612,7 @@ object SyncStateCodec {
             .put("lastSyncAt", state.lastSyncAt)
             .put("inviteAt", state.inviteAt)
             .put("inviteGeneration", state.inviteGeneration)
+            .put("legacyInviteRemoved", state.legacyInviteRemoved)
             .put(
                 "peers",
                 JSONArray(state.peers.map { JSONObject().put("id", it.id).put("name", it.name).put("app", it.app).put("at", it.at) }),
@@ -462,6 +640,7 @@ object SyncStateCodec {
             lastSyncAt = root.optLong("lastSyncAt"),
             inviteAt = root.optLong("inviteAt"),
             inviteGeneration = root.optInt("inviteGeneration"),
+            legacyInviteRemoved = root.optBoolean("legacyInviteRemoved"),
             peers = root.optJSONArray("peers")?.let { array ->
                 (0 until array.length()).mapNotNull { i ->
                     array.optJSONObject(i)?.let { SyncDevice(it.optString("id"), it.optString("name"), it.optString("app"), it.optLong("at")) }

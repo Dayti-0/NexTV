@@ -4,6 +4,14 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.55
+- Télés reliées : le code affiché ne sert plus qu'une fois, pour une seule télé, et n'est valable que 10 minutes ; il disparaît dès qu'il a servi, qu'il est fermé ou qu'on quitte les réglages
+- Télés reliées : la télé qui affiche le code doit accepter la demande (« Accepter » / « Refuser ») ; les deux télés montrent le même nombre de vérification, à comparer avant d'accepter
+- Télés reliées : l'ancien code permanent est effacé et ne marche plus ; pour relier une nouvelle télé, les deux doivent avoir cette version
+- Réglages › Réseau : nouvelle carte « VPN », qui indique si un VPN est connecté sur la télé (mis à jour en direct) et ouvre l'application VPN installée, ou les réglages VPN de la télé
+- Enregistrements pour l'analyse des pubs retirés, avec l'envoi automatique sur Internet : plus rien n'est envoyé ; les anciens enregistrements restés sur la télé sont effacés
+- Musique des pubs depuis le téléphone : l'adresse à ouvrir s'affiche aussi en QR code
+
 ## 3.0.54
 - Atlas : l'application retrouve toute seule le serveur du compte, comme King et Iron (elle s'enregistre auprès d'Atlas comme l'application d'origine) ; une playlist Atlas suit un changement de serveur sans rien toucher
 

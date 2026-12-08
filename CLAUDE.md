@@ -24,6 +24,9 @@ Application IPTV Android en Kotlin / Jetpack Compose (Media3). Elle s'appelait N
 - Autonomie (1/12/2026, « attends pas que je te dise vas-y, travaille seul ») : corrections et améliorations de NixTV
   demandées par l'utilisateur (défauts vus sur les télés, demandes du lanceur NixTV Home), se font et se publient sans
   attendre son accord. Rester prudent pour ce qui touche hors du dépôt (télés).
+- Appli partagée (8/12/2026) : l'utilisateur va la donner à d'autres personnes. Rien ne doit partir sur un serveur sans
+  que la personne le demande ou le comprenne (enregistrements d'analyse et leur envoi sur filebin retirés en 3.0.55, à sa
+  demande) ; rien d'affiché qui fasse croire à ce qui n'existe pas (refusé : un faux bouton VPN qui simulait une connexion).
 - Abonnements : une connexion par abonnement, et un abonnement par télé (box et Fire TV ont chacune le leur, dit par
   l'utilisateur le 1/12/2026) : une lecture sur une télé ne coupe pas l'autre, mais deux lectures sur la même télé, si.
 - Plusieurs sessions Claude travaillent parfois en même temps sur `main` (une autre a publié 0.2.232-0.2.236 dans la nuit
@@ -130,8 +133,8 @@ Commandes :
   la lire par ADB (`logcat -d -s NixTV/Fichiers`).
 - Clé USB : jamais d'accès aux fichiers d'une clé (création de dossier, fichier d'essai, place libre, liste) sur le fil
   principal : sur la box, `mkdirs` sur la clé a bloqué l'ouverture des Réglages plus de 5 s (ANR, 0.2.161). Les
-  emplacements sont relus en arrière-plan (`AdRecordings.locations`, `AppContainer.refreshAdPlacesInBackground`) ; le fil
-  principal lit `knownLocations` / `AdMusicLibrary.knownTracks`.
+  musique des clés est relue en arrière-plan (`AdMusicLibrary.refresh`, `AppContainer.refreshAdPlacesInBackground`) ; le fil
+  principal lit `AdMusicLibrary.knownTracks`.
 - Base Room : augmenter `NexTvDatabase.VERSION` demande d'ajouter la migration à `MIGRATIONS` et le schéma
   `app/schemas/…json` au dépôt (`MigrationsTest` le vérifie). Sans migration, l'application ne démarre plus.
 - Ne jamais donner une autre surface au décodeur d'un lecteur en cours (`setVideoSurfaceView` d'une autre vue) : sur
@@ -239,6 +242,12 @@ Commandes :
   secours). VLC n'utilise pas ces DNS (celui de l'appareil). Essais : `DnsProviderTest`, `PlaylistDnsRescueTest`,
   `PlayerViewModelTest.aServerSentToAWrongAddressIsReopenedWithAnotherDns` (nom en `.localhost` : 127.0.0.2 = page de blocage,
   127.0.0.1 = bon serveur, même porte ; `HttpClientProvider.useResolvers`).
+- VPN (3.0.55, Réglages › Réseau, carte en tête : `ui/settings/Vpn.kt`) : seulement l'état réel donné par le système
+  (`Vpn.active` : réseau par défaut de NixTV avec `TRANSPORT_VPN`, suivi par `registerDefaultNetworkCallback`), « VPN
+  connecté » / « Aucun VPN connecté » (l'utilisateur trouve « NixTV passe par lui » enfantin) et « VPN connecté · … » dans
+  le résumé de la page ; applis VPN = services `android.net.VpnService` (`<queries>` du manifeste), relues au retour dans
+  les réglages ; « Ouvrir <appli> » (écran télé, sinon téléphone) ou « Réglages VPN de la télé » (`ACTION_VPN_SETTINGS`,
+  sinon réglages réseau). Essais : `VpnTest`.
 - Actualisations automatiques (playlist, guide) : `RefreshController` (dans `AppContainer.kt`) avec `background = true`
   passe par `BackgroundWork` : rien pendant qu'un lecteur est ouvert (`AppContainer.playbackOpen`), une actualisation
   en cours est abandonnée quand une lecture démarre et refaite après. Mémoire tampon : `PlayerFactory.loadControl()`
@@ -423,10 +432,17 @@ Commandes :
   chaque télé garde son compte, une seule connexion par abonnement), `TvSyncEngine` (chaque télé dépose son document
   complet chiffré AES-GCM `tv-<id>.bin` sur la page filebin du groupe `nixtv-sync-…`, et fusionne ceux des autres ;
   page fermée par filebin — 7 jours sans dépôt ou supprimée, 405 — : page suivante `…-1`, redépôt tous les 3 jours),
-  `SyncPairing` (0.2.226 : code du groupe permanent à 8 chiffres, `codeOf` = tiré de la clé du groupe, le même sur toutes
-  ses télés ; invitation chiffrée sur `nixtv-link-<sha256 du code>`, `-1`, `-2`… quand filebin a fermé la page, redéposée
-  par chaque télé tous les 3 jours, `SyncState.inviteAt` ; pas de réponse : la télé qui affiche le code voit arriver les
-  autres sur la page du groupe, `awaitNewTv`. Avant, code de 10 min supprimé dès la sortie de l'écran : « code inconnu »). Appli : `data/sync/RoomSyncLocal` (lecture / écriture des bases et réglages ; playlist ajoutée
+  `SyncPairing` (3.0.55, demande du 8/12/2026 « sécuriser à 1000 % » : code à 8 chiffres tiré au hasard à chaque
+  « Afficher le code », valable 10 min (`VALID_MILLIS`) et pour une seule télé ; page `nixtv-pair-<sha256 du code>` :
+  `offre.bin` (clé publique ECDH P-256 de la télé qui affiche, chiffrée avec une clé tirée du code), `demande-<id>.bin`
+  (clé publique de celle qui saisit + son nom), `reponse-<id>.bin` (groupe chiffré avec la clé ECDH commune, ou refus) ;
+  nombre de vérification à 6 chiffres tiré des deux clés publiques, affiché sur les deux télés ; rien n'est relié avant
+  « Accepter » (`TvSyncEngine.createInvite` / `awaitRequest` / `answer` / `closeInvite`, `join(code, onWaiting)`) ; page
+  supprimée après la réponse, à l'expiration, à « Fermer le code » ou en quittant les réglages (`TvLinkController`,
+  `NonCancellable`) ; « Annuler » retire la demande. L'ancien code permanent (0.2.226 → 3.0.54, `legacyCode`,
+  `nixtv-link-…`) est effacé de filebin par chaque télé à sa première synchronisation (`SyncState.legacyInviteRemoved`) :
+  les deux télés doivent avoir 3.0.55 pour se relier. Essais : `TvSyncEngineTest`, `TvLinkControllerTest` (deux télés en
+  mémoire), `TvLinkFocusTest`). Appli : `data/sync/RoomSyncLocal` (lecture / écriture des bases et réglages ; playlist ajoutée
   seulement à une télé sans ce fournisseur, jamais retirée ailleurs ; réglages propres à l'appareil :
   `SettingsRepository.DEVICE_ONLY`), `TvSync` (quand : 5 s après un changement, fin de lecture, retour dans l'appli,
   toutes les 5 min ; jamais pendant une lecture), `EncryptedSyncStateStore` (`files/sync`), écran `ui/settings/TvLink.kt`.
@@ -534,10 +550,9 @@ Commandes :
 - Fire TV : au bout d'environ 4 h sans touche, Amazon affiche « Vous regardez toujours ? »
   (`com.amazon.stillwatching/.AreYouStillWatchingActivity`) ; sans réponse, retour à l'accueil Amazon 3 min plus tard (le
   lecteur de NixTV s'arrête, l'enregistrement d'analyse se détache), puis veille 20 min après (`sleep_timeout` = 1200000).
-  Vu le 29/11/2026 à 2 h 15 et 11 h 51 (12 coups de midi perdus). Le réglage n'existe pas sur la Fire TV. Depuis 3.0.8
-  (`StillWatching`, `NexTvApplication` : `comeBack`) : pendant un enregistrement d'analyse, NixTV renvoyé à l'arrière-plan
-  sans touche depuis 3 h (dernière touche notée par `MainActivity.dispatchKeyEvent`), écran allumé, Android 9 ou avant →
-  revient au premier plan 5 s plus tard. Box (VLC sur TF1, 5 min,
+  Vu le 29/11/2026 à 2 h 15 et 11 h 51 (12 coups de midi perdus). Le réglage n'existe pas sur la Fire TV. Le retour
+  au premier plan pendant un enregistrement d'analyse (3.0.8, `StillWatching`) est parti avec les enregistrements en
+  3.0.55 ; reste `RemoteInput` (dernière touche, notée par `MainActivity.dispatchKeyEvent`). Box (VLC sur TF1, 5 min,
   3.0.3) : aucune ligne `NixTV/Fichiers` (moins de 300 fichiers ouverts) : fuite du 28/11 pas reproduite ainsi.
 - « Baisser le son des pubs » (direct et replay seulement, jamais un film : `PlayerEngine.adBreaks`) :
   `core/audio/AdVolumeGuard.kt` reconnaît les **jonctions** entre deux pubs — un silence complet pendant lequel l'image
@@ -570,46 +585,17 @@ Commandes :
   des secondes de pub baissées, ~14 s de programme en trop, ouverture 4 et 10 s après le début. Le 15/11/2026 sur RMC Story
   / Découverte / Life : sans renfort 81 % des secondes de pub baissées (délai moyen 21 s), avec les repères 100 %. Les
   baisses « à tort » restantes, vues sur les images, étaient des bandes-annonces de la chaîne entre deux programmes.
-- Enregistrement d'analyse fait sur l'appareil (0.2.154) : options du lecteur › « Enregistrer pour l'analyse des pubs »
-  (`AdRecordings` / `AdRecorder`, sans limite de durée jusqu'à l'arrêt, un dossier par enregistrement servi en `.zip`
-  fabriqué à la volée ; format 3 (0.2.161, ~27 Mo/h, fichiers coupés à 27 Mo : l'utilisateur ne peut envoyer que
-  30 Mo) : `levels.bin` (carré moyen, durée), `prints.bin` (empreintes du son au lieu du son), `frames.bin` en JPEG
-  (« J » petites images, « C » les 4 coins du logo de 133 × 65 — un point de plus que `LogoWatcher`, sinon faux bord
-  appris comme logo —, « T » vignette 160 × 90 toutes les 5 s pour relever les pubs à l'œil),
-  `events.tsv` avec « ouverture » / « fermeture » et leur raison, « jonction », « empreinte », « flux » (changement de
-  chaîne : détection repartie de zéro, horloge mise bout à bout), « chaine »), envoyé sur filebin (voir plus bas ; le
-  téléchargement par le téléphone a été retiré en 0.2.169, le petit serveur local ne sert plus qu'à la musique). Emplacement au choix (0.2.157) :
-  mémoire de l'appareil ou clé USB (`removableRecordingPlaces` : dossier de l'appli sur chaque volume amovible,
-  `getExternalFilesDirs`, sans autorisation ; à défaut, Android 11+, dossier `NixTV/` à la racine avec « Accès à tous les
-  fichiers » `MANAGE_EXTERNAL_STORAGE`, `allFilesAccessIntent` ; `describeStorage` liste les volumes vus pour la photo ;
-  réglage `ad_recordings_location` = identifiant du volume). Essai « Enregistrement automatique » (0.2.158,
-  `PlayerViewModel.toggleAutoRecording`) : zappe dans la liste d'origine toutes les 30 min (pas pendant une baisse, au
-  plus +10 min ; 1 min si la chaîne est en erreur), écran gardé allumé ; ouvert depuis « Toutes les chaînes », il suit
-  `AUTO_TNT_NUMBERS` (chaînes à pub, `TntChannels`). Choix (0.2.169, `pickAutoChannel`) : la chaîne la moins enregistrée
-  (`AdTestedChannels`, fichier `files/ad_tested.tsv`, clé = numéro TNT ; `ANALYZED` = minutes déjà analysées par Claude,
-  à augmenter après chaque analyse), celles en erreur en dernier ; dès le lancement si la chaîne en cours est connue
-  de 10 min de plus (`autoStart`). Fichiers coupés à 27 Mo ou 2 h
-  (`splitAdRecording`). L'enregistrement survit à la fermeture du lecteur (0.2.162 : `PlayerEngine.release` le
-  détache, `startAdWatch` le rattache au lecteur suivant via `AdVolumeControl.attach`) ; arrêt aussi dans Réglages ;
-  moins de 15 min (`AD_RECORDING_MIN_MILLIS`) : pas gardé. Autre qualité de la même chaîne (0.2.163, `channelKey` de
-  `PlayerEngine.play` = `variantKey` de la chaîne choisie) : `AdVolumeControl.continueStream` garde la détection (page
-  en cours, logo, horloge) et l'enregistrement ; seuls les repères du flux sont relus. Pendant un enregistrement (0.2.177,
-  `AppContainer.analysisRecording`) : moins bonne version de la chaîne (`channelStart`, `ChannelStart.analysis`, sans
-  remontée ni « qualité qui a fonctionné »), qualité visée rétablie à l'arrêt (`PlayerViewModel.followAnalysisQuality`). Le rejouer : `AdDeviceReplayTool` (`AD_DEVICE`,
-  `AD_PRINTS`, `AD_IMAGES=10` écrit une image par 10 s pour relever les pages de pub à l'œil dans `<nom>.truth.tsv`).
-  C'est la seule façon de mesurer TF1, M6 et France Télévisions (pas de flux lisible d'ici, même avec un compte).
-  Envoi automatique (0.2.167, réglage « Envoyer les enregistrements sur filebin », `AdUploads`) : chaque enregistrement
-  terminé part en `.zip` sur `https://filebin.net/nixtv-…` (page tirée au hasard, `adUploadBin`), supprimé de l'appareil
-  quand la réponse de filebin confirme la taille (0.2.168), sinon marqué `.envoye` ; l'utilisateur donne l'adresse de la page (Réglages › Son › Enregistrements, avec QR code ; page tirée au premier
-  lancement, envoi toujours actif depuis 0.2.169), la lire avec `Accept: application/json` puis télécharger les fichiers
-  (ne jamais écrire l'adresse d'une page dans le dépôt, public). Zip « stocké » mesuré exactement avant l'envoi
-  (`StoredZip`). Page fermée par filebin (une semaine sans envoi, réponse 405 ; sa liste répond alors 404 avec l'agent
-  de curl) : depuis 3.0.2 l'appli passe à `<page>-1`, `-2`… (`AdUploads.nextBin`, gardée dans les réglages) ;
-  `tools/ad_fetch.py` parcourt ces pages jusqu'à la première jamais utilisée (`created_at` en 0001). Avant, la Fire TV
-  gardait tout depuis le 24/11/2026.
+- Enregistrement d'analyse fait sur l'appareil (0.2.154 → 3.0.54) : **retiré en 3.0.55** (8/12/2026, appli partagée :
+  rien ne doit partir sur un serveur), avec l'enregistrement automatique (zapping toutes les 30 min), l'envoi sur filebin
+  (`AdUploads`), le choix de l'emplacement, la moins bonne qualité pendant l'enregistrement et la commande `/analyse`
+  (`tools/ad_fetch.py`, `ad_sheets.py`, `ad_errors.py`). Au lancement, `AppContainer.start` efface `files/ad_recordings`,
+  `files/ad_tested.tsv` et les réglages `SettingsRepository.RETIRED` (aussi dans `OBSOLETE` : jamais synchronisés ni
+  exportés). Restent pour les anciens enregistrements : `AdDeviceReplayTool`, `AdReplayTool`, vérités `tools/ad_truth/`.
+  Ne pas remettre d'enregistrement ou d'envoi sans demande explicite.
 - Musique pendant les pubs (0.2.159, réglage « Pendant les pubs » `AdSound` : baisser / radio / ma musique) :
   `player/AdMusic.kt` (`AdRadios` Radio France sans pub, `AdMusicLibrary` dossier `files/ad_music` rempli depuis le
-  téléphone par `PUT …/musique/<nom>` sur le serveur local d'`AdRecordings.Share`, plus `NixTV/musique` des clés USB,
+  téléphone par `PUT …/musique/<nom>` sur le serveur local `AdMusicShare` (réseau de la maison, code dans l'adresse, QR
+  code), plus `NixTV/musique` des clés USB (Android 11+ : « Accès à tous les fichiers », ligne `settings_ad_music_usb_allow`),
   `AdMusicPlayer` second ExoPlayer sans focus audio, fondus) ; branché par `PlayerViewModel.updateAdMusic` (boucle de
   0,5 s) ; `AdVolumeControl.muteAds` coupe la chaîne au lieu de −24 dB. « Ce n'est pas une pub » :
   `AdVolumeGuard.dismiss` (3 min sans nouvelle page, les repères du flux décident toujours).
@@ -625,9 +611,8 @@ Commandes :
 - Journée du 16/11/2026 (box en automatique 0.2.166 → 0.2.169, Fire TV sur M6 ; 6 h) : appareil 83 % des secondes de pub
   baissées (fichiers avec décisions), programme à tort surtout sur France 2 (météo, jeu) par « logo parti depuis 20 s » :
   0.2.171 referme une telle page sans jonction en 30 s (`LOGO_ONLY_HOLD_MILLIS`) et ne la rouvre plus ainsi 15 min
-  (`LOGO_ONLY_PAUSE_MILLIS`) ; rejeu sur 20 h : programme à tort 1010 → 676 s, pubs baissées 79 → 78 %. Analyse :
-  commande `/analyse` (`.claude/skills/analyse`, outils `tools/ad_fetch.py`, `ad_sheets.py`, `ad_errors.py`, vérités dans
-  `tools/ad_truth/`).
+  (`LOGO_ONLY_PAUSE_MILLIS`) ; rejeu sur 20 h : programme à tort 1010 → 676 s, pubs baissées 79 → 78 %. (Commande
+  `/analyse` retirée en 3.0.55 ; vérités dans `tools/ad_truth/`.)
 - Soir du 16/11/2026 (box : CNews, LCI, T18, Novo19 ; Fire TV : M6, RMC Sport / Eurosport ; 3 h, appli 0.2.169) : appareil
   92 % des secondes de pub baissées, 105 s de programme à tort (80 s sur LCI, « logo parti » : corrigé par 0.2.171). Rejeu des
   11 fichiers encore sur filebin avec le code 0.2.171 : 85 % baissées, programme à tort 411 → 105 s. Le rejeu ne sait pas ce

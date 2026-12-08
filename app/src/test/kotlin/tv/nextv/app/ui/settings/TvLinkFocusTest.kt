@@ -30,6 +30,7 @@ import org.robolectric.annotation.Config
 import tv.nextv.app.screenshots.SampleData
 import tv.nextv.app.ui.theme.NexTvTheme
 import tv.nextv.app.ui.theme.ThemeStyle
+import tv.nextv.core.sync.PairRequest
 import tv.nextv.core.sync.SyncDevice
 import tv.nextv.core.sync.SyncInvite
 import tv.nextv.core.sync.SyncStatus
@@ -119,5 +120,55 @@ class TvLinkFocusTest {
         assertEquals(1, unlinked)
         assertEquals("Afficher le code", focusedText())
         assertTrue(texts(compose.onRoot().fetchSemanticsNode()).any { it.startsWith("Cette télé n'est reliée") })
+    }
+
+    @Test
+    fun `a request takes the focus, and the answer gives it back to the code button`() {
+        var link by mutableStateOf(
+            TvLinkUi(
+                status = SyncStatus(linked = true, lastSyncAt = SampleData.NOW),
+                invite = SyncInvite("12345678", expiresAt = SampleData.NOW + 5 * 60_000L),
+            ),
+        )
+        val answers = mutableListOf<Boolean>()
+        compose.setContent {
+            NexTvTheme(ThemeStyle.NIGHT) {
+                SettingsContent(
+                    state = SampleData.settings,
+                    snackbarHostState = remember { SnackbarHostState() },
+                    onBack = {},
+                    onPlaylists = {},
+                    onRefreshPlaylist = {},
+                    onRefreshGuide = {},
+                    onAutoQuality = {},
+                    onSaveTmdbKey = {},
+                    onClearTmdbKey = {},
+                    onProxy = {},
+                    tvLink = link,
+                    tvLinkActions = TvLinkActions(
+                        onAnswer = { accept ->
+                            answers += accept
+                            link = link.copy(invite = null, request = null, busy = true)
+                        },
+                    ),
+                    now = SampleData.NOW,
+                    initialPage = SettingsPage.LINK,
+                )
+            }
+        }
+        compose.waitForIdle()
+        press(Key.DirectionRight)
+        assertTrue(texts(compose.onRoot().fetchSemanticsNode()).any { it.startsWith("Valable jusqu'à") })
+
+        // L'autre télé a saisi le code : la demande prend la sélection, sur « Accepter ».
+        link = link.copy(request = PairRequest("a1", "Chambre", "482913"))
+        compose.waitForIdle()
+        assertEquals("Accepter", focusedText())
+        assertTrue(texts(compose.onRoot().fetchSemanticsNode()).contains("482 913"))
+        press(Key.DirectionRight)
+        assertEquals("Refuser", focusedText())
+        press(Key.Enter)
+        assertEquals(listOf(false), answers)
+        assertEquals("Afficher le code", focusedText())
     }
 }
