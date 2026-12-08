@@ -136,6 +136,10 @@ jobs:
           # Adresses où les applis d'origine demandent leurs serveurs du moment (suivi des changements de serveur).
           NEXTV_IRON_HOST_LOOKUP: ${{ secrets.NEXTV_IRON_HOST_LOOKUP }}
           NEXTV_KING_HOST_LOOKUP: ${{ secrets.NEXTV_KING_HOST_LOOKUP }}
+          # Demande signée « getappdns » de King (sel + identifiants d'API du panneau) : recherche de serveur en direct.
+          NEXTV_KING_LOOKUP_USER: ${{ secrets.NEXTV_KING_LOOKUP_USER }}
+          NEXTV_KING_LOOKUP_PASS: ${{ secrets.NEXTV_KING_LOOKUP_PASS }}
+          NEXTV_KING_LOOKUP_SALT: ${{ secrets.NEXTV_KING_LOOKUP_SALT }}
           # Serveurs du fournisseur Atlas Pro (onglet « Atlas »), de la même façon. Vide : pas d'onglet « Atlas ».
           NEXTV_ATLAS_SERVERS: ${{ secrets.NEXTV_ATLAS_SERVERS }}
           # Conversion d'un code d'activation Atlas en identifiant + mot de passe (panneau du revendeur).

@@ -56,6 +56,12 @@ android {
         buildConfigField("String", "IRON_HOST_LOOKUP", "\"${lookup("NEXTV_IRON_HOST_LOOKUP")}\"")
         buildConfigField("String", "KING_HOST_LOOKUP", "\"${lookup("NEXTV_KING_HOST_LOOKUP")}\"")
         buildConfigField("String", "ATLAS_HOST_LOOKUP", "\"${lookup("NEXTV_ATLAS_HOST_LOOKUP")}\"")
+        // Demande signée « getappdns » de King (sel et identifiants d'API du panneau ; secrets CI, jamais dans le dépôt
+        // public). Les trois ensemble : King cherche ses serveurs en direct comme l'application d'origine. Vides : King
+        // garde ses serveurs intégrés (`KING_SERVERS`).
+        buildConfigField("String", "KING_LOOKUP_USER", "\"${lookup("NEXTV_KING_LOOKUP_USER")}\"")
+        buildConfigField("String", "KING_LOOKUP_PASS", "\"${lookup("NEXTV_KING_LOOKUP_PASS")}\"")
+        buildConfigField("String", "KING_LOOKUP_SALT", "\"${lookup("NEXTV_KING_LOOKUP_SALT")}\"")
         // Conversion d'un code Atlas en identifiant/mot de passe (panneau WHMCS ActivationCoder) : adresse et clés
         // dans les secrets CI `NEXTV_ATLAS_ACTIVATION`, `NEXTV_ATLAS_API_USER`, `NEXTV_ATLAS_API_PASS` (jamais dans le
         // dépôt public). Vides : l'onglet Atlas ne demande que l'identifiant et le mot de passe.

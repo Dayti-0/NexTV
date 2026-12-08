@@ -4,8 +4,10 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * Serveurs du moment des fournisseurs intégrés (King, Iron TV), comme leurs applications d'origine : NixTV demande à
@@ -68,7 +70,7 @@ class ProviderHosts(
     suspend fun refresh(): Boolean = withContext(Dispatchers.IO) {
         var changed = false
         for (provider in followed) {
-            val announced = runCatching { announcedServers(fetch(provider.hostLookup)) }.getOrDefault(emptyList())
+            val announced = runCatching { announcedServers(fetch(provider)) }.getOrDefault(emptyList())
             if (announced.isEmpty()) continue
             checkedAt[provider.defaultName] = clock()
             if (provider.adopt(announced)) changed = true
@@ -77,8 +79,13 @@ class ProviderHosts(
         changed
     }
 
-    private fun fetch(url: String): String {
-        val request = Request.Builder().url(url).build()
+    private fun fetch(provider: IntegratedProvider): String {
+        val recipe = provider.signedLookup
+        val request = if (recipe != null) {
+            signedDnsRequest(provider.hostLookup, recipe)
+        } else {
+            Request.Builder().url(provider.hostLookup).build()
+        }
         val quick = client().newBuilder().callTimeout(LOOKUP_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
         quick.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return ""
@@ -89,6 +96,31 @@ class ProviderHosts(
                 source.buffer.readUtf8(minOf(source.buffer.size, MAX_BYTES))
             }
         }
+    }
+
+    /**
+     * Demande signée « getappdns » (comme l'application King) : un POST JSON signé ; la réponse porte la liste « dns »
+     * des serveurs du moment, lue ensuite par [announcedServers].
+     */
+    private fun signedDnsRequest(url: String, recipe: IntegratedProvider.SignedLookup): Request {
+        val random = (java.util.Random().nextInt(8_378_600) + 10_000).toString()
+        val month = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date())
+        val body = signedDnsBody(recipe, deviceId(), random, month)
+        return Request.Builder().url(url)
+            .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+    }
+
+    /** Identifiant d'appareil stable (comme l'application d'origine), gardé dans [directory]. */
+    private fun deviceId(): String {
+        val file = File(directory, "deviceid")
+        runCatching { file.readText().trim() }.getOrNull()?.takeIf { it.isNotBlank() }?.let { return it }
+        val id = java.util.UUID.randomUUID().toString()
+        runCatching {
+            directory.mkdirs()
+            file.writeText(id)
+        }
+        return id
     }
 
     private fun save(provider: IntegratedProvider) {
@@ -115,5 +147,29 @@ class ProviderHosts(
         const val CHECK_EVERY_MILLIS = 24L * 60 * 60 * 1000
         private const val MAX_BYTES = 64L * 1024
         const val LOOKUP_TIMEOUT_SECONDS = 6L
+
+        /**
+         * Corps JSON signé de la demande « getappdns » (comme l'application King) : la signature `sc` est
+         * `md5(identifiant * sel * aléatoire * mois)`, le même aléatoire et le même mois que dans le corps.
+         */
+        fun signedDnsBody(recipe: IntegratedProvider.SignedLookup, deviceId: String, random: String, month: String): String {
+            val sc = md5("${recipe.apiUser}*${recipe.salt}*$random*$month")
+            return org.json.JSONObject(
+                linkedMapOf(
+                    "a" to recipe.apiUser,
+                    "s" to recipe.apiPass,
+                    "r" to random,
+                    "d" to month,
+                    "sc" to sc,
+                    "action" to "getappdns",
+                    "deviceid" to deviceId,
+                ),
+            ).toString()
+        }
+
+        /** MD5 en hexadécimal minuscule (comme l'application d'origine). */
+        fun md5(text: String): String =
+            java.security.MessageDigest.getInstance("MD5").digest(text.toByteArray())
+                .joinToString("") { "%02x".format(it) }
     }
 }

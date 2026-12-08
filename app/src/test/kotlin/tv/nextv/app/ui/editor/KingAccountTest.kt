@@ -404,4 +404,65 @@ class KingAccountTest {
         )
         assertEquals(emptyList<String>(), tv.nextv.app.announcedServers("<html>maintenance</html>"))
     }
+
+    /** La demande « getappdns » de King est un POST JSON signé : `sc = md5(identifiant*sel*aléatoire*mois)`. */
+    @Test
+    fun `the getappdns request body is signed like the original app`() {
+        val recipe = tv.nextv.app.IntegratedProvider.SignedLookup("user1", "pass1", "salt-xyz")
+        val json = org.json.JSONObject(tv.nextv.app.ProviderHosts.signedDnsBody(recipe, "dev-42", "123456", "2026-12"))
+        assertEquals("user1", json.getString("a"))
+        assertEquals("pass1", json.getString("s"))
+        assertEquals("123456", json.getString("r"))
+        assertEquals("2026-12", json.getString("d"))
+        assertEquals("getappdns", json.getString("action"))
+        assertEquals("dev-42", json.getString("deviceid"))
+        assertEquals(tv.nextv.app.ProviderHosts.md5("user1*salt-xyz*123456*2026-12"), json.getString("sc"))
+    }
+
+    /**
+     * King change de serveur : NixTV demande ses serveurs du moment par le POST signé « getappdns » (comme l'application
+     * d'origine), lit la liste « dns » renvoyée, et la playlist passe sur le nouveau serveur avec le même compte.
+     */
+    @Test
+    fun `a King playlist follows the servers from the signed lookup`() = runBlocking {
+        val lookup = MockWebServer()
+        lookup.enqueue(
+            MockResponse.Builder().body(
+                """{"result":"success","totaldns":2,"dns":["http:\/\/king-new.test:8081\/","http:\/\/king-spare.test:8080\/"]}""",
+            ).build(),
+        )
+        lookup.start()
+        val previousLookup = King.hostLookup
+        val previousSigned = King.signedLookup
+        try {
+            King.hostLookup = lookup.url("/api").toString()
+            King.signedLookup = tv.nextv.app.IntegratedProvider.SignedLookup("user1", "pass1", "salt-xyz")
+            val container = AppContainer(RuntimeEnvironment.getApplication())
+            val store = container.playlistStore
+            val king = container.sourceRepository.add(
+                SourceInput(
+                    "King 365",
+                    SourceLocation.Remote("http://king-a.test:80/get.php?username=moi&password=secret&type=m3u_plus"),
+                    mirrors = listOf("http://king-b.test:80"),
+                ),
+            )
+            val directory = java.io.File(RuntimeEnvironment.getApplication().filesDir, "providers-king")
+            val hosts = tv.nextv.app.ProviderHosts(directory, { okhttp3.OkHttpClient() }, { listOf(King) })
+
+            assertTrue(hosts.refresh())
+            assertEquals(listOf("http://king-new.test:8081", "http://king-spare.test:8080"), King.servers)
+            assertEquals(setOf(king), King.syncMirrors(store))
+            val moved = store.getSource(king)!!
+            assertEquals(
+                "http://king-new.test:8081/get.php?username=moi&password=secret&type=m3u_plus",
+                (moved.location as SourceLocation.Remote).url,
+            )
+            assertEquals(listOf("http://king-spare.test:8080"), moved.mirrors)
+        } finally {
+            King.hostLookup = previousLookup
+            King.signedLookup = previousSigned
+            King.formerServers = emptyList()
+            lookup.close()
+        }
+    }
 }

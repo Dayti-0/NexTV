@@ -32,6 +32,21 @@ open class IntegratedProvider(
         internal set
 
     /**
+     * Recette de la demande des serveurs du moment quand elle doit être signée (King) : un POST JSON « getappdns »
+     * signé, au lieu d'un simple GET (Iron). `null` : simple GET. Clés et sel dans les secrets de la CI, jamais dans le
+     * dépôt public.
+     */
+    @Volatile
+    var signedLookup: SignedLookup? = null
+        internal set
+
+    /** Clés de la demande signée « getappdns » : identifiants d'API du panneau et sel de la signature. */
+    data class SignedLookup(val apiUser: String, val apiPass: String, val salt: String) {
+        /** Toutes les valeurs sont présentes : la demande signée peut être faite. */
+        val ready: Boolean get() = apiUser.isNotBlank() && apiPass.isNotBlank() && salt.isNotBlank()
+    }
+
+    /**
      * Serveurs qui ne sont plus annoncés (anciens serveurs, ceux de la fabrication) : une playlist restée sur l'un d'eux
      * est toujours reconnue, et [syncMirrors] la passe sur le serveur du moment.
      */
@@ -105,6 +120,14 @@ open class IntegratedProvider(
 /** Fournisseur King. */
 object King : IntegratedProvider("King 365", BuildConfig.KING_SERVERS, BuildConfig.KING_HOST_LOOKUP) {
     const val DEFAULT_NAME = "King 365"
+
+    init {
+        // Serveurs du moment demandés comme l'application d'origine : POST « getappdns » signé (sel et clés d'API dans
+        // les secrets de la CI `NEXTV_KING_LOOKUP_USER`, `NEXTV_KING_LOOKUP_PASS`, `NEXTV_KING_LOOKUP_SALT`, jamais dans
+        // le dépôt public). Sans ces secrets, King garde ses serveurs intégrés (pas de recherche en direct).
+        signedLookup = SignedLookup(BuildConfig.KING_LOOKUP_USER, BuildConfig.KING_LOOKUP_PASS, BuildConfig.KING_LOOKUP_SALT)
+            .takeIf { it.ready }
+    }
 
     /** Lien de playlist sur l'un des serveurs King. */
     fun isKing(url: String): Boolean = owns(url)
