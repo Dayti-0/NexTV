@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.57
+- Atlas : correction de la recherche automatique du serveur (interroge la bonne adresse d'enregistrement du compte ; 3.0.54 ne le retrouvait pas)
+
 ## 3.0.56
 - Chaîne ouverte depuis l'accueil NixTV Home : « Retour » reste dans NixTV, comme quand la chaîne est choisie dans l'appli (menu des chaînes, puis accueil de NixTV) ; seule la touche Accueil ramène au lanceur
 - NixTV Home : un direct laissé derrière par la touche Accueil ne bloque plus l'aperçu des chaînes ni les matchs de l'accueil (sa connexion est rendue), et il ne se rouvre plus un instant quand on choisit une autre chaîne dans le lanceur
