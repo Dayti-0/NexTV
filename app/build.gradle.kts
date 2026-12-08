@@ -46,11 +46,22 @@ android {
         val ironServers = providers.environmentVariable("NEXTV_IRON_SERVERS").orNull.orEmpty()
             .split(Regex("[\\s,;]+")).filter { it.isNotBlank() }.joinToString(" ") { it.replace("\"", "").replace("\\", "") }
         buildConfigField("String", "IRON_SERVERS", "\"$ironServers\"")
+        // Serveurs du fournisseur Atlas Pro, de la même façon (secret CI `NEXTV_ATLAS_SERVERS`). Vide : pas d'onglet « Atlas ».
+        val atlasServers = providers.environmentVariable("NEXTV_ATLAS_SERVERS").orNull.orEmpty()
+            .split(Regex("[\\s,;]+")).filter { it.isNotBlank() }.joinToString(" ") { it.replace("\"", "").replace("\\", "") }
+        buildConfigField("String", "ATLAS_SERVERS", "\"$atlasServers\"")
         // Adresse où l'appli d'origine demande ses serveurs du moment (secrets CI `NEXTV_IRON_HOST_LOOKUP`,
         // `NEXTV_KING_HOST_LOOKUP`, jamais dans le dépôt public) : lue au lancement, la playlist suit les changements de serveur.
         fun lookup(name: String) = providers.environmentVariable(name).orNull.orEmpty().trim().replace("\"", "").replace("\\", "")
         buildConfigField("String", "IRON_HOST_LOOKUP", "\"${lookup("NEXTV_IRON_HOST_LOOKUP")}\"")
         buildConfigField("String", "KING_HOST_LOOKUP", "\"${lookup("NEXTV_KING_HOST_LOOKUP")}\"")
+        buildConfigField("String", "ATLAS_HOST_LOOKUP", "\"${lookup("NEXTV_ATLAS_HOST_LOOKUP")}\"")
+        // Conversion d'un code Atlas en identifiant/mot de passe (panneau WHMCS ActivationCoder) : adresse et clés
+        // dans les secrets CI `NEXTV_ATLAS_ACTIVATION`, `NEXTV_ATLAS_API_USER`, `NEXTV_ATLAS_API_PASS` (jamais dans le
+        // dépôt public). Vides : l'onglet Atlas ne demande que l'identifiant et le mot de passe.
+        buildConfigField("String", "ATLAS_ACTIVATION_URL", "\"${lookup("NEXTV_ATLAS_ACTIVATION")}\"")
+        buildConfigField("String", "ATLAS_API_USER", "\"${lookup("NEXTV_ATLAS_API_USER")}\"")
+        buildConfigField("String", "ATLAS_API_PASS", "\"${lookup("NEXTV_ATLAS_API_PASS")}\"")
 
         // Dépôt GitHub dont les versions publiées servent de mises à jour (lecture anonyme : dépôt public).
         val updateRepository = providers.gradleProperty("nextv.updateRepo").orNull ?: "Dayti-0/NexTV"

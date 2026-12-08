@@ -113,8 +113,32 @@ object King : IntegratedProvider("King 365", BuildConfig.KING_SERVERS, BuildConf
 /** Fournisseur Iron TV (serveurs : secret `NEXTV_IRON_SERVERS` de la CI ; serveurs du moment : `NEXTV_IRON_HOST_LOOKUP`). */
 object Iron : IntegratedProvider("Iron TV", BuildConfig.IRON_SERVERS, BuildConfig.IRON_HOST_LOOKUP)
 
+/**
+ * Fournisseur Atlas Pro (serveurs : secret `NEXTV_ATLAS_SERVERS` de la CI ; serveurs du moment : `NEXTV_ATLAS_HOST_LOOKUP`).
+ * Atlas se branche aussi par un code d'activation, converti en identifiant et mot de passe par le panneau du fournisseur
+ * ([AtlasActivation]) : adresse et clés dans les secrets `NEXTV_ATLAS_ACTIVATION`, `NEXTV_ATLAS_API_USER`,
+ * `NEXTV_ATLAS_API_PASS` (jamais dans le dépôt public).
+ */
+object Atlas : IntegratedProvider("Atlas Pro", BuildConfig.ATLAS_SERVERS, BuildConfig.ATLAS_HOST_LOOKUP) {
+    /** Adresse du panneau d'activation (base, sans chemin) ; vide : l'onglet ne propose que l'identifiant et le mot de passe. */
+    @Volatile
+    var activationUrl: String = BuildConfig.ATLAS_ACTIVATION_URL.trim()
+        internal set
+
+    @Volatile
+    var apiUser: String = BuildConfig.ATLAS_API_USER
+        internal set
+
+    @Volatile
+    var apiPass: String = BuildConfig.ATLAS_API_PASS
+        internal set
+
+    /** Vrai si cette version sait convertir un code en identifiants (adresse et clés du panneau connues). */
+    val canActivate: Boolean get() = activationUrl.isNotBlank() && apiUser.isNotBlank() && apiPass.isNotBlank()
+}
+
 /** Fournisseurs intégrés, dans l'ordre des onglets. */
-val integratedProviders: List<IntegratedProvider> get() = listOf(King, Iron)
+val integratedProviders: List<IntegratedProvider> get() = listOf(King, Iron, Atlas)
 
 /** Fournisseur intégré dont [url] est une playlist, `null` sinon. */
 fun integratedProviderOf(url: String): IntegratedProvider? = integratedProviders.firstOrNull { it.available && it.owns(url) }

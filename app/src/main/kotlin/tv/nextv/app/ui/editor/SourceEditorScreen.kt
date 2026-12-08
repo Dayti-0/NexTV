@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import tv.nextv.app.Atlas
 import tv.nextv.app.Iron
 import tv.nextv.app.King
 import tv.nextv.app.R
@@ -121,6 +122,7 @@ fun SourceEditorScreen(onClose: () -> Unit, onReload: () -> Unit) {
         },
         onSave = viewModel::save,
         onBack = onClose,
+        onActivate = viewModel::activateAtlasCode,
     )
 }
 
@@ -133,6 +135,7 @@ fun SourceEditorContent(
     onPick: () -> Unit,
     onSave: () -> Unit,
     onBack: () -> Unit,
+    onActivate: () -> Unit = {},
 ) {
     val window = rememberWindowInfo()
     val resources = LocalContext.current.resources
@@ -194,6 +197,9 @@ fun SourceEditorContent(
                                 if (Iron.available || state.mode == LocationMode.IRON) {
                                     add(ModeChoice(LocationMode.IRON, Icons.Filled.Star, R.string.editor_mode_iron_short, R.string.editor_mode_king_hint))
                                 }
+                                if (Atlas.available || state.mode == LocationMode.ATLAS) {
+                                    add(ModeChoice(LocationMode.ATLAS, Icons.Filled.Star, R.string.editor_mode_atlas_short, R.string.editor_mode_king_hint))
+                                }
                                 add(ModeChoice(LocationMode.FILE, NexTvIcons.Folder, R.string.editor_mode_file_short, R.string.editor_mode_file_hint))
                             }
                             val perRow = if (window.widthDp < 600 && modes.size > 3) 2 else modes.size
@@ -229,6 +235,12 @@ fun SourceEditorContent(
                                     help = stringResource(if (state.mode == LocationMode.IRON) R.string.editor_iron_help else R.string.editor_king_help),
                                     state = state,
                                     onEdit = onEdit,
+                                    usernameMissing = state.errors.containsKey(SourceInputField.USERNAME),
+                                )
+                                LocationMode.ATLAS -> AtlasFields(
+                                    state = state,
+                                    onEdit = onEdit,
+                                    onActivate = onActivate,
                                     usernameMissing = state.errors.containsKey(SourceInputField.USERNAME),
                                 )
                                 LocationMode.FILE -> DocumentField(
@@ -434,6 +446,57 @@ private fun XtreamFields(
         error = serverError,
         help = stringResource(R.string.editor_xtream_server_help),
     )
+    NexTvTextField(
+        value = state.xtreamUsername,
+        onValueChange = { value -> onEdit { it.copy(xtreamUsername = value) } },
+        label = stringResource(R.string.editor_xtream_username),
+        error = if (usernameMissing) stringResource(R.string.editor_xtream_username_missing) else null,
+    )
+    NexTvTextField(
+        value = state.xtreamPassword,
+        onValueChange = { value -> onEdit { it.copy(xtreamPassword = value) } },
+        // Toujours en clair : on voit ce qu'on tape à la télécommande.
+        label = stringResource(R.string.editor_password),
+    )
+}
+
+/**
+ * Compte Atlas : un code d'activation (converti en identifiant et mot de passe par le panneau du fournisseur, comme
+ * l'application Atlas), ou directement l'identifiant et le mot de passe. Les serveurs sont dans l'application.
+ */
+@Composable
+private fun AtlasFields(
+    state: EditorState,
+    onEdit: ((EditorState) -> EditorState) -> Unit,
+    onActivate: () -> Unit,
+    usernameMissing: Boolean,
+) {
+    Text(
+        stringResource(R.string.editor_atlas_help),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    // Conversion d'un code : seulement si cette version connaît l'adresse du panneau (secrets de la CI).
+    if (Atlas.canActivate) {
+        NexTvTextField(
+            value = state.atlasCode,
+            onValueChange = { value -> onEdit { it.copy(atlasCode = value, activationError = null) } },
+            label = stringResource(R.string.editor_atlas_code),
+            error = state.activationError,
+        )
+        PillButton(
+            text = stringResource(if (state.activating) R.string.editor_atlas_activating else R.string.editor_atlas_activate),
+            onClick = onActivate,
+            enabled = !state.activating && state.atlasCode.isNotBlank(),
+            style = PillStyle.Primary,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            stringResource(R.string.editor_atlas_or),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
     NexTvTextField(
         value = state.xtreamUsername,
         onValueChange = { value -> onEdit { it.copy(xtreamUsername = value) } },

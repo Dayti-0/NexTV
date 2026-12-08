@@ -1,6 +1,7 @@
 package tv.nextv.app.ui.editor
 
 import android.net.Uri
+import android.provider.Settings
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -14,6 +15,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tv.nextv.app.AppContainer
+import tv.nextv.app.Atlas
+import tv.nextv.app.AtlasActivation
+import tv.nextv.app.R
 import tv.nextv.app.IntegratedProvider
 import tv.nextv.app.Iron
 import tv.nextv.app.King
@@ -27,6 +31,7 @@ import tv.nextv.core.repository.CredentialsChange
 import tv.nextv.core.repository.InvalidSourceInputException
 import tv.nextv.core.repository.SourceInput
 import tv.nextv.core.repository.SourceInputField
+import tv.nextv.core.net.RequestPurpose
 import tv.nextv.core.net.UserAgents
 import tv.nextv.core.source.XtreamAccount
 
@@ -34,18 +39,23 @@ import tv.nextv.core.source.XtreamAccount
  * Lien de playlist, compte Xtream Codes (serveur, identifiant, mot de passe), compte King ou Iron TV (identifiant et mot
  * de passe, serveurs intégrés à l'application) ou fichier.
  */
-enum class LocationMode { URL, XTREAM, KING, IRON, FILE }
+enum class LocationMode { URL, XTREAM, KING, IRON, ATLAS, FILE }
 
-/** Fournisseur intégré de l'onglet (King, Iron), `null` pour les autres façons d'ajouter une playlist. */
+/** Fournisseur intégré de l'onglet (King, Iron, Atlas), `null` pour les autres façons d'ajouter une playlist. */
 val LocationMode.provider: IntegratedProvider?
     get() = when (this) {
         LocationMode.KING -> King
         LocationMode.IRON -> Iron
+        LocationMode.ATLAS -> Atlas
         else -> null
     }
 
 /** Onglet d'un fournisseur intégré. */
-fun IntegratedProvider.mode(): LocationMode = if (this === Iron) LocationMode.IRON else LocationMode.KING
+fun IntegratedProvider.mode(): LocationMode = when (this) {
+    Iron -> LocationMode.IRON
+    Atlas -> LocationMode.ATLAS
+    else -> LocationMode.KING
+}
 
 /** Suite à donner à l'enregistrement. */
 enum class SaveOutcome {
@@ -85,6 +95,12 @@ data class EditorState(
     val saved: SaveOutcome? = null,
     /** Prérempli par une commande adb : il ne reste qu'à confirmer. */
     val imported: Boolean = false,
+    /** Onglet Atlas : code d'activation à convertir en identifiant et mot de passe. */
+    val atlasCode: String = "",
+    /** Conversion du code Atlas en cours. */
+    val activating: Boolean = false,
+    /** Message d'échec de la conversion du code Atlas (`null` : aucun). */
+    val activationError: String? = null,
 ) {
     val isNew get() = sourceId == null
 }
@@ -184,6 +200,41 @@ class SourceEditorViewModel(
         mutableState.update { current -> transform(current).copy(errors = emptyMap()) }
     }
 
+    /**
+     * Onglet Atlas : convertit le code d'activation saisi en identifiant et mot de passe (panneau du fournisseur, comme
+     * l'application Atlas). En cas de succès, remplit les champs ; l'utilisateur n'a plus qu'à enregistrer (le serveur
+     * est intégré à l'application). Le code peut être lié au premier appareil qui l'active (ANDROID_ID).
+     */
+    fun activateAtlasCode() {
+        val code = state.value.atlasCode.trim()
+        if (code.isBlank() || state.value.activating) {
+            if (code.isBlank()) mutableState.update { it.copy(activationError = container.appContext.getString(R.string.editor_atlas_code_missing)) }
+            return
+        }
+        mutableState.update { it.copy(activating = true, activationError = null) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val deviceId = Settings.Secure.getString(container.appContext.contentResolver, Settings.Secure.ANDROID_ID).orEmpty()
+                AtlasActivation.activate(container.httpClients.client(RequestPurpose.PLAYLIST), code, deviceId)
+            }
+            mutableState.update { current ->
+                when (result) {
+                    is AtlasActivation.Result.Ok -> current.copy(
+                        activating = false,
+                        activationError = null,
+                        atlasCode = "",
+                        xtreamUsername = result.username,
+                        xtreamPassword = result.password,
+                    )
+                    is AtlasActivation.Result.Failed -> current.copy(
+                        activating = false,
+                        activationError = result.message ?: container.appContext.getString(R.string.editor_atlas_activate_error),
+                    )
+                }
+            }
+        }
+    }
+
     /** Document choisi avec le sélecteur du système : autorisation persistante et nom d'affichage. */
     fun onDocumentPicked(uri: Uri) {
         viewModelScope.launch {
@@ -216,7 +267,7 @@ class SourceEditorViewModel(
                 // Compte inchangé : lien d'origine conservé (pas de rechargement inutile).
                 SourceLocation.Remote(current.url.takeIf { XtreamAccount.parse(it) == XtreamAccount.parse(link) } ?: link)
             }
-            LocationMode.KING, LocationMode.IRON -> {
+            LocationMode.KING, LocationMode.IRON, LocationMode.ATLAS -> {
                 val provider = current.mode.provider!!
                 if (current.xtreamUsername.isBlank()) {
                     mutableState.update { it.copy(errors = mapOf(SourceInputField.USERNAME to SourceError.InvalidUrl(InvalidUrlReason.EMPTY))) }
@@ -245,8 +296,8 @@ class SourceEditorViewModel(
             credentials = credentials,
             mirrors = when (current.mode) {
                 LocationMode.FILE -> emptyList()
-                // King, Iron : les autres serveurs du fournisseur, intégrés à l'application.
-                LocationMode.KING, LocationMode.IRON -> current.mode.provider!!.mirrorsFor((location as SourceLocation.Remote).url)
+                // King, Iron, Atlas : les autres serveurs du fournisseur, intégrés à l'application.
+                LocationMode.KING, LocationMode.IRON, LocationMode.ATLAS -> current.mode.provider!!.mirrorsFor((location as SourceLocation.Remote).url)
                 else -> current.mirrors.flatMap { it.split(',', ';', ' ', '\n') }.filter { it.isNotBlank() }
             },
         )

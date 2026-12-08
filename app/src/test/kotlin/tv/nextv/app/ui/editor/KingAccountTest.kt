@@ -29,6 +29,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import tv.nextv.core.repository.SourceInput
 import tv.nextv.app.AppContainer
+import tv.nextv.app.Atlas
 import tv.nextv.app.Iron
 import tv.nextv.app.King
 import tv.nextv.app.PlaylistImport
@@ -49,17 +50,20 @@ class KingAccountTest {
 
     private val previous = King.servers
     private val previousIron = Iron.servers
+    private val previousAtlas = Atlas.servers
 
     @Before
     fun servers() {
         King.servers = King.parse("http://king-a.test:80\nhttp://king-b.test:80, http://king-c.test")
         Iron.servers = Iron.parse("http://iron-a.test:8080 http://iron-b.test:8080")
+        Atlas.servers = Atlas.parse("http://atlas-a.test:80 http://atlas-b.test:80")
     }
 
     @After
     fun restore() {
         King.servers = previous
         Iron.servers = previousIron
+        Atlas.servers = previousAtlas
     }
 
     @Test
@@ -80,6 +84,86 @@ class KingAccountTest {
         idleUntil { !reopened.state.value.loading && reopened.state.value.sourceId != null }
         assertEquals(LocationMode.IRON, reopened.state.value.mode)
         assertEquals("moi", reopened.state.value.xtreamUsername)
+    }
+
+    @Test
+    fun `an Atlas account is saved with its built-in servers and reopens in the Atlas tab`() {
+        val container = AppContainer(RuntimeEnvironment.getApplication())
+        val editor = SourceEditorViewModel(container, SavedStateHandle())
+        editor.edit { it.withMode(LocationMode.ATLAS).copy(xtreamUsername = "moi", xtreamPassword = "secret") }
+        editor.save()
+        idleUntil { editor.state.value.saved != null }
+
+        val source = runBlocking { container.playlistStore.getSources() }.single()
+        assertEquals("Atlas Pro", source.name)
+        val url = (source.location as SourceLocation.Remote).url
+        assertTrue(url, url.startsWith("http://atlas-a.test:80/get.php?username=moi&password=secret&"))
+        assertEquals(listOf("http://atlas-b.test:80"), source.mirrors)
+
+        val reopened = SourceEditorViewModel(container, SavedStateHandle(mapOf(SourceEditorViewModel.ARG_SOURCE_ID to source.id)))
+        idleUntil { !reopened.state.value.loading && reopened.state.value.sourceId != null }
+        assertEquals(LocationMode.ATLAS, reopened.state.value.mode)
+        assertEquals("moi", reopened.state.value.xtreamUsername)
+    }
+
+    @Test
+    fun `an Atlas code is converted into username and password`() {
+        val panel = MockWebServer()
+        panel.enqueue(
+            MockResponse.Builder()
+                .body("""{"result":"success","logindetails":{"username":"u123","password":"p456"}}""")
+                .build(),
+        )
+        panel.start()
+        val prevUrl = Atlas.activationUrl
+        val prevUser = Atlas.apiUser
+        val prevPass = Atlas.apiPass
+        try {
+            Atlas.activationUrl = panel.url("/").toString()
+            Atlas.apiUser = "k1"
+            Atlas.apiPass = "k2"
+            val container = AppContainer(RuntimeEnvironment.getApplication())
+            val editor = SourceEditorViewModel(container, SavedStateHandle())
+            editor.edit { it.withMode(LocationMode.ATLAS).copy(atlasCode = "ABC123") }
+            editor.activateAtlasCode()
+            idleUntil { !editor.state.value.activating && (editor.state.value.xtreamUsername.isNotBlank() || editor.state.value.activationError != null) }
+            assertEquals("u123", editor.state.value.xtreamUsername)
+            assertEquals("p456", editor.state.value.xtreamPassword)
+            assertEquals("", editor.state.value.atlasCode)
+            assertEquals(null, editor.state.value.activationError)
+        } finally {
+            Atlas.activationUrl = prevUrl
+            Atlas.apiUser = prevUser
+            Atlas.apiPass = prevPass
+            panel.close()
+        }
+    }
+
+    @Test
+    fun `a refused Atlas code shows the panel message`() {
+        val panel = MockWebServer()
+        panel.enqueue(MockResponse.Builder().body("""{"result":"error","message":"Code expired"}""").build())
+        panel.start()
+        val prevUrl = Atlas.activationUrl
+        val prevUser = Atlas.apiUser
+        val prevPass = Atlas.apiPass
+        try {
+            Atlas.activationUrl = panel.url("/").toString()
+            Atlas.apiUser = "k1"
+            Atlas.apiPass = "k2"
+            val container = AppContainer(RuntimeEnvironment.getApplication())
+            val editor = SourceEditorViewModel(container, SavedStateHandle())
+            editor.edit { it.withMode(LocationMode.ATLAS).copy(atlasCode = "BAD") }
+            editor.activateAtlasCode()
+            idleUntil { !editor.state.value.activating && editor.state.value.activationError != null }
+            assertEquals("Code expired", editor.state.value.activationError)
+            assertEquals("", editor.state.value.xtreamUsername)
+        } finally {
+            Atlas.activationUrl = prevUrl
+            Atlas.apiUser = prevUser
+            Atlas.apiPass = prevPass
+            panel.close()
+        }
     }
 
     private fun idleUntil(condition: () -> Boolean) {
@@ -156,6 +240,12 @@ class KingAccountTest {
         compose.onNodeWithText("Iron").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         assertEquals(LocationMode.IRON, state.mode)
+        compose.onNodeWithText("Identifiant").assertExists()
+        compose.onNodeWithText("Adresse du serveur").assertDoesNotExist()
+        // Onglet Atlas à côté, même formulaire.
+        compose.onNodeWithText("Atlas").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(LocationMode.ATLAS, state.mode)
         compose.onNodeWithText("Identifiant").assertExists()
         compose.onNodeWithText("Adresse du serveur").assertDoesNotExist()
     }

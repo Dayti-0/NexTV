@@ -4,6 +4,10 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.52
+- Nouvel onglet « Atlas » dans l'éditeur de playlist, comme King et Iron : les serveurs Atlas Pro sont déjà dans l'application, il suffit de l'identifiant et du mot de passe
+- Onglet Atlas : on peut aussi entrer son code d'activation, et NixTV récupère tout seul l'identifiant et le mot de passe auprès du fournisseur (le code peut être lié au premier appareil qui l'active)
+
 ## 3.0.51
 - Chaîne ou programme qui ne s'ouvre pas : l'appli demande aussitôt l'adresse du serveur à d'autres DNS (Cloudflare, Google, Quad9) ; si l'un d'eux le trouve ailleurs (DNS du fournisseur d'accès qui détourne le serveur), la lecture repart tout de suite avec lui, sans rien changer à la main
 - Le DNS qui a marché est gardé pour ce serveur, même après un redémarrage ; choisir un autre DNS dans Réglages › Réseau le remet à zéro

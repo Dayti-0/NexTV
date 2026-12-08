@@ -63,6 +63,14 @@
     <string name="editor_mode_iron_short">Iron</string>
     <string name="editor_iron_help">Les adresses des serveurs Iron TV sont déjà dans l’application : il suffit de l’identifiant et du mot de passe.</string>
     <string name="editor_king_help">Les adresses des serveurs King (principal et secours) sont déjà dans l’application : il suffit de l’identifiant et du mot de passe.</string>
+    <string name="editor_mode_atlas_short">Atlas</string>
+    <string name="editor_atlas_help">Les adresses des serveurs Atlas Pro sont déjà dans l’application. Entrez votre code d’activation, ou directement l’identifiant et le mot de passe.</string>
+    <string name="editor_atlas_code">Code d’activation</string>
+    <string name="editor_atlas_activate">Récupérer les identifiants</string>
+    <string name="editor_atlas_activating">Conversion en cours…</string>
+    <string name="editor_atlas_or">Ou saisissez l’identifiant et le mot de passe :</string>
+    <string name="editor_atlas_code_missing">Entrez d’abord un code d’activation.</string>
+    <string name="editor_atlas_activate_error">Code refusé. Vérifiez-le (il peut être lié à un autre appareil), ou saisissez l’identifiant et le mot de passe.</string>
     <string name="editor_xtream_server">Adresse du serveur</string>
     <string name="editor_xtream_server_help">Donnée par le fournisseur, avec le port s’il y en a un (« :8080 »).</string>
     <string name="editor_address_start_none">Aucun</string>
