@@ -25,7 +25,7 @@ import tv.nextv.core.repository.SourceInput
 
 /**
  * Aperçu vidéo du lanceur : NixTV relaie le flux d'une chaîne sur 127.0.0.1, liste HLS réécrite (aucune adresse du
- * fournisseur ni de son compte), segments relayés, jeton exigé, et rien tant qu'un lecteur de NixTV est ouvert.
+ * fournisseur ni de son compte), segments relayés, jeton exigé, et rien tant qu'un lecteur de NixTV lit.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = NexTvApplication::class)
@@ -93,12 +93,26 @@ class LauncherPreviewTest {
         val (code, body) = get(address)
         assertEquals(200, code)
         assertArrayEquals(bytes, body)
-        // Un lecteur de NixTV ouvert : une seule connexion, l'aperçu est refusé.
-        container.playerOpened()
-        try {
+        fun await(active: Boolean) {
             val deadline = System.nanoTime() + 3_000_000_000L
-            while (!container.playbackOpen.value && System.nanoTime() < deadline) Thread.sleep(20)
+            while (container.playbackActive.value != active && System.nanoTime() < deadline) Thread.sleep(20)
+            assertEquals(active, container.playbackActive.value)
+        }
+        // Un lecteur de NixTV qui lit : une seule connexion, l'aperçu est refusé.
+        container.playerOpened()
+        container.playerActive(true)
+        try {
+            await(true)
             assertEquals(409, get(address).first)
+            // Direct resté derrière NixTV passé en arrière-plan (touche Accueil vers le lanceur) : son flux est fermé,
+            // l'aperçu est de nouveau servi alors que le lecteur est toujours ouvert.
+            container.playerActive(false)
+            await(false)
+            assertTrue(container.playbackOpen.value)
+            provider.enqueue(MockResponse.Builder().addHeader("Content-Type", "video/mp2t").body(okio.Buffer().write(bytes)).build())
+            val (again, relayed) = get(address)
+            assertEquals(200, again)
+            assertArrayEquals(bytes, relayed)
         } finally {
             container.playerClosed()
         }

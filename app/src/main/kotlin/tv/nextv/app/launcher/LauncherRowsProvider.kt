@@ -17,7 +17,7 @@ import java.io.File
 import java.io.FileNotFoundException
 
 /**
- * Rangées de l'accueil NixTV Home, en lecture seule (voir [LauncherRows]) : `info`, `channels`, `live`, `resume`, et
+ * Rangées de l'accueil NixTV Home, en lecture seule (voir [LauncherRows]) : `info`, `channels`, `live`, `recent`, `resume`, et
  * les images `image/logo/<chaîne>` / `image/affiche/<film ou épisode>` servies depuis le cache d'images de NixTV.
  *
  * Rapide : aucune requête réseau pendant `query` (les matchs viennent du dernier calcul), et sans erreur si la base
@@ -43,6 +43,7 @@ class LauncherRowsProvider : ContentProvider() {
                 withTimeoutOrNull(QUERY_TIMEOUT_MILLIS) {
                     when (path) {
                         PATH_CHANNELS -> rows.channels()
+                        PATH_RECENT -> rows.recent()
                         PATH_RESUME -> rows.resume()
                         else -> rows.live()
                     }
@@ -100,8 +101,9 @@ class LauncherRowsProvider : ContentProvider() {
         const val PATH_CHANNELS = "channels"
         const val PATH_LIVE = "live"
         const val PATH_RESUME = "resume"
+        const val PATH_RECENT = "recent"
         const val PATH_IMAGE = "image"
-        private val ROW_PATHS = setOf(PATH_CHANNELS, PATH_LIVE, PATH_RESUME)
+        private val ROW_PATHS = setOf(PATH_CHANNELS, PATH_LIVE, PATH_RESUME, PATH_RECENT)
         private const val QUERY_TIMEOUT_MILLIS = 3_000L
         private const val IMAGE_TIMEOUT_MILLIS = 10_000L
     }

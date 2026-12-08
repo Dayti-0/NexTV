@@ -140,7 +140,7 @@ class LauncherRowsProviderTest {
         }
 
         val info = query("info").rows()
-        assertEquals(2L, info.single()["version"])
+        assertEquals(3L, info.single()["version"])
 
         val channels = query("channels")
         assertArrayEquals(LauncherRows.COLUMNS, channels.columnNames)
@@ -239,6 +239,52 @@ class LauncherRowsProviderTest {
         val deadline = System.nanoTime() + 8_000_000_000L
         while (changes == before && System.nanoTime() < deadline) idle()
         assertTrue("Notifications : $before → $changes", changes > before)
+    }
+
+    /**
+     * Dernières chaînes regardées (contrat version 3) : la plus récente en premier, avec leur logo et leur aperçu, sans
+     * les favorites (déjà dans leur rangée) ; une chaîne regardée prévient le lanceur.
+     */
+    @Test
+    fun recentChannelsComeNewestFirstWithoutFavorites() {
+        Robolectric.setupContentProvider(LauncherRowsProvider::class.java, LauncherRows.AUTHORITY)
+        val ids = playlist()
+        var changes = 0
+        resolver.registerContentObserver(LauncherRows.BASE_URI, true, object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) {
+                changes++
+            }
+        })
+        // Notifications du changement de playlist active passées.
+        Thread.sleep(2_500)
+        idle()
+        assertArrayEquals(LauncherRows.COLUMNS, query("recent").columnNames)
+        // Les réglages (DataStore) restent d'un essai à l'autre dans la même machine Java : la liste peut déjà contenir
+        // ces chaînes ; seul l'ordre après les deux ajouts compte.
+        val before = changes
+        runBlocking {
+            container.settings.addRecentChannel(ids.sourceId, "live:france 2")
+            container.settings.addRecentChannel(ids.sourceId, "live:tf1")
+        }
+        val deadline = System.nanoTime() + 8_000_000_000L
+        while (changes == before && System.nanoTime() < deadline) idle()
+        assertTrue("Chaîne regardée : lanceur prévenu ($before → $changes)", changes > before)
+        val recent = query("recent").rows()
+        println("Dernières chaînes : $recent")
+        assertEquals(listOf("TF1", "France 2"), recent.map { it["title"] })
+        val tf1 = recent.first()
+        assertEquals("chaine", tf1["kind"])
+        assertEquals("chaine:${ids.tf1}", tf1["target"])
+        assertEquals("content://tv.nextv.app.launcher/image/logo/${ids.tf1}", tf1["image"])
+        assertTrue("Aperçu : ${tf1["preview"]}", (tf1["preview"] as String).startsWith("http://127.0.0.1:"))
+        // France 2 devient favorite : elle n'est plus que dans « Chaînes favorites ».
+        runBlocking {
+            container.favoriteDao.insert(FavoriteEntity(sourceId = ids.sourceId, kind = "LIVE", itemKey = "live:france 2", title = "France 2", logoUrl = null, position = 0))
+        }
+        assertEquals(listOf("TF1"), query("recent").rows().map { it["title"] })
+        for (forbidden in listOf("username=", "password=", host, "secret", "jean")) {
+            assertFalse(recent.flatMap { it.values }.any { it?.toString()?.contains(forbidden) == true })
+        }
     }
 
     /** Matchs : en cours ou dans moins de 30 min, avec une chaîne de la playlist ; ni fini, ni demain, ni sans chaîne. */

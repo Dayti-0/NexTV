@@ -4,6 +4,11 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.56
+- Chaîne ouverte depuis l'accueil NixTV Home : « Retour » reste dans NixTV, comme quand la chaîne est choisie dans l'appli (menu des chaînes, puis accueil de NixTV) ; seule la touche Accueil ramène au lanceur
+- NixTV Home : un direct laissé derrière par la touche Accueil ne bloque plus l'aperçu des chaînes ni les matchs de l'accueil (sa connexion est rendue), et il ne se rouvre plus un instant quand on choisit une autre chaîne dans le lanceur
+- NixTV Home : nouvelle rangée « Dernières chaînes » (chaînes regardées dernièrement, hors favorites), avec NixTV Home 1.0.20
+
 ## 3.0.55
 - Télés reliées : le code affiché ne sert plus qu'une fois, pour une seule télé, et n'est valable que 10 minutes ; il disparaît dès qu'il a servi, qu'il est fermé ou qu'on quitte les réglages
 - Télés reliées : la télé qui affiche le code doit accepter la demande (« Accepter » / « Refuser ») ; les deux télés montrent le même nombre de vérification, à comparer avant d'accepter

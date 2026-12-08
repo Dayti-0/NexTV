@@ -245,6 +245,114 @@ class PlayerViewModelTest {
         assertTrue(!container.playbackOpen.value)
     }
 
+    private fun awaitActive(active: Boolean) {
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (container.playbackActive.value != active && System.nanoTime() < deadline) idle()
+        assertEquals(active, container.playbackActive.value)
+    }
+
+    /**
+     * Touche Accueil (vers le lanceur NixTV Home) ou veille pendant un direct : le flux est fermé et le lecteur, resté
+     * ouvert derrière, ne compte plus comme une lecture (le lanceur peut montrer ses aperçus) ; il recompte dès son
+     * retour à l'écran. Un film mis en pause peut garder sa connexion : il compte toujours.
+     */
+    @Test
+    fun aLiveLeftInTheBackgroundGivesItsConnectionBack() {
+        val (live, movie) = playlist(silentUrl(1))
+        assertFalse(container.playbackActive.value)
+        val (viewModel, store) = open(live)
+        viewModel.onStart()
+        awaitActive(true)
+        viewModel.onStop()
+        awaitActive(false)
+        assertTrue("toujours ouvert, derrière", container.playbackOpen.value)
+        viewModel.onStart()
+        awaitActive(true)
+        store.clear()
+        awaitActive(false)
+
+        val (film, filmStore) = open(movie)
+        film.onStart()
+        awaitActive(true)
+        // Film vraiment ouvert (lecteur créé) avant la mise en pause : sinon rien n'est encore connecté.
+        val deadline = System.nanoTime() + 8_000_000_000L
+        while (film.player.value == null && System.nanoTime() < deadline) idle()
+        assertNotNull(film.player.value)
+        film.onStop()
+        idle()
+        assertTrue("film en pause : connexion gardée", container.playbackActive.value)
+        filmStore.clear()
+        awaitActive(false)
+        assertFalse(container.playbackOpen.value)
+    }
+
+    /**
+     * Carte du lanceur choisie alors qu'un direct est resté derrière (touche Accueil). Android rend la main à NixTV dans
+     * cet ordre : onStart, carte remise (onNewIntent), onResume. Le lecteur ne rouvre donc sa chaîne qu'au premier plan,
+     * et pas du tout si une carte arrive (elle va le remplacer ; une seule connexion par abonnement). Si la carte ne le
+     * remplace pas (chaîne introuvable), la lecture reprend une seconde plus tard.
+     */
+    @Test
+    fun aLiveLeftBehindWaitsForTheLauncherCard() {
+        val (live, _) = playlist(silentUrl(1))
+        val (viewModel, store) = open(live)
+        viewModel.onStart()
+        awaitActive(true)
+        awaitPlayer(viewModel)
+        val looper = shadowOf(Looper.getMainLooper())
+        fun leave() {
+            container.activityResumed.value = false
+            viewModel.onStop()
+            awaitActive(false)
+            assertNull("direct fermé", viewModel.player.value)
+        }
+        fun card() = tv.nextv.app.launcher.LauncherOpen(tv.nextv.app.launcher.LauncherRows.KIND_CHANNEL, live)
+
+        // Retour par une carte : rien n'est rouvert ; la carte remplace le lecteur, qui s'arrête.
+        leave()
+        viewModel.onStart()
+        idle()
+        assertNull("pas avant le premier plan", viewModel.player.value)
+        container.launcherOpen.value = card()
+        container.activityResumed.value = true
+        idle()
+        assertNull("carte en route : rien de rouvert", viewModel.player.value)
+        container.launcherOpen.value = null
+        viewModel.onStop()
+        looper.idleFor(java.time.Duration.ofSeconds(3))
+        idle()
+        assertNull(viewModel.player.value)
+        assertFalse(container.playbackActive.value)
+
+        // Carte sans suite : l'écran reste, la chaîne reprend une seconde après.
+        container.activityResumed.value = false
+        viewModel.onStart()
+        container.launcherOpen.value = card()
+        container.activityResumed.value = true
+        idle()
+        container.launcherOpen.value = null
+        idle()
+        assertNull("pas tout de suite", viewModel.player.value)
+        looper.idleFor(java.time.Duration.ofMillis(1_100))
+        awaitPlayer(viewModel)
+
+        // Retour ordinaire (veille, autre appli) : la chaîne est rouverte au premier plan.
+        leave()
+        viewModel.onStart()
+        idle()
+        assertNull(viewModel.player.value)
+        container.activityResumed.value = true
+        awaitPlayer(viewModel)
+        store.clear()
+        awaitActive(false)
+    }
+
+    private fun awaitPlayer(viewModel: PlayerViewModel) {
+        val deadline = System.nanoTime() + 8_000_000_000L
+        while (viewModel.player.value == null && System.nanoTime() < deadline) idle()
+        assertNotNull("lecteur ouvert", viewModel.player.value)
+    }
+
     @Test
     fun aChannelOpenedFromItsPreviewKeepsThePreviewStream() {
         // Serveur qui accepte la connexion sans répondre : le flux reste « en chargement », sans erreur.

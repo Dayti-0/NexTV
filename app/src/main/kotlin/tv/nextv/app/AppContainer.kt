@@ -252,6 +252,22 @@ class AppContainer(context: Context) {
 
     fun playerClosed() = openPlayers.update { (it - 1).coerceAtLeast(0) }
 
+    /**
+     * Lecteurs qui lisent ou gardent leur flux ouvert : tous les lecteurs ouverts, sauf un direct que la sortie de
+     * l'écran a fermé (touche Accueil vers le lanceur, veille, autre appli) et pas encore rouvert.
+     */
+    private val activePlayers = MutableStateFlow(0)
+
+    /**
+     * Vrai tant qu'un lecteur de NixTV lit, ou garde sa connexion au fournisseur (une seule par abonnement) : les aperçus
+     * du lanceur NixTV Home attendent, et le calcul de ses matchs s'arrête. Un direct resté derrière NixTV passé en
+     * arrière-plan a fermé son flux : il ne compte plus, et le lanceur retrouve ses aperçus.
+     */
+    val playbackActive: StateFlow<Boolean> = activePlayers.map { it > 0 }.stateIn(applicationScope, SharingStarted.Eagerly, false)
+
+    /** Un lecteur ouvert commence ([active]) ou cesse de lire et de garder son flux. */
+    fun playerActive(active: Boolean) = activePlayers.update { if (active) it + 1 else (it - 1).coerceAtLeast(0) }
+
     val refreshController = RefreshController(applicationScope, sourceRepository, BackgroundWork(playbackOpen))
 
     val playerFactory = PlayerFactory(appContext, httpClients)
@@ -309,8 +325,12 @@ class AppContainer(context: Context) {
      */
     val launcherOpen = MutableStateFlow<tv.nextv.app.launcher.LauncherOpen?>(null)
 
-    /** Lecteur ouvert par le lanceur (identifiant de son écran dans la navigation) : « Retour » y ramène au lanceur. */
-    val launcherPlayerEntry = MutableStateFlow<String?>(null)
+    /**
+     * Activité de NixTV au premier plan (entre `onResume` et `onPause` ; vrai par défaut, essais sans activité). Android
+     * remet une carte du lanceur ([launcherOpen], `onNewIntent`) après `onStart`, juste avant `onResume` : un lecteur
+     * resté derrière attend ce moment avant de rouvrir sa chaîne (`PlayerViewModel.onStart`).
+     */
+    val activityResumed = MutableStateFlow(true)
 
     /** Rangées données au lanceur NixTV Home (fournisseur `tv.nextv.app.launcher`). */
     val launcherRows: tv.nextv.app.launcher.LauncherRows by lazy { tv.nextv.app.launcher.LauncherRows(this) }

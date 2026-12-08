@@ -100,11 +100,11 @@ class LauncherPreview(private val container: AppContainer) {
         }
     }.getOrNull()
 
-    /** Lecteur de NixTV ouvert, ou carte du lanceur choisie : les aperçus s'arrêtent tout de suite. */
+    /** Lecteur de NixTV qui lit, ou carte du lanceur choisie : les aperçus s'arrêtent tout de suite. */
     private fun watchPlayback() {
         if (started) return
         started = true
-        container.applicationScope.launch { container.playbackOpen.collect { if (it) stopAll() } }
+        container.applicationScope.launch { container.playbackActive.collect { if (it) stopAll() } }
         container.applicationScope.launch { container.launcherOpen.collect { if (it != null) stopAll() } }
     }
 
@@ -130,8 +130,9 @@ class LauncherPreview(private val container: AppContainer) {
         if (parts.size < 3 || parts[0] != "apercu") return status(out, 404)
         val valid = synchronized(this) { parts[1] == token || parts[1] == previousToken }
         if (!valid) return status(out, 403)
-        // NixTV lit déjà (ou va lire) : une seule connexion par abonnement.
-        if (container.playbackOpen.value || container.launcherOpen.value != null) return status(out, 409)
+        // NixTV lit déjà (ou va lire) : une seule connexion par abonnement. Un direct laissé derrière NixTV passé en
+        // arrière-plan (touche Accueil) a fermé son flux : il n'empêche pas l'aperçu.
+        if (container.playbackActive.value || container.launcherOpen.value != null) return status(out, 409)
         val target = when {
             parts.size == 3 -> parts[2].toLongOrNull()?.let(::channelTarget)
             parts.size == 4 && parts[2] == "s" -> parts[3].toLongOrNull()?.let { synchronized(targets) { targets[it] } }

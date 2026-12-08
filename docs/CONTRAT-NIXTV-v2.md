@@ -40,8 +40,9 @@ context.unbindService(connexion)                                    // dès que 
 
 ## Règles pour le lanceur
 
-1. Aperçu seulement quand la carte reste sélectionnée environ **1,5 s**, sans le son (ou très bas), en petite taille
-   dans la grande zone du haut. Jamais sur un appareil à faible mémoire (`ActivityManager.isLowRamDevice`).
+1. Aperçu seulement quand la carte reste sélectionnée environ **1,5 s**, dans la grande zone du haut. Son (demande
+   de l'utilisateur du 8/12/2026, NixTV Home 1.0.20) : muet jusqu'à la première image puis montée en douceur, focus
+   audio passager (rendu à l'arrêt ; une autre appli qui prend le son le coupe), réglage « Son de l'aperçu ». Jamais sur un appareil à faible mémoire (`ActivityManager.isLowRamDevice`).
 2. **Une seule connexion par abonnement** : arrêter l'aperçu (fermer la lecture, donc la connexion locale) dès que la
    sélection change, que l'accueil est caché, ou avant d'ouvrir une carte dans NixTV. NixTV coupe de son côté tout
    aperçu dès qu'un de ses lecteurs s'ouvre ou qu'une carte du lanceur arrive (`nixtv_ouvrir_id`), et un nouvel aperçu
@@ -54,7 +55,7 @@ context.unbindService(connexion)                                    // dès que 
      visuel habituel dans ces cas.
 4. Ne jamais enregistrer, journaliser ou transmettre l'adresse `preview` hors de l'appareil : elle ne vaut que sur
    lui (serveur limité à `127.0.0.1`), le jeton suffit à lire la chaîne pendant 10 à 20 min.
-5. Option « Aperçu vidéo au survol » toujours **désactivée d'office** côté lanceur.
+5. Option « Aperçu vidéo des chaînes » du lanceur : activée d'office (chaque télé a son propre abonnement).
 
 ## Côté NixTV
 
@@ -62,3 +63,11 @@ context.unbindService(connexion)                                    // dès que 
   connexion ; `LauncherRows.previewOf` remplit la colonne.
 - Tests : `LauncherPreviewTest` (liste HLS sans aucune adresse du fournisseur, segments relayés, flux continu, jeton
   refusé, `409` pendant une lecture), `LauncherRowsProviderTest`.
+
+## Version 3 : dernières chaînes (NixTV 3.0.56)
+
+- `content://tv.nextv.app.launcher/recent` : chaînes regardées dernièrement (`settings.recentChannels`), la plus récente
+  d'abord, sans les favorites, 10 au plus ; mêmes colonnes que `channels` (aperçu compris). `info` donne 3.
+- Lecteur ouvert par le lanceur : Retour reste dans NixTV (menu des chaînes sur un direct, accueil de NixTV pour un
+  film). `409` seulement pendant une lecture active (`AppContainer.playbackActive`) : un direct laissé derrière par la
+  touche Accueil a déjà rendu sa connexion.

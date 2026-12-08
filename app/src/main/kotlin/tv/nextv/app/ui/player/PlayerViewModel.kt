@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import tv.nextv.app.player.CodecFailure
 import tv.nextv.app.player.HandoffMiss
 import tv.nextv.app.player.VlcPlayback
@@ -162,6 +163,22 @@ class PlayerViewModel(
 
     /** Écran du lecteur affiché (ni veille, ni autre application au premier plan). */
     private val started = MutableStateFlow(false)
+
+    /**
+     * Ce lecteur est compté dans `AppContainer.playbackActive` : il lit, ou garde son flux ouvert. Un direct fermé en
+     * quittant l'écran (touche Accueil vers le lanceur NixTV Home, veille) ne l'est plus : le lanceur peut alors
+     * montrer ses aperçus, même si le lecteur reste derrière, prêt à reprendre au retour.
+     */
+    private var countedActive = false
+
+    private fun markActive(active: Boolean) {
+        if (active == countedActive) return
+        countedActive = active
+        container.playerActive(active)
+    }
+
+    /** Reprise de la lecture au retour sur l'écran, pas encore faite ([onStart]). */
+    private var launcherWait: Job? = null
 
     /** L'écran a déjà été affiché : ensuite, « pas affiché » veut dire quitté (et non pas encore ouvert). */
     private var shownOnce = false
@@ -346,6 +363,8 @@ class PlayerViewModel(
         viewModelScope.launch { channelMenu.matches.collect { updateMatchPosition() } }
         // Lecteur ouvert : les actualisations automatiques de la playlist et du guide attendent sa fermeture.
         container.playerOpened()
+        // Et il va lire : plus d'aperçu du lanceur NixTV Home (une seule connexion par abonnement).
+        markActive(true)
         // Chaîne ouverte depuis l'accueil : aucune catégorie choisie dans le menu des chaînes pour l'instant.
         container.lastLiveCategory.value = null
         // Chaîne ouverte depuis son aperçu : son image et son son continuent tout de suite, pendant le chargement.
@@ -1466,8 +1485,26 @@ class PlayerViewModel(
 
     fun onStart() {
         started.value = true
+        markActive(true)
         liveStall.reset()
         shownOnce = true
+        launcherWait?.cancel()
+        launcherWait = viewModelScope.launch {
+            // Retour par une carte du lanceur NixTV Home : Android la remet (onNewIntent) après onStart, juste avant
+            // onResume. On attend ce moment (1 s au plus) : ce lecteur, resté derrière (touche Accueil), va alors être
+            // remplacé par elle, et le rouvrir prendrait la connexion (une seule par abonnement) juste avant la
+            // nouvelle chaîne. Si la carte ne le remplace pas (chaîne introuvable), la lecture reprend peu après.
+            withTimeoutOrNull(RESUME_WAIT_MILLIS) { container.activityResumed.first { it } }
+            if (container.launcherOpen.value != null) {
+                container.launcherOpen.first { it == null }
+                delay(LAUNCHER_REPLACE_MILLIS)
+            }
+            resumeOnScreen()
+        }
+    }
+
+    /** Écran de nouveau affiché : direct rouvert, flux en attente ouvert, lecture reprise. */
+    private fun resumeOnScreen() {
         if (reopenLiveOnStart) {
             // Direct fermé à la sortie (veille…) : la chaîne est rouverte, au direct.
             reopenLiveOnStart = false
@@ -1493,7 +1530,11 @@ class PlayerViewModel(
 
     fun onStop() {
         started.value = false
-        val player = currentPlayer() ?: return
+        // Reprise pas encore faite (attente du premier plan ou d'une carte du lanceur) : rien n'a été rouvert ni relancé.
+        val resumePending = launcherWait?.isActive == true
+        launcherWait?.cancel()
+        // Rien d'ouvert : aucune connexion gardée.
+        val player = currentPlayer() ?: return markActive(false)
         if (vlc == null && watchingLive && state.value.error == null) {
             // Direct : le flux est fermé plutôt que mis en pause. La connexion au fournisseur (souvent une seule
             // permise) et le décodeur sont rendus pendant la veille ; mis en pause, le lecteur rejouait au retour
@@ -1504,9 +1545,12 @@ class PlayerViewModel(
             liveStableJob?.cancel()
             delayed.stopTimeshift()
             engine.stop()
+            // Flux fermé, connexion rendue : le lanceur peut montrer ses aperçus pendant ce temps.
+            markActive(false)
             return
         }
-        resumeOnStart = player.playWhenReady
+        // Film pas encore relancé à ce retour : il le sera au suivant.
+        if (!resumePending) resumeOnStart = player.playWhenReady
         player.pause()
         viewModelScope.launch { resume.save() }
     }
@@ -1709,6 +1753,7 @@ class PlayerViewModel(
     override fun onCleared() {
         adMusic.release()
         container.playerClosed()
+        markActive(false)
         resume.saveBeforeClose()
         releaseVlc()
         delayed.stopTimeshift()
@@ -1761,6 +1806,12 @@ class PlayerViewModel(
         const val RESUME_NO = "no"
 
         private const val PROGRESS_SAVE_MILLIS = 10_000L
+
+        /** Retour sur l'écran : attente du premier plan (carte du lanceur remise juste avant), au plus. */
+        private const val RESUME_WAIT_MILLIS = 1_000L
+
+        /** Carte du lanceur arrivée sans remplacer ce lecteur (introuvable) : attente avant de reprendre la lecture. */
+        private const val LAUNCHER_REPLACE_MILLIS = 1_000L
 
         /** Attente avant de rouvrir un flux refusé juste après la fermeture de l'aperçu. */
         private const val PREVIEW_RETRY_MILLIS = 1_500L

@@ -530,17 +530,28 @@ Commandes :
   `channelKey` ; `PlayerEngine.withChannelHabits` ; rejeu : `AdDeviceReplayTool` fait de même) : rejeu de la nuit avec la
   bibliothèque fournie 86 → 91 % baissées, délai 28 → 17 s, à tort 228 → 186 s. Restent : ouvertures tardives juste après
   un changement de chaîne quand le logo n'est pas encore appris.
-- Lanceur NixTV Home (3.0.11, `tv.nixtv.launcher`, dépôt `Dayti-0/glowhome-tv-launcher`, contrat `docs/CONTRAT-NIXTV.md`) :
+- Lanceur NixTV Home (3.0.11, `tv.nixtv.launcher`, dépôt `Dayti-0/Nix-Home-TV`, contrat `docs/CONTRAT-NIXTV.md`) :
   fournisseur exporté en lecture seule `launcher/LauncherRowsProvider` (autorité `tv.nextv.app.launcher` : `info`, `channels`
   favoris + programme en cours / suivant, `live` matchs de `FootballMatchesFeed` en cours ou dans 30 min, `resume`, images
   `image/logo|affiche|fond|programme/<numéro>` servies depuis le cache Coil ; 3.0.14 : `backdrop`, `description`, « 2024 · ★ 7,1 » tirés du cache TMDB `METADATA_CACHE_PREFIX` + clé de la reprise, image du programme du guide, jamais leur adresse) ; rangées et `notifyChange` dans
   `launcher/LauncherRows` (calcul des matchs lancé par une demande du lanceur, arrêté 10 min après ou dès une lecture).
   Ouverture : extras `nixtv_ouvrir_type` / `nixtv_ouvrir_id` (`LauncherOpen`, `AppContainer.launcherOpen`, `launcherRoute`
-  dans `NexTvNavHost`) ; « Retour » qui revient à l'accueil depuis ce lecteur ferme l'activité (retour au lanceur) ; sur un direct, Retour ferme le lecteur au lieu d'ouvrir le menu (`launcherPlayerEntry`, `PlayerScreen.backLeaves`, 3.0.15).
+  dans `NexTvNavHost`, lecteur posé au-dessus de l'accueil). Depuis 3.0.56 (demande du 8/12/2026, « que ça reste dans l'appli ») :
+  ce lecteur se comporte comme dans NixTV (Retour sur un direct = menu des chaînes, appui long = accueil de NixTV ; un film
+  revient à l'accueil de NixTV) ; seule la touche Accueil ramène au lanceur. Avant (3.0.15 → 3.0.55), Retour fermait le
+  lecteur et l'activité (`launcherPlayerEntry`, `PlayerScreen.backLeaves`, retirés). Un lecteur resté derrière (touche
+  Accueil) ne bloque plus le lanceur : aperçus et calcul des matchs suivent `AppContainer.playbackActive` (lecteurs qui lisent
+  ou gardent leur flux : un direct rend sa connexion à `onStop`, un film en pause compte encore), pas `playbackOpen`. Au retour
+  dans NixTV, Android appelle `onStart`, puis remet la carte du lanceur (`onNewIntent`), puis `onResume` : la reprise d'un
+  lecteur attend donc le premier plan (`AppContainer.activityResumed`, 1 s au plus) et ne rouvre rien si une carte arrive
+  (elle va le remplacer ; sinon deux connexions un instant) : `PlayerViewModel.onStart` / `launcherWait`.
+  Contrat 3 (`LauncherRows.VERSION`, 3.0.56) : rangée `recent` (dernières chaînes de `settings.recentChannels`, hors
+  favorites, 10 au plus, la plus récente d'abord ; `LauncherRows.recent`).
   Aperçu vidéo (3.0.16, contrat version 2 : `docs/CONTRAT-NIXTV-v2.md`) : colonne `preview` des favoris =
   `http://127.0.0.1:<port>/apercu/<jeton>/<chaîne>` ; `launcher/LauncherPreview` relaie la moins bonne version (`liveCall`),
   réécrit les listes HLS (adresses → `/apercu/<jeton>/s/<n>`), jeton renouvelé toutes les 10 min, un seul aperçu, `409`
-  pendant une lecture de NixTV ou une ouverture par le lanceur. 3.0.17 (contrat 2.1) : le lanceur lie
+  pendant une lecture de NixTV (`playbackActive`) ou une ouverture par le lanceur. Le lanceur lit l'aperçu avec le son
+  (NixTV Home 1.0.20 : monte en douceur après la première image, coupé par une autre appli qui prend le son). 3.0.17 (contrat 2.1) : le lanceur lie
   `launcher/LauncherPreviewService` (action `tv.nextv.app.PREVIEW`) pendant l'aperçu, sinon Android 12+ gèle NixTV en
   arrière-plan (box Pi 5, 0,7 s après le début) ; fin de liaison → aperçus coupés.
   Tests : `LauncherRowsProviderTest`, `LauncherOpenTest`, `LauncherPreviewTest`.

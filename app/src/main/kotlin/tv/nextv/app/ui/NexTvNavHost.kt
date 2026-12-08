@@ -13,9 +13,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -148,23 +145,10 @@ fun NexTvNavHost() {
         navController.navigate(Routes.editor())
     }
     // Carte choisie dans le lanceur NixTV Home : lecteur ouvert directement sur la chaîne (zapping dans les favoris
-    // quand elle en est un), ou film / épisode repris à sa position. « Retour » depuis ce lecteur ramène au lanceur.
+    // quand elle en est un), ou film / épisode repris à sa position, par-dessus l'accueil de NixTV. Ensuite, tout se
+    // passe comme dans NixTV : « Retour » reste dans l'appli (menu des chaînes sur un direct, accueil de NixTV en
+    // quittant le lecteur) ; seule la touche Accueil ramène au lanceur (demande de l'utilisateur, 8/12/2026).
     val launcherOpen by container.launcherOpen.collectAsState()
-    var openedFromLauncher by remember { mutableStateOf(false) }
-    DisposableEffect(navController, activity) {
-        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
-            when (destination.route) {
-                Routes.PLAYER -> Unit
-                Routes.HOME -> if (openedFromLauncher) {
-                    openedFromLauncher = false
-                    activity?.finish()
-                }
-                else -> openedFromLauncher = false
-            }
-        }
-        navController.addOnDestinationChangedListener(listener)
-        onDispose { navController.removeOnDestinationChangedListener(listener) }
-    }
     LaunchedEffect(launcherOpen) {
         val open = launcherOpen ?: return@LaunchedEffect
         val entry = navController.currentBackStackEntryFlow.first { it.destination.route != Routes.STARTUP }
@@ -172,8 +156,6 @@ fun NexTvNavHost() {
         container.launcherOpen.compareAndSet(open, null)
         if (route == null) return@LaunchedEffect
         navController.navigate(route) { popUpTo(Routes.HOME) { inclusive = false } }
-        container.launcherPlayerEntry.value = navController.currentBackStackEntry?.id
-        openedFromLauncher = true
     }
     AppNavHost(navController)
     // Rappel d'un programme qui commence (fiche du guide › « Me rappeler ») : par-dessus l'écran affiché. « Regarder »
@@ -293,15 +275,12 @@ private fun AppNavHost(navController: NavHostController) {
                 onOpenItem = { id, kind -> navController.navigate(if (kind == ContentKind.SERIES) Routes.series(id) else Routes.movie(id)) },
             )
         }
-        composable(Routes.PLAYER, arguments = playerArguments) { entry ->
-            // Ouvert par le lanceur NixTV Home : « Retour » ferme le lecteur (retour au lanceur) au lieu d'ouvrir le menu.
-            val launcherEntry by container.launcherPlayerEntry.collectAsState()
+        composable(Routes.PLAYER, arguments = playerArguments) {
             // Interface sur l'image : toujours sombre, même avec une palette claire.
             VideoTheme {
                 PlayerScreen(
                     onBack = { navController.popBackStack() },
                     backToHome = { navController.previousBackStackEntry?.destination?.route == Routes.HOME },
-                    backLeaves = launcherEntry == entry.id,
                 )
             }
         }

@@ -26,7 +26,8 @@ import tv.nextv.core.model.ContentKind
 
 /**
  * Rangées de l'accueil du lanceur NixTV Home (`tv.nixtv.launcher`) : chaînes favorites avec leur programme, matchs en
- * direct, « Reprendre ». Contrat : `docs/CONTRAT-NIXTV.md` du dépôt du lanceur, lu par [LauncherRowsProvider].
+ * direct, dernières chaînes regardées, « Reprendre ». Contrat : `docs/CONTRAT-NIXTV.md` du dépôt du lanceur, lu par
+ * [LauncherRowsProvider].
  *
  * Seulement des noms, titres, horaires, l'avancement, des images servies par NixTV et un identifiant opaque
  * (« chaine:12 », « film:34 », « episode:56 ») : jamais d'adresse de flux, d'identifiant ni d'adresse de logo (celles
@@ -72,26 +73,46 @@ class LauncherRows(private val container: AppContainer) {
     suspend fun channels(now: Long = System.currentTimeMillis()): List<Row> {
         val sourceId = container.settings.activePlaylistId.first() ?: return emptyList()
         val favorites = container.channelDao.observeFavoriteChannels(sourceId, now).first().distinctBy { it.itemKey }.take(MAX_ROWS)
-        return favorites.map { channel ->
-            val programmes = runCatching { container.programmeDao.upcoming(channel.id, now, 2) }.getOrDefault(emptyList())
-            val current = programmes.firstOrNull { it.startMillis <= now && it.stopMillis > now }
-            val following = programmes.firstOrNull { it.startMillis > now }
-            Row(
-                id = channel.id,
-                kind = KIND_CHANNEL,
-                title = channel.title,
-                subtitle = current?.title,
-                description = current?.description?.takeIf { it.isNotBlank() },
-                next = following?.title,
-                image = channel.logoUrl?.takeIf(::isImageAddress)?.let { imageUri(IMAGE_LOGO, channel.id) },
-                // Image du programme en cours donnée par le guide, en grand dans le lanceur.
-                backdrop = current?.takeIf { it.imageUrl?.let(::isImageAddress) == true }?.let { imageUri(IMAGE_PROGRAMME, it.id) },
-                startMs = current?.startMillis,
-                endMs = current?.stopMillis,
-                target = "$KIND_CHANNEL:${channel.id}",
-                preview = previewOf(channel.id),
-            )
-        }
+        return favorites.map { channelRow(it, now) }
+    }
+
+    /**
+     * Chaînes regardées dernièrement dans NixTV (contrat version 3), la plus récente en premier, sans les favorites
+     * (déjà dans leur rangée) : comme la catégorie « Récentes » de NixTV.
+     */
+    suspend fun recent(now: Long = System.currentTimeMillis()): List<Row> {
+        val sourceId = container.settings.activePlaylistId.first() ?: return emptyList()
+        return recentChannels(sourceId, now).map { channelRow(it, now) }
+    }
+
+    private suspend fun recentChannels(sourceId: Long, now: Long): List<tv.nextv.app.data.db.ChannelListRow> {
+        val favorites = container.favoriteDao.observeKeys(sourceId, ContentKind.LIVE.name).first().toSet()
+        val keys = container.settings.recentChannels(sourceId).first().filter { it !in favorites }.take(MAX_RECENT)
+        if (keys.isEmpty()) return emptyList()
+        return container.channelDao.observeChannelsByKey(sourceId, keys, now).first()
+            .distinctBy { it.itemKey }.sortedBy { keys.indexOf(it.itemKey) }
+    }
+
+    /** Carte d'une chaîne : programme en cours et suivant du guide, logo, image du programme, aperçu vidéo. */
+    private suspend fun channelRow(channel: tv.nextv.app.data.db.ChannelListRow, now: Long): Row {
+        val programmes = runCatching { container.programmeDao.upcoming(channel.id, now, 2) }.getOrDefault(emptyList())
+        val current = programmes.firstOrNull { it.startMillis <= now && it.stopMillis > now }
+        val following = programmes.firstOrNull { it.startMillis > now }
+        return Row(
+            id = channel.id,
+            kind = KIND_CHANNEL,
+            title = channel.title,
+            subtitle = current?.title,
+            description = current?.description?.takeIf { it.isNotBlank() },
+            next = following?.title,
+            image = channel.logoUrl?.takeIf(::isImageAddress)?.let { imageUri(IMAGE_LOGO, channel.id) },
+            // Image du programme en cours donnée par le guide, en grand dans le lanceur.
+            backdrop = current?.takeIf { it.imageUrl?.let(::isImageAddress) == true }?.let { imageUri(IMAGE_PROGRAMME, it.id) },
+            startMs = current?.startMillis,
+            endMs = current?.stopMillis,
+            target = "$KIND_CHANNEL:${channel.id}",
+            preview = previewOf(channel.id),
+        )
     }
 
     /** Aperçu vidéo de la chaîne : relayé par NixTV, jamais l'adresse du flux (`null` si le flux ne s'y prête pas). */
@@ -160,7 +181,7 @@ class LauncherRows(private val container: AppContainer) {
                         }
                     }
             }
-            while (SystemClock.elapsedRealtime() - askedAt < LIVE_IDLE_MILLIS && !container.playbackOpen.value) delay(LIVE_CHECK_MILLIS)
+            while (SystemClock.elapsedRealtime() - askedAt < LIVE_IDLE_MILLIS && !container.playbackActive.value) delay(LIVE_CHECK_MILLIS)
             feed.cancel()
         }
     }
@@ -177,6 +198,8 @@ class LauncherRows(private val container: AppContainer) {
                 if (sourceId == null) return@collectLatest
                 merge(
                     container.favoriteDao.observeKeys(sourceId, ContentKind.LIVE.name).distinctUntilChanged().drop(1).map { },
+                    // Chaîne regardée : la rangée « Dernières chaînes » change.
+                    container.settings.recentChannels(sourceId).map { it.take(MAX_RECENT + MAX_ROWS) }.distinctUntilChanged().drop(1).map { },
                     container.progress.observeAll(sourceId, ContentKind.MOVIE.name).map(::progressSignature).distinctUntilChanged().drop(1).map { },
                     container.progress.observeAll(sourceId, ContentKind.SERIES.name).map(::progressSignature).distinctUntilChanged().drop(1).map { },
                     container.playlistStore.observeSource(sourceId)
@@ -190,12 +213,13 @@ class LauncherRows(private val container: AppContainer) {
         }
     }
 
-    /** Un signal à la fin du programme en cours de chaque chaîne favorite (au plus tard toutes les 30 min). */
+    /** Un signal à la fin du programme en cours de chaque chaîne du lanceur (au plus tard toutes les 30 min). */
     private fun programmeChanges(sourceId: Long) = flow {
         while (true) {
             val now = System.currentTimeMillis()
-            val nextEnd = runCatching { container.channelDao.observeFavoriteChannels(sourceId, now).first() }.getOrDefault(emptyList())
-                .mapNotNull { it.nowStop }.filter { it > now }.minOrNull()
+            val shown = runCatching { container.channelDao.observeFavoriteChannels(sourceId, now).first() }.getOrDefault(emptyList()) +
+                runCatching { recentChannels(sourceId, now) }.getOrDefault(emptyList())
+            val nextEnd = shown.mapNotNull { it.nowStop }.filter { it > now }.minOrNull()
             delay(((nextEnd ?: (now + PROGRAMME_CHECK_MILLIS)) - now + 1_000).coerceIn(MIN_PROGRAMME_WAIT_MILLIS, PROGRAMME_CHECK_MILLIS))
             emit(Unit)
         }
@@ -236,7 +260,9 @@ class LauncherRows(private val container: AppContainer) {
     companion object {
         const val AUTHORITY = "tv.nextv.app.launcher"
         val BASE_URI: Uri = Uri.parse("content://$AUTHORITY")
-        const val VERSION = 2
+
+        /** Version du contrat : 3 = rangée `recent` (chaînes regardées dernièrement), 8/12/2026. */
+        const val VERSION = 3
 
         val COLUMNS = arrayOf(
             "_id", "kind", "title", "subtitle", "description", "next", "image", "backdrop",
@@ -255,6 +281,9 @@ class LauncherRows(private val container: AppContainer) {
 
         /** Pas plus de cartes par rangée (le lanceur n'en lit pas davantage). */
         const val MAX_ROWS = 20
+
+        /** Dernières chaînes regardées données au lanceur. */
+        const val MAX_RECENT = 10
 
         /** Un match est proposé un peu avant son coup d'envoi. */
         const val SOON_MILLIS = 30 * 60_000L

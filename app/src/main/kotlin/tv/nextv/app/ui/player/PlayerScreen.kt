@@ -153,8 +153,6 @@ fun PlayerScreen(
     onBack: () -> Unit,
     /** L'écran d'avant est l'accueil : son aperçu peut continuer sur le direct en cours. */
     backToHome: () -> Boolean = { false },
-    /** Ouvert par le lanceur NixTV Home : sur un direct, « Retour » ferme le lecteur au lieu d'ouvrir le menu des chaînes. */
-    backLeaves: Boolean = false,
 ) {
     val context = LocalContext.current.applicationContext
     val viewModel = appViewModel { container, handle -> PlayerViewModel(container, handle, context) }
@@ -303,7 +301,7 @@ fun PlayerScreen(
 
     // Premier « Retour » : menu des chaînes (sans interrompre la lecture) ; second : fermeture du menu.
     BackHandler(enabled = menu.open) { viewModel.closeMenu() }
-    BackHandler(enabled = !menu.open && state.isLive && !backLeaves) { viewModel.openMenu() }
+    BackHandler(enabled = !menu.open && state.isLive) { viewModel.openMenu() }
     // Écran des pubs affiché : « Retour » dit que ce n'est pas une pub (le son et l'image reviennent).
     BackHandler(enabled = boardShown) { viewModel.dismissAdBreak() }
     // Film : « Retour » masque d'abord les commandes.
