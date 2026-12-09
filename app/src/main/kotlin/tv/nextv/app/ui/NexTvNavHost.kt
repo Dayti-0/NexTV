@@ -15,6 +15,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -221,7 +224,14 @@ private fun AppNavHost(navController: NavHostController) {
         if (currentRoute == null || currentRoute == Routes.STARTUP || currentRoute == Routes.TRIAL_CODES) return@LaunchedEffect
         if (id in lockedPlaylists) navController.restartAt(Routes.startup())
     }
+    // Marges de l'écran (Réglages › Affichage) : télé qui coupe le tour de l'image (télé Tokai, 9/12/2026 : bord gauche
+    // coupé). Toute l'appli est rentrée d'autant, sauf la vidéo en plein écran (lecteur, multi-écran).
+    val margin by container.settings.screenMargin.collectAsState(initial = 0)
+    val fullVideo = currentRoute == Routes.PLAYER || currentRoute == Routes.MULTIVIEW
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    val share = if (fullVideo) 0f else margin / 100f
     NavHost(
+        modifier = Modifier.padding(horizontal = maxWidth * share, vertical = maxHeight * share),
         navController = navController,
         startDestination = Routes.STARTUP,
         enterTransition = { if (targetState.destination.route == Routes.PLAYER) EnterTransition.None else fadeIn(tween(PAGE_FADE_IN_MILLIS)) },
@@ -414,6 +424,7 @@ private fun AppNavHost(navController: NavHostController) {
             val kind = ContentKind.entries.firstOrNull { it.name == entry.arguments?.getString(ARG_KIND) } ?: ContentKind.LIVE
             ChannelGroupsScreen(kind = kind, onBack = { navController.popBackStack() })
         }
+    }
     }
 }
 

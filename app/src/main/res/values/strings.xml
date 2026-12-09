@@ -340,6 +340,10 @@
     <string name="player_no_audio">Aucun son disponible</string>
     <string name="player_audio_unsupported">Aucun son disponible : format audio non pris en charge par l’appareil</string>
     <string name="player_use_vlc">Lire avec le moteur VLC</string>
+    <string name="settings_screen_margin">Marges de l’écran</string>
+    <string name="settings_screen_margin_none">Aucune</string>
+    <string name="settings_screen_margin_value">%1$d %%</string>
+    <string name="settings_screen_margin_help">Si la télé coupe un peu les bords de l’image (menu ou listes coupés à gauche ou à droite), augmentez jusqu’à ce que tout se voie. Réglé pour cette télé seulement ; la vidéo en plein écran n’est pas réduite.</string>
     <string name="trailer_loading">Chargement de la bande-annonce…</string>
     <string name="trailer_unavailable">Cette bande-annonce ne peut pas être lue dans l\'appli.</string>
     <string name="player_use_app_player">Lire avec le lecteur de l\'appli</string>

@@ -500,6 +500,9 @@ Commandes :
   lignes centrées, 5 % de marge sur le tour : la Tokai coupait les bords), flèches par la géométrie (`moveFocus(current, rects,
   key)`), plus de case « Ajouter » (touche Menu seulement), choix d'une deuxième chaîne ouvert à l'entrée. Vu sur la Tokai :
   2 directs en même temps. Nombre de flux décodés selon les autres appareils inconnu. Essais : `MultiViewTest`.
+- Marges de l'écran (3.0.64, télé Tokai qui coupe le bord gauche) : réglage `screenMargin` (0 à 6 %, Réglages › Affichage,
+  propre à l'appareil : `DEVICE_ONLY`), appliqué autour de tout le `NavHost` (`AppNavHost`) sauf sur le lecteur et le
+  multi-écran (vidéo en plein écran ; le multi-écran garde ses 5 %). Les fenêtres (`Dialog`) ne sont pas rentrées.
 - Image d'attente du fournisseur (3.0.62 : « Cette chaîne est momentanément indisponible » d'Atlas en FHD sur la Tokai, la HD
   jouait) : le flux joue sans erreur, rien ne changeait de qualité. `core/stream/StillPicture` (une image 480 × 270 par
   seconde depuis l'ouverture d'une version, carrés de 8 × 8 ; image fixe 12 s d'affilée sans avoir bougé, dans les 45 s

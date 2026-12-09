@@ -161,6 +161,7 @@ fun SettingsScreen(
     val refreshProgress by viewModel.refreshProgress.collectAsStateWithLifecycle()
     val outline by viewModel.outline.collectAsStateWithLifecycle()
     val sportSections by viewModel.sportSections.collectAsStateWithLifecycle()
+    val screenMargin by viewModel.screenMargin.collectAsStateWithLifecycle()
     val usbNeedsAccess by viewModel.usbNeedsAccess.collectAsStateWithLifecycle()
     val adSound by viewModel.adSound.collectAsStateWithLifecycle()
     val adScreen by viewModel.adScreen.collectAsStateWithLifecycle()
@@ -264,6 +265,8 @@ fun SettingsScreen(
         account = account,
         refreshProgress = refreshProgress,
         sportSections = sportSections,
+        screenMargin = screenMargin,
+        onCycleScreenMargin = viewModel::cycleScreenMargin,
         onFootballSection = viewModel::setFootballSection,
         onMmaSection = viewModel::setMmaSection,
         snackbarHostState = snackbar,
@@ -457,6 +460,8 @@ fun SettingsContent(
     refreshProgress: LoadProgress? = null,
     /** Rubriques Foot et MMA de l'accueil (Affichage). */
     sportSections: SportSections = SportSections(),
+    screenMargin: Int = 0,
+    onCycleScreenMargin: () -> Unit = {},
     onFootballSection: (Boolean) -> Unit = {},
     onMmaSection: (Boolean) -> Unit = {},
     now: Long = System.currentTimeMillis(),
@@ -822,6 +827,18 @@ fun SettingsContent(
                         title = stringResource(R.string.appearance_open),
                         value = "${homeLayoutLabel(state.homeLayout)}  ·  ${themeLabel(state.theme)}",
                         onClick = onAppearance,
+                    )
+                    // Télé qui coupe le tour de l'image : toute l'appli rentrée d'autant (la vidéo en plein écran, non).
+                    ValueRow(
+                        title = stringResource(R.string.settings_screen_margin),
+                        value = if (screenMargin == 0) stringResource(R.string.settings_screen_margin_none) else stringResource(R.string.settings_screen_margin_value, screenMargin),
+                        onClick = onCycleScreenMargin,
+                    )
+                    Text(
+                        stringResource(R.string.settings_screen_margin_help),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                 }
                 // Rubriques de sport de l'accueil : masquées si on ne les regarde pas.

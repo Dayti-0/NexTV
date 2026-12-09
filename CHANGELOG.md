@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.64
+- Réglages › Affichage › « Marges de l'écran » : pour une télé qui coupe un peu les bords de l'image (menu ou listes coupés à gauche), toute l'appli se rentre de 2 à 6 % ; réglé pour chaque télé, la vidéo en plein écran n'est pas réduite
+
 ## 3.0.63
 - Bande-annonce en plein écran : un rond de chargement « Chargement de la bande-annonce… » s'affiche pendant que la vidéo se prépare, au lieu d'un écran noir
 

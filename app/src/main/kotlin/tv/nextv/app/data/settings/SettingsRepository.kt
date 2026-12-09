@@ -378,6 +378,16 @@ class SettingsRepository(
     }
 
     /** Rubriques Foot et MMA de l'accueil affichées (Réglages › Affichage). */
+    /**
+     * Marges de l'écran, en part de la largeur et de la hauteur (0 à [SCREEN_MARGIN_MAX] %) : pour une télé qui coupe le
+     * tour de l'image. Propre à chaque télé ([DEVICE_ONLY]).
+     */
+    val screenMargin: Flow<Int> = preferences.map { (it[SCREEN_MARGIN] ?: 0).coerceIn(0, SCREEN_MARGIN_MAX) }.distinctUntilChanged()
+
+    suspend fun setScreenMargin(percent: Int) {
+        edit { it[SCREEN_MARGIN] = percent.coerceIn(0, SCREEN_MARGIN_MAX) }
+    }
+
     val footballSection: Flow<Boolean> = preferences.map { it[FOOTBALL_SECTION] ?: true }.distinctUntilChanged()
     val mmaSection: Flow<Boolean> = preferences.map { it[MMA_SECTION] ?: true }.distinctUntilChanged()
 
@@ -764,6 +774,8 @@ class SettingsRepository(
         val TILES_PER_ROW = intKey("tiles_per_row")
         val DNS_PROVIDER = stringKey("dns_provider")
         val CHANNEL_PREVIEW = booleanKey("channel_preview")
+        val SCREEN_MARGIN = intKey("screen_margin")
+        const val SCREEN_MARGIN_MAX = 6
         val FOOTBALL_SECTION = booleanKey("section_football")
         val MMA_SECTION = booleanKey("section_mma")
         val PREVIEW_HANDOFF = booleanKey("preview_handoff")
@@ -817,7 +829,7 @@ class SettingsRepository(
          * l'appareil), réglage rapide fait, réseau (proxy).
          */
         val DEVICE_ONLY = setOf(
-            AUDIO_PASSTHROUGH, PREVIEW_HANDOFF, TRAILER_AUTOPLAY, QUICK_SETUP_DONE,
+            AUDIO_PASSTHROUGH, PREVIEW_HANDOFF, TRAILER_AUTOPLAY, QUICK_SETUP_DONE, SCREEN_MARGIN,
         ).map { it.name }.toSet()
         val DEVICE_ONLY_PREFIXES = listOf("proxy_")
         const val DECODER_PREFIX = "decoder_"

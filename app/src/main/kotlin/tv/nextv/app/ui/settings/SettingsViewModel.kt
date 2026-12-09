@@ -631,6 +631,14 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /** Rubriques Foot et MMA affichées à l'accueil. */
+    /** Marges de l'écran (en %), et le passage à la valeur suivante : 0, 2, 3, 4, 5, 6, puis 0. */
+    val screenMargin: StateFlow<Int> = settings.screenMargin.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    fun cycleScreenMargin() {
+        val next = SCREEN_MARGINS.firstOrNull { it > screenMargin.value } ?: 0
+        viewModelScope.launch { settings.setScreenMargin(next) }
+    }
+
     val sportSections: StateFlow<SportSections> = combine(settings.footballSection, settings.mmaSection, ::SportSections)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SportSections())
 
@@ -696,3 +704,6 @@ data class AdSoundUi(
     /** Volume de la musique, en pourcentage (voir AdMusicLevel). */
     val level: Int = tv.nextv.app.data.settings.AdMusicLevel.DEFAULT,
 )
+
+/** Valeurs proposées pour les marges de l'écran (en %). */
+internal val SCREEN_MARGINS = listOf(0, 2, 3, 4, 5, 6)
