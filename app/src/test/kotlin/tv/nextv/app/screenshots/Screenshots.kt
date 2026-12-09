@@ -186,6 +186,34 @@ abstract class ScreenshotSuite(private val device: String) {
     }
 
     @Test
+    fun startupLocked() = capture("03b_demarrage_verrouille") {
+        StartupContent(
+            tv.nextv.app.ui.startup.StartupUiState(locked = tv.nextv.app.ui.startup.LockedPlaylist(1, "Mon abonnement")),
+            onRetry = {},
+            onContinue = {},
+            onChoosePlaylist = {},
+            animate = false,
+        )
+    }
+
+    /** Multi-écran : trois chaînes et la case « Ajouter » (sans image : pas de flux dans les captures). */
+    @Test
+    fun multiView() = capture("17_multi_ecran") {
+        tv.nextv.app.ui.multiview.MultiViewContent(
+            state = tv.nextv.app.ui.multiview.MultiViewUi(
+                tiles = listOf(
+                    tv.nextv.app.ui.multiview.MultiTile(1, "TF1", programme = "Journal de 20h"),
+                    tv.nextv.app.ui.multiview.MultiTile(2, "Canal+ Sport", programme = "PSG – OM"),
+                    tv.nextv.app.ui.multiview.MultiTile(3, "beIN Sports 1", failed = true),
+                ),
+                focused = 1,
+                audible = 1,
+            ),
+            players = listOf(null, null, null),
+        )
+    }
+
+    @Test
     fun startupError() = capture("03_demarrage_erreur") {
         StartupContent(SampleData.startupError, onRetry = {}, onContinue = {}, onChoosePlaylist = {}, animate = false)
     }

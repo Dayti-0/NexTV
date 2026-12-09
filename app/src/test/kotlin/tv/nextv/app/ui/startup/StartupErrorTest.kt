@@ -44,4 +44,28 @@ class StartupErrorTest {
         compose.onNodeWithText("Réglages").performClick()
         assertTrue(opened)
     }
+
+    @Test
+    fun `a lent playlist shows the locked screen, unlock first`() {
+        var unlocked = false
+        var codes = false
+        compose.setContent {
+            NexTvTheme(ThemeStyle.NIGHT) {
+                StartupContent(
+                    state = StartupUiState(locked = LockedPlaylist(1, "Mon abonnement")),
+                    onRetry = {},
+                    onContinue = {},
+                    onChoosePlaylist = {},
+                    animate = false,
+                    onUnlock = { unlocked = true },
+                    onTrialCodes = { codes = true },
+                )
+            }
+        }
+        compose.onNodeWithText("Playlist verrouillée").assertExists()
+        compose.onNodeWithText("Créer un code d’essai").performClick()
+        assertTrue(codes)
+        compose.onNodeWithText("Déverrouiller").performClick()
+        assertTrue(unlocked)
+    }
 }

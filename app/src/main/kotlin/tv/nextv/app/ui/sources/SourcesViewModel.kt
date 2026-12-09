@@ -19,6 +19,8 @@ data class SourceItem(
     val refreshing: Boolean,
     /** Playlist d'essai (code d'essai) : temps qu'il reste ; ni adresse affichée, ni modification. */
     val trialRemainingMillis: Long? = null,
+    /** Prêtée par un code d'essai qui sert encore : verrouillée sur cette télé (la choisir propose de la déverrouiller). */
+    val locked: Boolean = false,
 )
 
 data class SourcesUiState(
@@ -37,11 +39,12 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
         repository.refreshing,
         container.settings.activePlaylistId,
         container.trials.state,
-    ) { sources, refreshing, activeId, trials ->
+        container.trials.locked,
+    ) { sources, refreshing, activeId, trials, locked ->
         val remaining = trials.received.associate { it.sourceId to it.remainingMillis }
         SourcesUiState(
             loaded = true,
-            items = sources.map { SourceItem(it, it.id in refreshing, remaining[it.id]) },
+            items = sources.map { SourceItem(it, it.id in refreshing, remaining[it.id], locked = it.id in locked) },
             activeId = activeId,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SourcesUiState())
@@ -63,6 +66,25 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.settings.setActivePlaylist(id)
             mutableReload.emit(Unit)
+        }
+    }
+
+    /** Échec du déverrouillage (sans réseau : l'essai continue chez l'ami, la playlist reste verrouillée). */
+    private val mutableUnlockFailed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val unlockFailed: SharedFlow<Unit> = mutableUnlockFailed.asSharedFlow()
+
+    /** Déverrouille la playlist prêtée [id] (l'essai s'arrête chez l'ami), puis en fait la playlist de l'accueil. */
+    fun unlockAndActivate(id: Long) {
+        viewModelScope.launch {
+            val done = try {
+                container.trials.unlock(id)
+                true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+            if (done) activate(id) else mutableUnlockFailed.emit(Unit)
         }
     }
 

@@ -369,15 +369,15 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     val usbNeedsAccess: StateFlow<Boolean> = mutableUsbNeedsAccess
 
     /** Relit la musique des clés USB (branchée ou retirée, autorisation accordée), en arrière-plan. */
-    private val vpnApps = MutableStateFlow(emptyList<VpnApp>())
+    private val vpnApps = MutableStateFlow(emptyList<VpnApp>() to VpnSettings.VPN as VpnSettings?)
 
     /** VPN de la télé (Réglages › Réseau) : suivi en direct tant que les réglages sont affichés. */
-    val vpn: StateFlow<VpnState> = combine(Vpn.active(container.appContext), vpnApps) { active, apps -> VpnState(active, apps) }
+    val vpn: StateFlow<VpnState> = combine(Vpn.active(container.appContext), vpnApps) { active, (apps, settings) -> VpnState(active, apps, settings) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VpnState())
 
     fun refreshVpnApps() {
         viewModelScope.launch {
-            vpnApps.value = withContext(Dispatchers.IO) { Vpn.apps(container.appContext) }
+            vpnApps.value = withContext(Dispatchers.IO) { Vpn.apps(container.appContext) to Vpn.systemSettings(container.appContext) }
         }
     }
 

@@ -90,6 +90,10 @@ fun SourcesScreen(
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalContext.current.resources
     var pendingDelete by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingUnlock by rememberSaveable { mutableStateOf<Long?>(null) }
+    LaunchedEffect(viewModel) {
+        viewModel.unlockFailed.collect { snackbar.showSnackbar(resources.getString(R.string.trial_unlock_failed)) }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.reload.collect { onReload() }
@@ -117,12 +121,24 @@ fun SourcesScreen(
         onBack = onBack,
         onAdd = onAdd,
         onAddFromPhone = onAddFromPhone,
-        onActivate = viewModel::activate,
+        // Playlist prêtée par un code d'essai : la déverrouiller (l'essai s'arrête chez l'ami) avant de l'ouvrir.
+        onActivate = { id -> if (state.items.firstOrNull { it.source.id == id }?.locked == true) pendingUnlock = id else viewModel.activate(id) },
         onRefresh = viewModel::refresh,
         onRefreshAll = viewModel::refreshAll,
         onEdit = onEdit,
         onDelete = { pendingDelete = it },
     )
+
+    pendingUnlock?.let { id ->
+        UnlockPlaylistDialog(
+            name = viewModel.sourceName(id).orEmpty(),
+            onConfirm = {
+                viewModel.unlockAndActivate(id)
+                pendingUnlock = null
+            },
+            onDismiss = { pendingUnlock = null },
+        )
+    }
 
     pendingDelete?.let { id ->
         DeletePlaylistDialog(
@@ -134,6 +150,26 @@ fun SourcesScreen(
             onDismiss = { pendingDelete = null },
         )
     }
+}
+
+/** Déverrouiller une playlist prêtée : « Annuler » sélectionné à l'ouverture (un OK de trop n'arrête pas l'essai). */
+@Composable
+internal fun UnlockPlaylistDialog(name: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val cancel = remember { FocusRequester() }
+    LaunchedEffect(Unit) { cancel.requestFocusWhenReady() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.trial_unlock_title, name)) },
+        text = { Text(stringResource(R.string.trial_unlock_message)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text(stringResource(R.string.trial_unlock), color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.focusRequester(cancel)) { Text(stringResource(R.string.action_cancel)) }
+        },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.ignoreHeldOk(),
+    )
 }
 
 /** Suppression d'une playlist : « Annuler » sélectionné à l'ouverture (un OK de trop ne supprime rien). */
@@ -303,6 +339,7 @@ private fun PlaylistCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             if (active) StatusPill(stringResource(R.string.sources_active), Color.White)
+                            if (item.locked) StatusPill(stringResource(R.string.sources_locked), Color.White)
                             SourceStatusPill(item)
                         }
                     }
@@ -310,7 +347,15 @@ private fun PlaylistCard(
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(source.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val trialLeft = item.trialRemainingMillis
-                        if (trialLeft != null) {
+                        if (item.locked) {
+                            Text(
+                                stringResource(R.string.sources_locked_detail),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else if (trialLeft != null) {
                             // Playlist prêtée par un code d'essai : le temps qui reste, jamais son adresse.
                             Text(
                                 stringResource(R.string.trial_remaining, trialDuration(trialLeft)),

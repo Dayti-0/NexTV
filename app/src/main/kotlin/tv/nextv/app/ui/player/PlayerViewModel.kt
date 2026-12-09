@@ -1555,6 +1555,9 @@ class PlayerViewModel(
         viewModelScope.launch { resume.save() }
     }
 
+    /** Chaîne regardée (ligne choisie, suivie au zapping) : premier écran du multi-écran. */
+    fun currentChannelId(): Long = channelId
+
     /**
      * Retour à l'accueil depuis une chaîne en direct : l'aperçu de l'accueil continue sur ce flux (même lecteur,
      * même connexion) au lieu de le fermer puis de le rouvrir. Pas en différé, en pause ni avec le moteur VLC.

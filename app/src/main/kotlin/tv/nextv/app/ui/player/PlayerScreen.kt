@@ -153,6 +153,8 @@ fun PlayerScreen(
     onBack: () -> Unit,
     /** L'écran d'avant est l'accueil : son aperçu peut continuer sur le direct en cours. */
     backToHome: () -> Boolean = { false },
+    /** Options › « Multi-écran » sur un direct : plusieurs chaînes en même temps, la chaîne en cours d'abord. */
+    onMultiView: ((Long) -> Unit)? = null,
 ) {
     val context = LocalContext.current.applicationContext
     val viewModel = appViewModel { container, handle -> PlayerViewModel(container, handle, context) }
@@ -748,6 +750,13 @@ fun PlayerScreen(
             } else {
                 null
             },
+            // Direct avec image (pas une radio, pas un replay).
+            onMultiView = onMultiView?.takeIf { state.isLive && state.replay == null && !state.audioOnly }?.let { open ->
+                {
+                    optionsVisible = false
+                    open(viewModel.currentChannelId())
+                }
+            },
         )
 
         // Pub détectée : son baissé, signalé discrètement en haut à gauche.
@@ -891,6 +900,8 @@ fun PlayerOptionsPanel(
     sleepMinutes: Int? = null,
     /** Choix de l'arrêt programmé (minutes, `null` : désactivé) ; `null` : pas proposé. */
     onSleep: ((Int?) -> Unit)? = null,
+    /** « Multi-écran » (direct) ; `null` : pas proposé. */
+    onMultiView: (() -> Unit)? = null,
 ) {
     AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
         val firstFocus = remember { FocusRequester() }
@@ -1009,6 +1020,7 @@ fun PlayerOptionsPanel(
                 }
 
                 OptionsSection(stringResource(R.string.player_more))
+                onMultiView?.let { OptionRow(stringResource(R.string.player_multiview), selected = false, onClick = it) }
                 if (isLive) OptionRow(stringResource(R.string.player_last_channel), selected = false, onClick = onPreviousChannel)
                 if (isLive) OptionRow(stringResource(R.string.player_lower_ads), selected = lowerAdVolume) { onLowerAdVolume(!lowerAdVolume) }
                 // Détection trompée (son baissé ou musique sur le programme) : le son revient tout de suite.

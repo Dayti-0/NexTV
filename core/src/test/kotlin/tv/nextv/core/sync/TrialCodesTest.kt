@@ -203,7 +203,7 @@ class TrialCodesTest {
     fun `the trials kept on the device are read back as written`() {
         val state = TrialsState(
             given = listOf(
-                GivenTrial(TrialCode("12345678", 1, 2, 3, "Atlas"), TrialCodeState.InUse(4, 5)),
+                GivenTrial(TrialCode("12345678", 1, 2, 3, "Atlas", sourceId = 7), TrialCodeState.InUse(4, 5)),
                 GivenTrial(TrialCode("87654321", 6, 7, 8, "King"), TrialCodeState.Finished(null)),
                 GivenTrial(TrialCode("11112222", 6, 7, 8, "King"), TrialCodeState.Stopped(9)),
                 GivenTrial(TrialCode("33334444", 6, 7, 8, "King"), TrialCodeState.Expired),
@@ -215,5 +215,19 @@ class TrialCodesTest {
         assertEquals(state, TrialsStateCodec.decode(TrialsStateCodec.encode(state)))
         assertEquals(TrialsState(), TrialsStateCodec.decode("pas du json"))
         assertTrue(!TrialCode("12345678", 1, 2, 3, "Atlas").toString().contains("12345678"))
+    }
+
+    @Test
+    fun `the lent playlist stays locked while its code can still be used or its trial runs`() {
+        val waiting = GivenTrial(TrialCode("11111111", 0, redeemBefore = 100, durationMillis = 50, playlistName = "A", sourceId = 1))
+        val running = GivenTrial(TrialCode("22222222", 0, 100, 50, "B", sourceId = 2), TrialCodeState.InUse(10, 60))
+        val stopped = GivenTrial(TrialCode("33333333", 0, 100, 50, "C", sourceId = 3), TrialCodeState.Stopped(20))
+        // Code créé avant le verrouillage (sans numéro de playlist) : rien de verrouillé.
+        val old = GivenTrial(TrialCode("44444444", 0, 100, 50, "D"))
+        val state = TrialsState(given = listOf(waiting, running, stopped, old))
+        assertEquals(setOf(1L, 2L), state.lockedSources(30))
+        // Essai fini (heure de fin passée), code plus valable : plus rien de verrouillé, même sans relire filebin.
+        assertEquals(setOf(1L), state.lockedSources(70))
+        assertEquals(emptySet<Long>(), state.lockedSources(100))
     }
 }

@@ -4,6 +4,13 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.60
+- Multi-écran (options du lecteur, touche Menu, sur une chaîne en direct) : jusqu'à 4 chaînes en même temps ; le son suit l'écran sélectionné, OK l'ouvre en plein écran et Retour revient à l'écran scindé (pour un abonnement qui accepte plusieurs lectures)
+- Codes d'essai : « Prêter mon abonnement » devient « Créer un code d'essai », sans le long texte d'explication
+- La playlist prêtée par un code d'essai est verrouillée sur cette télé pendant l'essai ; la déverrouiller arrête l'essai sur l'autre télé
+- VPN (Réglages › Réseau) : voyant « VPN ON » / « VPN OFF » bien visible
+- VPN : les applis IPTV qui embarquent un VPN (ATLASPRO ONTV, KING365TV…) ne sont plus prises pour des applis VPN, et le bouton des réglages ouvre ce que la télé propose (réglages VPN, réseau ou paramètres) au lieu d'un message d'erreur
+
 ## 3.0.59
 - Codes d'essai (Réglages › Configuration et sauvegarde › « Prêter mon abonnement ») : faites essayer NixTV avec votre abonnement pendant 12, 24, 48 ou 72 heures ; vous donnez un code à 8 chiffres, la personne le tape dans NixTV et regarde vos chaînes sans voir l'adresse de la playlist ni vos identifiants
 - Code d'essai reçu : « J'ai un code d'essai » sur l'écran de bienvenue (télé sans playlist) et dans Réglages › Configuration et sauvegarde ; à la fin de l'essai, la playlist d'essai est retirée toute seule de la télé (même sans Internet, et changer l'heure de la télé ne la rallonge pas)

@@ -69,6 +69,33 @@ class VpnTest {
     }
 
     @Test
+    fun `iptv apps that only embed a vpn service are not listed`() {
+        // Applis IPTV (IPTV Smarters et ses copies) : elles déclarent un service OpenVPN sans être des applis VPN.
+        installVpnApp("com.atlaspro.ontv", "ATLASPRO ONTV")
+        installVpnApp("com.king365.tvbox", "KING365TV BOX V4")
+        installVpnApp("com.nordvpn.android", "NordVPN")
+        installVpnApp("com.cloudflare.onedotonedotonedotone", "1.1.1.1")
+        installVpnApp("de.mobileconcepts.cyberghost", "CyberGhost")
+        assertEquals(listOf("1.1.1.1", "CyberGhost", "NordVPN"), Vpn.apps(context).map { it.label })
+    }
+
+    @Test
+    fun `the settings button opens what the tv has`() {
+        val packages = shadowOf(context.packageManager)
+        // Rien (Robolectric sans écran de réglages) : pas de bouton.
+        assertEquals(null, Vpn.systemSettings(context))
+        // Fire TV : seulement l'écran des paramètres.
+        val device = ComponentName("com.android.settings", "com.android.settings.Main")
+        packages.addActivityIfNotPresent(device)
+        packages.addIntentFilterForActivity(device, IntentFilter(android.provider.Settings.ACTION_SETTINGS).apply { addCategory(Intent.CATEGORY_DEFAULT) })
+        assertEquals(VpnSettings.DEVICE, Vpn.systemSettings(context))
+        val vpn = ComponentName("com.android.settings", "com.android.settings.Vpn")
+        packages.addActivityIfNotPresent(vpn)
+        packages.addIntentFilterForActivity(vpn, IntentFilter(android.provider.Settings.ACTION_VPN_SETTINGS).apply { addCategory(Intent.CATEGORY_DEFAULT) })
+        assertEquals(VpnSettings.VPN, Vpn.systemSettings(context))
+    }
+
+    @Test
     fun `the status follows the system`() = runBlocking {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         val network = connectivity.activeNetwork

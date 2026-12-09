@@ -1,0 +1,447 @@
+package tv.nextv.app.ui.multiview
+
+import androidx.annotation.OptIn
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import tv.nextv.app.AppContainer
+import tv.nextv.app.data.db.ChannelListRow
+import tv.nextv.app.player.PlaybackRequest
+import tv.nextv.app.player.smallMemoryDevice
+import tv.nextv.app.player.toStream
+import tv.nextv.app.ui.player.channelStart
+import tv.nextv.core.model.ContentKind
+import tv.nextv.core.model.SourceLocation
+import tv.nextv.core.model.StreamFormat
+import tv.nextv.core.model.StreamQuality
+import tv.nextv.core.model.StreamSupport
+
+/** Un écran du multi-écran : la chaîne qu'il montre. */
+data class MultiTile(
+    /** Chaîne choisie (ligne des listes), rouverte telle quelle en plein écran normal en quittant le multi-écran. */
+    val rowId: Long,
+    val title: String = "",
+    val logoUrl: String? = null,
+    /** Programme en cours (guide). */
+    val programme: String? = null,
+    /** Aucune version de la chaîne ne s'ouvre. */
+    val failed: Boolean = false,
+)
+
+/** Catégorie du choix d'une chaîne : favoris, ou catégorie de chaînes ([group] `null` : sans catégorie). */
+data class PickerCategory(val favorites: Boolean, val group: String?, val count: Int)
+
+/** Choix d'une chaîne pour un écran ([target] `null` : nouvel écran). */
+data class MultiPicker(
+    val target: Int?,
+    val categories: List<PickerCategory> = emptyList(),
+    val category: PickerCategory? = null,
+    val channels: List<ChannelListRow> = emptyList(),
+    val loading: Boolean = true,
+)
+
+data class MultiViewUi(
+    val tiles: List<MultiTile> = emptyList(),
+    /** Écran sélectionné à la télécommande (son écouté) ; [tiles].size : la case « Ajouter une chaîne ». */
+    val focused: Int = 0,
+    /** Écran agrandi en plein écran, `null` : écran scindé. */
+    val fullscreen: Int? = null,
+    /** Écran dont on entend le son. */
+    val audible: Int = 0,
+    val picker: MultiPicker? = null,
+) {
+    val canAdd: Boolean get() = tiles.size < MAX_TILES
+
+    /** Cases de l'écran scindé : les écrans, puis « Ajouter une chaîne » tant qu'il reste de la place. */
+    val slots: Int get() = tiles.size + if (canAdd) 1 else 0
+
+    companion object {
+        const val MAX_TILES = 4
+    }
+}
+
+/**
+ * Multi-écran (options du lecteur › « Multi-écran ») : jusqu'à [MultiViewUi.MAX_TILES] directs en même temps, pour un
+ * abonnement qui accepte plusieurs lectures. Chaque écran a son propre lecteur, sa propre connexion ; on n'entend que
+ * celui qui est sélectionné. OK l'agrandit en plein écran (le même lecteur, rien ne se rouvre), Retour revient à l'écran
+ * scindé.
+ *
+ * Chaque écran lit la chaîne en HD au plus (quatre images Full HD à décoder en même temps dépassent ce que savent faire
+ * une Fire TV ou la box), et passe à une version plus faible quand la sienne ne s'ouvre pas.
+ */
+@OptIn(UnstableApi::class)
+class MultiViewViewModel(private val container: AppContainer, handle: SavedStateHandle) : ViewModel() {
+    private val dao = container.channelDao
+    private val factory = container.playerFactory
+    private val mutableState = MutableStateFlow(MultiViewUi())
+    val state: StateFlow<MultiViewUi> = mutableState.asStateFlow()
+
+    /** Lecteur de chaque écran, dans l'ordre des écrans (`null` : pas encore créé). */
+    private val mutablePlayers = MutableStateFlow<List<ExoPlayer?>>(emptyList())
+    val players: StateFlow<List<ExoPlayer?>> = mutablePlayers.asStateFlow()
+
+    private val tiles = mutableListOf<TilePlayer>()
+    private var sourceId: Long? = null
+
+    /** Écrans en lecture (faux : appli passée en arrière-plan, connexions rendues). */
+    private var running = true
+    private var released = false
+    private val small = smallMemoryDevice(container.appContext)
+
+    /** Un écran : son lecteur et les versions de sa chaîne, de la meilleure permise à la plus faible. */
+    private inner class TilePlayer(var rowId: Long) {
+        var player: ExoPlayer? = null
+        var versions: List<Long> = emptyList()
+        var version = 0
+        var retries = 0
+        var job: Job? = null
+
+        val listener = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                val player = player ?: return
+                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    player.seekToDefaultPosition()
+                    player.prepare()
+                    return
+                }
+                job = viewModelScope.launch { recover(this@TilePlayer) }
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) retries = 0
+            }
+        }
+    }
+
+    init {
+        container.playerOpened()
+        container.playerActive(true)
+        val first = handle.get<Long>(ARG_CHANNEL_ID)
+        viewModelScope.launch {
+            if (first != null) {
+                sourceId = dao.get(first)?.sourceId
+                add(first)
+            }
+        }
+        // Programme en cours de chaque écran : relu toutes les minutes.
+        viewModelScope.launch {
+            while (true) {
+                delay(PROGRAMME_REFRESH_MILLIS)
+                refreshTitles()
+            }
+        }
+    }
+
+    // --- Écrans ---------------------------------------------------------------------------------------------------
+
+    /** Ajoute un écran sur la chaîne [rowId] (sélectionné, et donc écouté). */
+    fun add(rowId: Long) {
+        if (tiles.size >= MultiViewUi.MAX_TILES) return
+        val tile = TilePlayer(rowId)
+        tiles += tile
+        val index = tiles.lastIndex
+        mutableState.update { it.copy(tiles = it.tiles + MultiTile(rowId), focused = index, audible = index) }
+        publishPlayers()
+        viewModelScope.launch {
+            describe(index)
+            open(tile)
+        }
+    }
+
+    /** Change la chaîne de l'écran [index]. */
+    fun replace(index: Int, rowId: Long) {
+        val tile = tiles.getOrNull(index) ?: return
+        tile.job?.cancel()
+        tile.rowId = rowId
+        mutableState.update { ui -> ui.copy(tiles = ui.tiles.mapIndexed { i, t -> if (i == index) MultiTile(rowId) else t }, focused = index, audible = index) }
+        viewModelScope.launch {
+            describe(index)
+            open(tile)
+        }
+    }
+
+    /** Retire l'écran [index] (il en reste toujours un). */
+    fun remove(index: Int) {
+        if (tiles.size <= 1) return
+        val tile = tiles.getOrNull(index) ?: return
+        tile.job?.cancel()
+        tile.player?.let(::releasePlayer)
+        tiles.removeAt(index)
+        mutableState.update { ui ->
+            val left = ui.tiles.filterIndexed { i, _ -> i != index }
+            val focused = index.coerceAtMost(left.lastIndex)
+            ui.copy(tiles = left, focused = focused, audible = focused, fullscreen = null)
+        }
+        publishPlayers()
+        applyVolumes()
+    }
+
+    /** Sélection posée sur la case [index] : son écran devient celui qu'on entend (pas la case « Ajouter »). */
+    fun focus(index: Int) {
+        mutableState.update { ui ->
+            val slot = index.coerceIn(0, (ui.slots - 1).coerceAtLeast(0))
+            ui.copy(focused = slot, audible = if (slot < ui.tiles.size) slot else ui.audible)
+        }
+        applyVolumes()
+    }
+
+    /** OK sur un écran : il passe en plein écran (même lecteur, l'image continue). */
+    fun enlarge(index: Int) {
+        if (index !in tiles.indices) return
+        mutableState.update { it.copy(fullscreen = index, focused = index, audible = index) }
+        applyVolumes()
+    }
+
+    /** Retour depuis le plein écran : l'écran scindé revient, sélection sur l'écran qui était agrandi. */
+    fun shrink() {
+        mutableState.update { it.copy(fullscreen = null) }
+    }
+
+    /** Chaîne de l'écran sélectionné (ou écouté), ouverte dans le lecteur normal en quittant le multi-écran. */
+    fun selectedRow(): Long? {
+        val ui = mutableState.value
+        return (ui.tiles.getOrNull(ui.focused) ?: ui.tiles.getOrNull(ui.audible) ?: ui.tiles.firstOrNull())?.rowId
+    }
+
+    private fun applyVolumes() {
+        val audible = mutableState.value.let { it.fullscreen ?: it.audible }
+        tiles.forEachIndexed { index, tile -> tile.player?.volume = if (index == audible) 1f else 0f }
+    }
+
+    private fun publishPlayers() {
+        mutablePlayers.value = tiles.map { it.player }
+    }
+
+    /** Nom, logo et programme de l'écran [index]. */
+    private suspend fun describe(index: Int) {
+        val tile = tiles.getOrNull(index) ?: return
+        val row = runCatching { dao.channelRowsById(listOf(tile.rowId), System.currentTimeMillis()).firstOrNull() }.getOrNull()
+        val name = row?.title ?: dao.get(tile.rowId)?.name.orEmpty()
+        mutableState.update { ui ->
+            ui.copy(
+                tiles = ui.tiles.mapIndexed { i, t ->
+                    if (i == index && t.rowId == tile.rowId) t.copy(title = name, logoUrl = row?.logoUrl, programme = row?.nowTitle) else t
+                },
+            )
+        }
+    }
+
+    private suspend fun refreshTitles() {
+        tiles.indices.forEach { describe(it) }
+    }
+
+    // --- Lecture --------------------------------------------------------------------------------------------------
+
+    /** Ouvre la chaîne de [tile] depuis sa première version (lecteur créé au premier passage). */
+    private suspend fun open(tile: TilePlayer) {
+        if (released) return
+        tile.versions = versionsOf(tile.rowId)
+        tile.version = 0
+        tile.retries = 0
+        setFailed(tile, false)
+        if (running) play(tile)
+    }
+
+    /**
+     * Versions à essayer, la première d'abord : celle par laquelle le lecteur normal ouvrirait la chaîne (même qualité
+     * retenue, même son), ramenée à la HD au plus ; puis les autres, de la meilleure à la plus faible.
+     */
+    private suspend fun versionsOf(rowId: Long): List<Long> {
+        val listed = dao.get(rowId) ?: return emptyList()
+        if (listed.kind != ContentKind.LIVE.name) return listOf(listed.id)
+        val primary = if (listed.variantKey.isNotEmpty()) dao.primaryOf(listed.sourceId, listed.variantKey) ?: listed else listed
+        val start = runCatching { channelStart(container, listed, primary, isLive = true) }.getOrNull() ?: return listOf(listed.id)
+        if (start.options.size <= 1) return listOf(start.startId)
+        val rank = { id: Long -> StreamQuality.rankOf(start.options.firstOrNull { it.channelId == id }?.quality) }
+        val byQuality = start.options.sortedByDescending { StreamQuality.rankOf(it.quality) }.map { it.channelId }
+        val allowed = byQuality.filter { rank(it) <= MAX_RANK }.ifEmpty { byQuality.takeLast(1) }
+        val first = start.startId.takeIf { rank(it) <= MAX_RANK } ?: allowed.first()
+        // Versions notées en panne : en dernier.
+        val ordered = (listOf(first) + allowed.filter { it != first }).sortedBy { it in start.broken }
+        return ordered + byQuality.filter { it !in ordered }
+    }
+
+    private suspend fun play(tile: TilePlayer) {
+        val id = tile.versions.getOrNull(tile.version) ?: return setFailed(tile, true)
+        val channel = dao.get(id) ?: return next(tile)
+        val stream = channel.toStream()
+        if (stream.support == StreamSupport.UNSUPPORTED || stream.format == StreamFormat.UDP) return next(tile)
+        val sources = container.sourceRepository
+        val source = sources.getSource(channel.sourceId)
+        val request = PlaybackRequest(
+            stream = stream,
+            userAgent = source?.userAgent,
+            credentials = sources.credentialsFor(channel.sourceId),
+            credentialsOrigin = (source?.location as? SourceLocation.Remote)?.url,
+        )
+        val player = tile.player ?: createPlayer().also {
+            it.addListener(tile.listener)
+            tile.player = it
+            publishPlayers()
+        }
+        if (released || !running) return
+        player.setMediaSource(factory.mediaSource(request))
+        player.playWhenReady = true
+        player.prepare()
+        applyVolumes()
+    }
+
+    /**
+     * Lecteur d'un écran : le son n'est pas pris au système (chaque écran en prendrait la main et mettrait les autres
+     * en pause) ; petite mémoire tampon sur un appareil d'environ 1 Go.
+     */
+    private suspend fun createPlayer(): ExoPlayer = factory.create(
+        preferredDecoders = container.settings.preferredDecoders.first(),
+        preview = true,
+        liveBuffer = factory.liveLoadControl(preview = small),
+    )
+
+    /** Flux en erreur : relancé une fois, puis version plus faible, puis écran « indisponible ». */
+    private suspend fun recover(tile: TilePlayer) {
+        if (tile.retries < RETRIES) {
+            tile.retries++
+            delay(RETRY_DELAY_MILLIS)
+            if (running) play(tile)
+        } else {
+            next(tile)
+        }
+    }
+
+    private suspend fun next(tile: TilePlayer) {
+        tile.retries = 0
+        tile.version++
+        if (tile.version < tile.versions.size) play(tile) else setFailed(tile, true)
+    }
+
+    private fun setFailed(tile: TilePlayer, failed: Boolean) {
+        val index = tiles.indexOf(tile)
+        if (index < 0) return
+        if (failed) tile.player?.stop()
+        mutableState.update { ui -> ui.copy(tiles = ui.tiles.mapIndexed { i, t -> if (i == index) t.copy(failed = failed) else t }) }
+    }
+
+    /** OK sur un écran « indisponible » : nouvel essai. */
+    fun retry(index: Int) {
+        val tile = tiles.getOrNull(index) ?: return
+        viewModelScope.launch { open(tile) }
+    }
+
+    /** Appli passée en arrière-plan (touche Accueil, veille) : connexions rendues au fournisseur. */
+    fun pause() {
+        if (!running || released) return
+        running = false
+        tiles.forEach {
+            it.job?.cancel()
+            it.player?.stop()
+        }
+        container.playerActive(false)
+    }
+
+    /** Retour dans l'appli : chaque écran reprend le direct. */
+    fun resume() {
+        if (running || released) return
+        running = true
+        container.playerActive(true)
+        tiles.forEach { tile -> viewModelScope.launch { open(tile) } }
+    }
+
+    // --- Choix d'une chaîne ---------------------------------------------------------------------------------------
+
+    /** Ouvre le choix d'une chaîne pour l'écran [target] (`null` : nouvel écran). */
+    fun openPicker(target: Int?) {
+        if (target == null && !mutableState.value.canAdd) return
+        mutableState.update { it.copy(picker = MultiPicker(target)) }
+        viewModelScope.launch {
+            val id = sourceId ?: container.settings.activePlaylistId.first() ?: return@launch
+            val now = System.currentTimeMillis()
+            val favorites = runCatching { dao.observeFavoriteChannels(id, now).first() }.getOrDefault(emptyList())
+            val groups = runCatching { dao.observeLiveGroups(id).first() }.getOrDefault(emptyList())
+            val categories = buildList {
+                if (favorites.isNotEmpty()) add(PickerCategory(favorites = true, group = null, count = favorites.size))
+                groups.forEach { add(PickerCategory(favorites = false, group = it.title, count = it.count)) }
+            }
+            val first = categories.firstOrNull()
+            mutableState.update { ui ->
+                ui.picker?.takeIf { it.target == target }?.let { picker ->
+                    ui.copy(picker = picker.copy(categories = categories, category = first, channels = if (first?.favorites == true) favorites else emptyList(), loading = first != null && !first.favorites))
+                } ?: ui
+            }
+            if (first != null && !first.favorites) loadCategory(first)
+        }
+    }
+
+    fun chooseCategory(category: PickerCategory) {
+        val picker = mutableState.value.picker ?: return
+        if (picker.category == category) return
+        mutableState.update { it.copy(picker = picker.copy(category = category, channels = emptyList(), loading = true)) }
+        viewModelScope.launch { loadCategory(category) }
+    }
+
+    private suspend fun loadCategory(category: PickerCategory) {
+        val id = sourceId ?: container.settings.activePlaylistId.first() ?: return
+        val now = System.currentTimeMillis()
+        val channels = runCatching {
+            if (category.favorites) dao.observeFavoriteChannels(id, now).first() else dao.channelRow(id, category.group.orEmpty(), now, PICKER_LIMIT)
+        }.getOrDefault(emptyList())
+        mutableState.update { ui ->
+            val picker = ui.picker?.takeIf { it.category == category } ?: return@update ui
+            ui.copy(picker = picker.copy(channels = channels, loading = false))
+        }
+    }
+
+    /** Chaîne choisie : nouvel écran, ou nouvelle chaîne de l'écran visé. */
+    fun pick(rowId: Long) {
+        val picker = mutableState.value.picker ?: return
+        mutableState.update { it.copy(picker = null) }
+        if (picker.target == null) add(rowId) else replace(picker.target, rowId)
+    }
+
+    fun closePicker() {
+        mutableState.update { it.copy(picker = null) }
+    }
+
+    // --- Fin ------------------------------------------------------------------------------------------------------
+
+    private fun releasePlayer(player: ExoPlayer) {
+        player.stop()
+        player.release()
+    }
+
+    override fun onCleared() {
+        released = true
+        tiles.forEach { tile ->
+            tile.job?.cancel()
+            tile.player?.let {
+                it.removeListener(tile.listener)
+                releasePlayer(it)
+            }
+        }
+        tiles.clear()
+        if (running) container.playerActive(false)
+        container.playerClosed()
+    }
+
+    companion object {
+        const val ARG_CHANNEL_ID = "channelId"
+
+        /** Qualité la plus haute lue dans un écran : HD (voir la classe). */
+        private val MAX_RANK = StreamQuality.HD.rank
+        private const val RETRIES = 1
+        private const val RETRY_DELAY_MILLIS = 2_000L
+        private const val PROGRAMME_REFRESH_MILLIS = 60_000L
+        private const val PICKER_LIMIT = 500
+    }
+}
+

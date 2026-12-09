@@ -32,7 +32,7 @@ import tv.nextv.core.sync.TrialCodeState
 import tv.nextv.core.sync.TrialEndReason
 
 /**
- * Écrans des codes d'essai à la télécommande : « Prêter mon abonnement » et « J'ai un code d'essai » ouverts pour de vrai
+ * Écrans des codes d'essai à la télécommande : « Créer un code d’essai » et « J’ai un code d’essai » ouverts pour de vrai
  * (conteneur de l'appli, aucune playlist), puis leur contenu avec des codes dans chaque état.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -62,7 +62,7 @@ class TrialScreensTest {
     fun `the lending screen opens on create and says when there is nothing to lend`() {
         show { TrialCodesScreen(onBack = {}) }
         compose.waitUntil(10_000) { shown("Aucune playlist en ligne à prêter sur cette télé.") }
-        assertTrue("sélection : ${focused()}", "Créer un code" in focused())
+        assertTrue("sélection : ${focused()}", "Créer le code" in focused())
         assertTrue(shown("Bon à savoir"))
     }
 

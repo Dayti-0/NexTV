@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
@@ -70,7 +71,13 @@ import tv.nextv.app.ui.theme.NexTvColors
 import tv.nextv.app.ui.theme.NexTvIcons
 
 @Composable
-fun StartupScreen(onHome: () -> Unit, onWelcome: () -> Unit, onChoosePlaylist: () -> Unit, onOpenSettings: () -> Unit) {
+fun StartupScreen(
+    onHome: () -> Unit,
+    onWelcome: () -> Unit,
+    onChoosePlaylist: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onTrialCodes: () -> Unit = {},
+) {
     val resources = LocalContext.current.resources
     val viewModel = appViewModel { container, handle ->
         StartupViewModel(container, resources, forceRefresh = handle.get<Boolean>(StartupViewModel.ARG_RELOAD) ?: false)
@@ -92,6 +99,8 @@ fun StartupScreen(onHome: () -> Unit, onWelcome: () -> Unit, onChoosePlaylist: (
         onContinue = viewModel::continueWithCache,
         onChoosePlaylist = onChoosePlaylist,
         onOpenSettings = onOpenSettings,
+        onUnlock = viewModel::unlock,
+        onTrialCodes = onTrialCodes,
     )
 }
 
@@ -104,6 +113,8 @@ fun StartupContent(
     onChoosePlaylist: () -> Unit,
     onOpenSettings: () -> Unit = {},
     animate: Boolean = true,
+    onUnlock: () -> Unit = {},
+    onTrialCodes: () -> Unit = {},
 ) {
     Box(
         Modifier
@@ -116,14 +127,17 @@ fun StartupContent(
             // Défilable : sur un petit écran TV, les boutons d'erreur restent atteignables.
             modifier = Modifier.widthIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(32.dp),
         ) {
-            AnimatedLogo(animate = animate && state.error == null)
+            AnimatedLogo(animate = animate && state.error == null && state.locked == null)
             Spacer(Modifier.height(12.dp))
             state.playlistName?.let {
                 Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(if (state.error == null) 40.dp else 24.dp))
             val error = state.error
-            if (error == null) {
+            val locked = state.locked
+            if (locked != null) {
+                LockedPlaylistPanel(locked, onUnlock, onTrialCodes, onChoosePlaylist, onOpenSettings)
+            } else if (error == null) {
                 LoadingProgress(state)
             } else {
                 StartupErrorPanel(error, onRetry, onContinue, onChoosePlaylist, onOpenSettings)
@@ -314,6 +328,59 @@ private fun stepLabel(step: StartupStep): String = stringResource(
         StartupStep.READY -> R.string.startup_step_ready
     },
 )
+
+/**
+ * Toutes les playlists de la télé sont prêtées par un code d'essai : verrouillées pendant l'essai. « Déverrouiller »
+ * arrête l'essai chez l'ami.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LockedPlaylistPanel(
+    locked: LockedPlaylist,
+    onUnlock: () -> Unit,
+    onTrialCodes: () -> Unit,
+    onChoosePlaylist: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(locked.id) { focusRequester.requestFocusWhenReady() }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Filled.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.startup_locked_title), style = MaterialTheme.typography.titleLarge)
+        }
+        Text(
+            stringResource(R.string.startup_locked_message, locked.name),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        if (locked.unlockFailed) {
+            Text(
+                stringResource(R.string.trial_unlock_failed),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            PillButton(
+                stringResource(if (locked.unlocking) R.string.trial_unlocking else R.string.trial_unlock),
+                onUnlock,
+                icon = NexTvIcons.LockOpen,
+                style = PillStyle.Primary,
+                modifier = Modifier.focusRequester(focusRequester),
+            )
+            PillButton(stringResource(R.string.trial_lend), onTrialCodes, icon = NexTvIcons.Gift)
+            PillButton(stringResource(R.string.startup_choose_playlist), onChoosePlaylist, style = PillStyle.Ghost)
+            PillButton(stringResource(R.string.startup_open_settings), onOpenSettings, icon = Icons.Filled.Settings, style = PillStyle.Ghost)
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

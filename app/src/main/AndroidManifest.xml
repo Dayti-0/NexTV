@@ -19,6 +19,16 @@
         <intent>
             <action android:name="android.net.VpnService" />
         </intent>
+        <!-- Réglages du système que la télé sait ouvrir (la Fire TV n'a pas ceux du VPN). -->
+        <intent>
+            <action android:name="android.settings.VPN_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.WIRELESS_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.SETTINGS" />
+        </intent>
     </queries>
 
     <uses-feature

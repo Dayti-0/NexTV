@@ -477,9 +477,29 @@ Commandes :
   configuration à distance, de l'envoi de la liste pour analyse, et elle n'est jamais reprise pour un abonnement installé à
   distance ou restauré (`RemoteSetupApplier`, `BackupManager.restore`) ; liste des playlists : temps restant à la place de
   l'adresse, pas de « Modifier » ; Réglages › Playlist : l'essai à la place de l'abonnement. Écrans `ui/trial/TrialScreens.kt`
-  (« Prêter mon abonnement » ; « J'ai un code d'essai » sur la bienvenue et dans Réglages › Configuration et sauvegarde).
+  (« Créer un code d’essai », ex-« Prêter mon abonnement » ; « J'ai un code d'essai » sur la bienvenue et dans Réglages › Configuration et sauvegarde).
   Limite dite à l'écran : l'adresse passe sur le réseau de l'ami (flux en http), à ne prêter qu'à des personnes de
   confiance ; l'abonnement n'a qu'une connexion. Essais : `TrialCodesTest` (core), `TrialsTest`, `TrialScreensTest`.
+- Verrouillage de la playlist prêtée (3.0.60, demande du 9/12/2026) : `TrialCode.sourceId` (0 pour les codes de 3.0.59),
+  `TrialsState.lockedSources(now)` (code pas encore saisi et valable, ou essai en cours, d'après l'heure : se déverrouille seul),
+  `Trials.locked` / `lockedIds` / `unlock` (arrête les essais et annule les codes de cette playlist ; sans réseau : exception, reste
+  verrouillée) ; codes relus toutes les 5 min par `Trials.start` tant qu'une playlist est verrouillée. `StartupViewModel` saute les
+  playlists verrouillées ; toutes verrouillées → playlist active effacée et panneau « Playlist verrouillée » (`LockedPlaylist`,
+  « Déverrouiller », « Créer un code d'essai »), qui repart seul quand le verrou tombe. `AppNavHost` repart du démarrage si la
+  playlist active devient verrouillée (sauf sur l'écran des codes). Liste des playlists : « Verrouillée », la choisir propose
+  `UnlockPlaylistDialog`. Essais : `TrialsTest`, `TrialCodesTest`, `StartupErrorTest`.
+- Multi-écran (3.0.60, demande du 9/12/2026, abonnement à plusieurs écrans) : options du lecteur › « Multi-écran » (direct avec image)
+  → `Routes.MULTIVIEW` (le lecteur se ferme). `ui/multiview/` : `MultiViewViewModel` (jusqu'à 4 écrans, un ExoPlayer par écran créé
+  avec `preview = true` : aucun ne prend le son au système, sinon ils se mettraient en pause entre eux ; volume 1 sur l'écran
+  sélectionné ou agrandi, 0 ailleurs ; versions en HD au plus, puis plus faibles en cas d'erreur ; connexions rendues à `ON_STOP`) et
+  `MultiViewScreen` (grille 2 colonnes à la main, `moveFocus` / `slotRects` ; vidéo en TextureView, `multiview_player_view.xml` : le
+  plein écran agrandit le même écran par-dessus les autres, aucune surface ne change ; OK = plein écran, Retour = écran scindé puis
+  lecteur normal sur l'écran sélectionné, Menu = changer / retirer / ajouter ; choix des chaînes : favoris puis catégories).
+  Rien de vérifié sur une télé : nombre de flux décodés en même temps selon l'appareil inconnu. Essais : `MultiViewTest`.
+- VPN (3.0.60) : `Vpn.isVpnApp` écarte les applis qui déclarent un service VPN sans en être (IPTV Smarters et copies : ATLASPRO ONTV,
+  KING365TV BOX V4 vues le 9/12/2026) : mot « vpn » (ou WireGuard, WARP…) dans le nom ou le paquet, ou paquet connu
+  (`KNOWN_PACKAGES`). Bouton des réglages : `Vpn.systemSettings` (réglages VPN, sinon réseau, sinon paramètres ; aucun → pas de
+  bouton). Voyant `VpnLamp` « VPN ON » vert / « VPN OFF » rouge.
 - Rangement recalculé sans relire la playlist : `ChannelFilters.rearrange` (au lancement quand `ChannelLineup.VERSION`
   dépasse le `lineupVersion` des réglages). Toute nouvelle règle de `ChannelLineup` : augmenter `ChannelLineup.VERSION`.
 - « Chaînes françaises seulement » (réglage) : colonne `french` (section autre que `OTHER` et `GENERAL` « Autres chaînes »,

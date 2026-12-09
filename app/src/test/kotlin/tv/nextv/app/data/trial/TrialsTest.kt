@@ -65,11 +65,18 @@ class TrialsTest {
         val bins = HashMap<String, HashMap<String, ByteArray>>()
         val closed = HashSet<String>()
 
-        override suspend fun list(bin: String) = synchronized(this) { bins[bin].orEmpty().mapValues { it.value.contentHashCode().toString() } }
+        /** Plus de réseau : chaque demande échoue. */
+        var offline = false
+
+        override suspend fun list(bin: String) = synchronized(this) {
+            if (offline) throw java.io.IOException("hors ligne")
+            bins[bin].orEmpty().mapValues { it.value.contentHashCode().toString() }
+        }
 
         override suspend fun read(bin: String, name: String) = synchronized(this) { bins[bin]?.get(name) }
 
         override suspend fun write(bin: String, name: String, bytes: ByteArray) = synchronized(this) {
+            if (offline) throw java.io.IOException("hors ligne")
             if (bin in closed) throw SyncBinClosedException()
             bins.getOrPut(bin) { HashMap() }[name] = bytes
         }
@@ -254,6 +261,50 @@ class TrialsTest {
         assertNull(friend.store.getSource(id))
         assertNull(settings.activePlaylistId.first())
         assertEquals(TrialEndReason.STOPPED, friend.trials.state.value.ended)
+    }
+
+    @Test
+    fun `the lent playlist is locked on the lending tv until it is unlocked, which stops the trial`() = runBlocking {
+        val owner = tv()
+        val friend = tv()
+        val lent = owner.subscription()
+        assertEquals(emptySet<Long>(), owner.trials.lockedIds())
+        val code = owner.trials.createCode(lent, 12 * HOUR)
+        assertEquals(lent, code.sourceId)
+        // Verrouillée dès la création du code, puis pendant l'essai.
+        assertEquals(setOf(lent), owner.trials.locked.value)
+        val id = (friend.trials.redeem(code.code) as RedeemOutcome.Installed).sourceId
+        owner.trials.refreshCodes()
+        assertEquals(setOf(lent), owner.trials.lockedIds())
+
+        // Sans réseau : l'essai ne peut pas être arrêté, la playlist reste verrouillée.
+        relay.offline = true
+        assertTrue(runCatching { owner.trials.unlock(lent) }.isFailure)
+        assertEquals(setOf(lent), owner.trials.locked.value)
+        relay.offline = false
+
+        owner.trials.unlock(lent)
+        assertEquals(emptySet<Long>(), owner.trials.locked.value)
+        assertTrue(owner.trials.state.value.given.single().state is TrialCodeState.Stopped)
+        // La télé de l'ami retire l'essai à sa vérification suivante.
+        friend.later(Trials.STOP_CHECK_MILLIS)
+        assertEquals(listOf(TrialEnd(TrialEndReason.STOPPED, wasActive = true)), friend.trials.check())
+        assertNull(friend.store.getSource(id))
+    }
+
+    @Test
+    fun `the lock ends by itself with the trial`() = runBlocking {
+        val owner = tv()
+        val friend = tv()
+        val lent = owner.subscription()
+        val code = owner.trials.createCode(lent, 12 * HOUR)
+        friend.trials.redeem(code.code)
+        owner.trials.refreshCodes()
+        owner.later(11 * HOUR)
+        assertEquals(setOf(lent), owner.trials.lockedIds())
+        // Essai fini : déverrouillée, même sans relire filebin.
+        owner.later(2 * HOUR)
+        assertEquals(emptySet<Long>(), owner.trials.lockedIds())
     }
 
     @Test

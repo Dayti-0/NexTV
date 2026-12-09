@@ -20,6 +20,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.flow.first
@@ -69,8 +70,10 @@ internal object Routes {
     const val REMOTE_RECEIVE = "remote-receive"
     const val TRIAL_CODES = "trial-codes"
     const val TRIAL_REDEEM = "trial-redeem"
+    const val MULTIVIEW = "multiview/{${tv.nextv.app.ui.multiview.MultiViewViewModel.ARG_CHANNEL_ID}}"
 
     fun startup(reload: Boolean = false) = "startup?${StartupViewModel.ARG_RELOAD}=$reload"
+    fun multiview(channelId: Long) = "multiview/$channelId"
     fun editor(sourceId: Long? = null) = "editor?${SourceEditorViewModel.ARG_SOURCE_ID}=${sourceId ?: -1}"
     fun player(channelId: Long, resume: String = PlayerViewModel.RESUME_ASK) = "player/$channelId?${PlayerViewModel.ARG_RESUME}=$resume"
 
@@ -206,6 +209,18 @@ private fun AppNavHost(navController: NavHostController) {
             navController.restartAt(Routes.startup())
         }
     }
+    // Playlist affichée prêtée par un code d'essai : verrouillée sur cette télé tant que le code sert. L'appli repart de
+    // l'écran de démarrage (autre playlist, ou « Playlist verrouillée ») dès que l'on quitte l'écran des codes (le code
+    // créé reste affiché tant qu'on y est).
+    val lockedPlaylists by container.trials.locked.collectAsState()
+    val activePlaylist by container.settings.activePlaylistId.collectAsState(initial = null)
+    val currentEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = currentEntry?.destination?.route
+    LaunchedEffect(lockedPlaylists, activePlaylist, currentRoute) {
+        val id = activePlaylist ?: return@LaunchedEffect
+        if (currentRoute == null || currentRoute == Routes.STARTUP || currentRoute == Routes.TRIAL_CODES) return@LaunchedEffect
+        if (id in lockedPlaylists) navController.restartAt(Routes.startup())
+    }
     NavHost(
         navController = navController,
         startDestination = Routes.STARTUP,
@@ -245,6 +260,8 @@ private fun AppNavHost(navController: NavHostController) {
                 onChoosePlaylist = { navController.navigate(Routes.PLAYLISTS) },
                 // Même quand aucune playlist ne charge : atteindre les Réglages (DNS, diagnostic du serveur).
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                // Toutes les playlists prêtées par un code d'essai : la liste des codes (arrêter un essai).
+                onTrialCodes = { navController.navigate(Routes.TRIAL_CODES) },
             )
         }
         composable(Routes.WELCOME) {
@@ -305,6 +322,25 @@ private fun AppNavHost(navController: NavHostController) {
                 PlayerScreen(
                     onBack = { navController.popBackStack() },
                     backToHome = { navController.previousBackStackEntry?.destination?.route == Routes.HOME },
+                    // Options › « Multi-écran » : le lecteur se ferme, la chaîne regardée est le premier écran.
+                    onMultiView = { id -> navController.navigate(Routes.multiview(id)) { popUpTo(Routes.PLAYER) { inclusive = true } } },
+                )
+            }
+        }
+        composable(
+            Routes.MULTIVIEW,
+            arguments = listOf(navArgument(tv.nextv.app.ui.multiview.MultiViewViewModel.ARG_CHANNEL_ID) { type = NavType.LongType }),
+        ) {
+            VideoTheme {
+                // Retour depuis l'écran scindé : lecteur normal sur la chaîne de l'écran sélectionné.
+                tv.nextv.app.ui.multiview.MultiViewScreen(
+                    onExit = { id ->
+                        if (id == null) {
+                            navController.popBackStack()
+                        } else {
+                            navController.navigate(Routes.player(id, PlayerViewModel.RESUME_NO)) { popUpTo(Routes.MULTIVIEW) { inclusive = true } }
+                        }
+                    },
                 )
             }
         }

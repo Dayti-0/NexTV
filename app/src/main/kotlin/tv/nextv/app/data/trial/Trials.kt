@@ -95,9 +95,23 @@ class Trials(
         mutableActiveRemoved.value = false
     }
 
+    private val mutableLocked = MutableStateFlow<Set<Long>>(emptySet())
+
+    /**
+     * Playlists de cette télé prêtées par un code qui sert encore (pas encore saisi, ou essai en cours) : verrouillées
+     * ici, pour ne pas regarder en même temps que l'ami sur le même abonnement. Les déverrouiller ([unlock]) arrête
+     * l'essai. Remis à jour à chaque changement et toutes les minutes ([start]) : un essai fini les déverrouille seul.
+     */
+    val locked: StateFlow<Set<Long>> = mutableLocked.asStateFlow()
+
+    private fun publishLocks(state: TrialsState) {
+        mutableLocked.value = state.lockedSources(clock().wall)
+    }
+
     private suspend fun current(): TrialsState = loaded ?: withContext(Dispatchers.IO) { file.load() }.also {
         loaded = it
         mutableState.value = it
+        publishLocks(it)
     }
 
     /** Nouvel état, enregistré (rien n'est écrit s'il n'a pas changé). */
@@ -105,8 +119,12 @@ class Trials(
         if (state == loaded) return
         loaded = state
         mutableState.value = state
+        publishLocks(state)
         withContext(Dispatchers.IO) { file.save(state) }
     }
+
+    /** Playlists verrouillées, état lu dans le fichier si besoin. */
+    suspend fun lockedIds(): Set<Long> = mutex.withLock { current().lockedSources(clock().wall) }
 
     /** Vrai si [sourceId] est une playlist d'essai reçue : son adresse ne se montre ni ne part nulle part. */
     suspend fun isTrial(sourceId: Long): Boolean = mutex.withLock { current().received.any { it.sourceId == sourceId } }
@@ -114,12 +132,22 @@ class Trials(
     /** Numéros des playlists d'essai reçues. */
     suspend fun trialIds(): Set<Long> = mutex.withLock { current().received.mapTo(HashSet()) { it.sourceId } }
 
-    /** Vérifications régulières des essais reçus, tant que l'appli tourne (la première tout de suite). */
+    /**
+     * Vérifications régulières, tant que l'appli tourne (la première tout de suite) : essais reçus (temps passé, arrêt),
+     * et codes créés ici qui verrouillent une playlist (saisis, finis : relus au plus toutes les [STOP_CHECK_MILLIS]).
+     */
     fun start(scope: CoroutineScope) {
         scope.launch {
+            var codesCheckedAt = 0L
             while (true) {
                 try {
                     check()
+                    val now = clock().wall
+                    val state = mutex.withLock { current().also(::publishLocks) }
+                    if (state.given.any { it.code.sourceId > 0 && it.live(now) } && now - codesCheckedAt !in 0 until STOP_CHECK_MILLIS) {
+                        codesCheckedAt = now
+                        refreshCodes()
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -274,7 +302,7 @@ class Trials(
             userAgent = source.userAgent,
             mirrors = source.mirrors,
         )
-        val code = codes.create(playlist, durationMillis).copy(playlistName = source.name)
+        val code = codes.create(playlist, durationMillis).copy(playlistName = source.name, sourceId = source.id)
         mutex.withLock {
             val state = current()
             commit(state.copy(given = listOf(GivenTrial(code)) + state.given))
@@ -349,6 +377,18 @@ class Trials(
                 ),
             )
         }
+    }
+
+    /**
+     * Déverrouille la playlist [sourceId] : arrête les essais en cours qu'elle prête et annule ses codes pas encore
+     * utilisés (la télé de l'ami retire la playlist d'essai dans les 5 minutes).
+     * @throws IOException sans réseau : la playlist reste verrouillée (l'essai continuerait chez l'ami).
+     */
+    suspend fun unlock(sourceId: Long) {
+        val now = clock().wall
+        val live = mutex.withLock { current().given.filter { it.code.sourceId == sourceId && it.live(now) } }
+        for (item in live) stopCode(item.code.code)
+        logger?.info(TAG, "Playlist $sourceId déverrouillée : ${live.size} code(s) arrêté(s)")
     }
 
     /** Retire de la liste un code qui ne sert plus (fini, arrêté, expiré). */

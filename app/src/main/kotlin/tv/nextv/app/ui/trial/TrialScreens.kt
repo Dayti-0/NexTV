@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -129,11 +130,11 @@ private fun dateTime(millis: Long): String {
 // Réglages › Configuration et sauvegarde : la carte.
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Carte « Codes d'essai » : prêter son abonnement, ou saisir un code reçu. */
+/** Carte « Codes d'essai » : créer un code d'essai, ou saisir un code reçu. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TrialCodesCard(onCodes: () -> Unit, onRedeem: () -> Unit) {
-    SectionCard(stringResource(R.string.trial_card), subtitle = stringResource(R.string.trial_card_help), icon = NexTvIcons.Gift) {
+    SectionCard(stringResource(R.string.trial_card), icon = NexTvIcons.Gift) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             PillButton(stringResource(R.string.trial_lend), onCodes, icon = NexTvIcons.Gift, style = PillStyle.Primary)
             PillButton(stringResource(R.string.trial_redeem_open), onRedeem, icon = Icons.Filled.Check)
@@ -142,7 +143,7 @@ fun TrialCodesCard(onCodes: () -> Unit, onRedeem: () -> Unit) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Télé qui prête : « Prêter mon abonnement ».
+// Télé qui prête : « Créer un code d'essai ».
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Playlist qui peut être prêtée (nom seulement : l'adresse ne s'affiche pas). */
@@ -247,7 +248,7 @@ class TrialCodesViewModel(private val container: AppContainer) : ViewModel() {
     }
 }
 
-/** Réglages › Configuration et sauvegarde › « Prêter mon abonnement ». */
+/** Réglages › Configuration et sauvegarde › « Créer un code d'essai ». */
 @Composable
 fun TrialCodesScreen(onBack: () -> Unit) {
     val viewModel = appViewModel { container, _ -> TrialCodesViewModel(container) }
@@ -413,6 +414,16 @@ private fun CreatedCode(code: TrialCode) {
             style = MaterialTheme.typography.bodyMedium,
         )
         Text(stringResource(R.string.trial_created_help), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (code.sourceId > 0) LockedNote(stringResource(R.string.trial_locked_note, code.playlistName))
+    }
+}
+
+/** La playlist prêtée est verrouillée sur cette télé tant que le code sert. */
+@Composable
+private fun LockedNote(text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(Icons.Filled.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -437,6 +448,7 @@ private fun GivenCode(item: GivenTrial, now: Long, onStop: (String) -> Unit, onF
             TrialCodeState.Expired -> stringResource(R.string.trial_state_expired) to MaterialTheme.colorScheme.onSurfaceVariant
         }
         Text(text, style = MaterialTheme.typography.bodyMedium, color = color)
+        if (code.sourceId > 0 && item.live(now)) LockedNote(stringResource(R.string.trial_locked_short))
         val state = item.state
         val running = state is TrialCodeState.InUse
         PillButton(

@@ -16,13 +16,17 @@ data class TrialOffer(val playlist: RemotePlaylist, val durationMillis: Long, va
     override fun toString(): String = "TrialOffer(${durationMillis / HOUR_MILLIS} h)"
 }
 
-/** Code d'essai créé sur la télé qui prête son abonnement ([playlistName] : nom de la playlist prêtée, sur cette télé). */
+/**
+ * Code d'essai créé sur la télé qui prête son abonnement ([playlistName] : nom de la playlist prêtée, sur cette télé ;
+ * [sourceId] : son numéro, 0 pour un code créé avant le verrouillage de la playlist prêtée).
+ */
 data class TrialCode(
     val code: String,
     val createdAt: Long,
     val redeemBefore: Long,
     val durationMillis: Long,
     val playlistName: String,
+    val sourceId: Long = 0,
 ) {
     /** Jamais le code dans un journal. */
     override fun toString(): String = "TrialCode($playlistName, ${durationMillis / HOUR_MILLIS} h)"
@@ -338,7 +342,17 @@ data class ReceivedTrial(
 enum class TrialEndReason { EXPIRED, STOPPED }
 
 /** Code créé ici, avec son dernier état connu. */
-data class GivenTrial(val code: TrialCode, val state: TrialCodeState = TrialCodeState.Waiting)
+data class GivenTrial(val code: TrialCode, val state: TrialCodeState = TrialCodeState.Waiting) {
+    /**
+     * Le code peut encore servir ou sert en ce moment (pas encore saisi et encore valable, ou essai en cours) : sa
+     * playlist reste verrouillée sur la télé qui la prête.
+     */
+    fun live(now: Long): Boolean = when (val state = state) {
+        TrialCodeState.Waiting -> now < code.redeemBefore
+        is TrialCodeState.InUse -> now < state.endsAt
+        else -> false
+    }
+}
 
 /**
  * Essais de cette télé : codes qu'elle a créés ([given], le plus récent d'abord), essais qu'elle a reçus ([received]),
@@ -348,7 +362,13 @@ data class TrialsState(
     val given: List<GivenTrial> = emptyList(),
     val received: List<ReceivedTrial> = emptyList(),
     val ended: TrialEndReason? = null,
-)
+) {
+    /**
+     * Playlists prêtées par un code qui sert encore : verrouillées sur cette télé (l'abonnement est chez l'ami pendant
+     * l'essai). Les déverrouiller arrête l'essai.
+     */
+    fun lockedSources(now: Long): Set<Long> = given.filter { it.code.sourceId > 0 && it.live(now) }.mapTo(HashSet()) { it.code.sourceId }
+}
 
 /** État des essais gardé sur l'appareil (chiffré par l'appli : il contient des codes et des identifiants de playlist). */
 object TrialsStateCodec {
@@ -388,6 +408,7 @@ object TrialsStateCodec {
             .put("before", code.redeemBefore)
             .put("duration", code.durationMillis)
             .put("name", code.playlistName)
+            .put("source", code.sourceId)
             .put("state", state)
     }
 
@@ -402,7 +423,7 @@ object TrialsStateCodec {
             else -> TrialCodeState.Waiting
         }
         return GivenTrial(
-            TrialCode(code, json.optLong("created"), json.optLong("before"), json.optLong("duration"), json.optString("name")),
+            TrialCode(code, json.optLong("created"), json.optLong("before"), json.optLong("duration"), json.optString("name"), json.optLong("source")),
             state,
         )
     }

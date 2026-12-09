@@ -38,7 +38,12 @@ data class StartupUiState(
     val playlistName: String? = null,
     val summary: ContentSummary? = null,
     val error: StartupError? = null,
+    /** Toutes les playlists de la télé sont prêtées par un code d'essai : verrouillées (la première, à déverrouiller). */
+    val locked: LockedPlaylist? = null,
 )
+
+/** Playlist prêtée par un code d'essai, verrouillée sur cette télé ([unlockFailed] : arrêt de l'essai impossible, sans réseau). */
+data class LockedPlaylist(val id: Long, val name: String, val unlocking: Boolean = false, val unlockFailed: Boolean = false)
 
 data class ContentSummary(val channels: Int, val movies: Int, val series: Int)
 
@@ -71,8 +76,34 @@ class StartupViewModel(
     }
 
     fun retry() {
-        mutableState.value = StartupUiState(playlistName = mutableState.value.playlistName)
+        mutableState.value = StartupUiState(playlistName = mutableState.value.playlistName.takeIf { mutableState.value.locked == null })
         start()
+    }
+
+    /**
+     * Déverrouille la playlist prêtée affichée : l'essai s'arrête sur la télé de l'ami (ou le code est annulé), puis la
+     * playlist se charge ici. Sans réseau, elle reste verrouillée (l'essai continuerait chez l'ami).
+     */
+    fun unlock() {
+        val locked = mutableState.value.locked ?: return
+        if (locked.unlocking) return
+        mutableState.update { it.copy(locked = locked.copy(unlocking = true, unlockFailed = false)) }
+        viewModelScope.launch {
+            val done = try {
+                container.trials.unlock(locked.id)
+                true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+            if (done) {
+                container.settings.setActivePlaylist(locked.id)
+                retry()
+            } else {
+                mutableState.update { it.copy(locked = locked.copy(unlocking = false, unlockFailed = true)) }
+            }
+        }
     }
 
     /** Ouvre l'accueil avec les données déjà enregistrées malgré l'échec de l'actualisation. */
@@ -114,8 +145,21 @@ class StartupViewModel(
             mutableDestination.value = StartupDestination.WELCOME
             return
         }
+        // Playlists prêtées par un code d'essai qui sert encore : verrouillées sur cette télé (l'abonnement est chez l'ami).
+        val locked = runCatching { container.trials.lockedIds() }.getOrDefault(emptySet())
+        val usable = sources.filter { it.id !in locked }
+        if (usable.isEmpty()) {
+            val lent = sources.first()
+            // Aucune playlist active : rien ne s'ouvre dessus (lanceur NixTV Home, dernière chaîne).
+            container.settings.setActivePlaylist(null)
+            mutableState.update { it.copy(playlistName = null, locked = LockedPlaylist(lent.id, lent.name)) }
+            // Essai fini, ou arrêté depuis l'écran des codes : la playlist se charge d'elle-même.
+            container.trials.locked.first { lent.id !in it }
+            retry()
+            return
+        }
         val savedId = container.settings.activePlaylistId.first()
-        val source = sources.firstOrNull { it.id == savedId } ?: sources.first()
+        val source = usable.firstOrNull { it.id == savedId } ?: usable.first()
         if (source.id != savedId) container.settings.setActivePlaylist(source.id)
         activeId = source.id
         mutableState.update { it.copy(playlistName = source.name) }
