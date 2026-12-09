@@ -69,31 +69,60 @@ class MultiViewTest {
     }
 
     @Test
-    fun `the grid moves with the arrows, two columns`() {
-        // Trois écrans + « Ajouter » : 0 1 / 2 3.
-        assertEquals(1, moveFocus(0, 4, Key.DirectionRight))
-        assertEquals(2, moveFocus(0, 4, Key.DirectionDown))
-        assertEquals(3, moveFocus(2, 4, Key.DirectionRight))
-        assertEquals(1, moveFocus(3, 4, Key.DirectionUp))
-        assertNull(moveFocus(1, 4, Key.DirectionRight))
-        assertNull(moveFocus(0, 4, Key.DirectionUp))
-        // Deux écrans + « Ajouter » : 0 1 / 2 ; depuis 1, bas va sur la case seule de la ligne du dessous.
-        assertEquals(2, moveFocus(1, 3, Key.DirectionDown))
-        assertNull(moveFocus(2, 3, Key.DirectionRight))
-        // Un écran + « Ajouter », côte à côte.
-        assertEquals(1, moveFocus(0, 2, Key.DirectionRight))
-        assertNull(moveFocus(0, 2, Key.DirectionDown))
+    fun `the arrows follow the layout, whatever the number of screens`() {
+        fun rects(count: Int) = tileRects(count, 960.dp, 540.dp)
+        // Deux écrans côte à côte.
+        assertEquals(1, moveFocus(0, rects(2), Key.DirectionRight))
+        assertNull(moveFocus(0, rects(2), Key.DirectionDown))
+        // Trois : 0 1 / 2 au milieu ; depuis 2, haut va sur l'un des deux du dessus, bas depuis 1 sur 2.
+        assertEquals(2, moveFocus(1, rects(3), Key.DirectionDown))
+        assertEquals(2, moveFocus(0, rects(3), Key.DirectionDown))
+        assertTrue(moveFocus(2, rects(3), Key.DirectionUp) in setOf(0, 1))
+        assertNull(moveFocus(2, rects(3), Key.DirectionRight))
+        // Quatre : 0 1 / 2 3.
+        assertEquals(3, moveFocus(2, rects(4), Key.DirectionRight))
+        assertEquals(1, moveFocus(3, rects(4), Key.DirectionUp))
+        assertNull(moveFocus(1, rects(4), Key.DirectionRight))
+        assertNull(moveFocus(0, rects(4), Key.DirectionUp))
+        // Cinq : 0 1 2 / 3 4 ; l'écran du milieu descend sur l'un des deux, ceux du bord sur le plus proche.
+        assertEquals(2, moveFocus(1, rects(5), Key.DirectionRight))
+        assertEquals(3, moveFocus(0, rects(5), Key.DirectionDown))
+        assertEquals(4, moveFocus(2, rects(5), Key.DirectionDown))
+        assertEquals(0, moveFocus(3, rects(5), Key.DirectionUp))
+        assertEquals(2, moveFocus(4, rects(5), Key.DirectionUp))
     }
 
     @Test
-    fun `two slots sit side by side in 16 by 9, more make a two by two grid`() {
-        val two = slotRects(2, 960.dp, 540.dp)
+    fun `every layout stays inside the part of the screen all tvs show, in 16 by 9`() {
+        val width = 960.dp
+        val height = 540.dp
+        for (count in 1..MultiViewUi.MAX_TILES) {
+            val rects = tileRects(count, width, height)
+            assertEquals(count, rects.size)
+            rects.forEach { rect ->
+                // Rien dans les 5 % du tour (télé Tokai : bords coupés).
+                assertTrue("$count : $rect", rect.x >= width * 0.05f - 0.5.dp)
+                assertTrue("$count : $rect", rect.x + rect.width <= width * 0.95f + 0.5.dp)
+                assertTrue("$count : $rect", rect.y >= height * 0.05f - 0.5.dp)
+                assertTrue("$count : $rect", rect.y + rect.height <= height * 0.95f + 0.5.dp)
+                assertEquals(16f / 9f, rect.width / rect.height, 0.01f)
+            }
+            // Pas d'écrans qui se chevauchent.
+            for (a in rects.indices) for (b in rects.indices) if (a < b) {
+                val r = rects[a]
+                val o = rects[b]
+                assertTrue(r.x + r.width <= o.x || o.x + o.width <= r.x || r.y + r.height <= o.y || o.y + o.height <= r.y)
+            }
+        }
+        // Deux écrans : l'écran coupé en deux, côte à côte, à la même hauteur et de même taille.
+        val two = tileRects(2, width, height)
         assertEquals(two[0].y, two[1].y)
-        assertTrue(two[0].height < 540.dp)
-        val four = slotRects(4, 960.dp, 540.dp)
-        assertEquals(4, four.size)
-        assertEquals(four[0].x, four[2].x)
-        assertTrue(four[2].y > four[0].y)
+        assertEquals(two[0].width, two[1].width)
+        assertTrue(two[0].width > width * 0.4f)
+        // Trois : le troisième au milieu, de la même taille que les deux du dessus.
+        val three = tileRects(3, width, height)
+        assertEquals(three[0].width, three[2].width)
+        assertEquals((width - three[2].width) / 2, three[2].x)
     }
 
     @Test
@@ -144,6 +173,24 @@ class MultiViewTest {
         compose.waitForIdle()
         compose.onNodeWithText("Changer de chaîne").assertExists()
         compose.onNodeWithText("Retirer cet écran").assertExists()
+        // On n'ajoute un écran que par ce menu (pas de case « Ajouter » dans la grille).
+        compose.onNodeWithText("Ajouter une chaîne").assertExists()
+    }
+
+    @Test
+    fun `the grid has no add box, and the menu no longer offers to add once five screens are shown`() {
+        val five = (1L..5L).map { MultiTile(it, "Chaîne $it") }
+        compose.setContent {
+            NexTvTheme(ThemeStyle.NIGHT) {
+                MultiViewContent(state = MultiViewUi(tiles = five), players = List(5) { null })
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Ajouter une chaîne").assertDoesNotExist()
+        compose.onRoot().performKeyInput { pressKey(Key.Menu) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Changer de chaîne").assertExists()
+        compose.onNodeWithText("Ajouter une chaîne").assertDoesNotExist()
     }
 
     @Test
@@ -169,8 +216,9 @@ class MultiViewTest {
         assertTrue(container.playbackActive.value)
         assertEquals("TF1", viewModel.state.value.tiles.single().title)
 
-        // Choix d'une chaîne pour un nouvel écran : catégories et chaînes de la playlist.
-        viewModel.openPicker(null)
+        // Choix d'une chaîne pour un nouvel écran, ouvert d'entrée : catégories et chaînes de la playlist.
+        assertEquals(null, viewModel.state.value.picker?.target)
+        assertTrue(viewModel.state.value.picker != null)
         val deadline = System.nanoTime() + 5_000_000_000L
         while (viewModel.state.value.picker?.loading != false && System.nanoTime() < deadline) idle()
         assertTrue(viewModel.state.value.picker!!.channels.any { it.id == m6 })

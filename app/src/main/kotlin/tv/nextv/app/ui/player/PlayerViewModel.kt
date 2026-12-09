@@ -17,6 +17,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import android.os.SystemClock
+import tv.nextv.core.stream.StillPicture
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -33,6 +34,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import tv.nextv.app.player.AdVolumeControl
 import tv.nextv.app.player.CodecFailure
 import tv.nextv.app.player.HandoffMiss
 import tv.nextv.app.player.VlcPlayback
@@ -189,6 +191,12 @@ class PlayerViewModel(
     /** Relances du direct interrompu : combien, et après quelle attente. */
     private val liveRetries = LiveRetries()
     private var liveRetryJob: Job? = null
+
+    /**
+     * Image d'attente du fournisseur à la place de la chaîne (« momentanément indisponible » d'Atlas, en FHD, quand la HD
+     * jouait : 9/12/2026) : le flux joue sans erreur mais l'image ne bouge pas depuis l'ouverture → version inférieure.
+     */
+    private val stillPicture = StillPicture(AdVolumeControl.FRAME_WIDTH, AdVolumeControl.FRAME_HEIGHT)
     private var liveStableJob: Job? = null
 
     /** Direct figé sans erreur (plus d'images ni de position depuis 20 s) : rouvert comme une coupure. */
@@ -629,7 +637,40 @@ class PlayerViewModel(
      * Image affichée par le lecteur (réduite, en niveaux de gris), pour « baisser le son des pubs » : le logo de la
      * chaîne, et le changement de plan qui sépare deux pubs.
      */
-    fun onVideoFrame(gray: ByteArray) = engine.adVolume.frame(gray)
+    fun onVideoFrame(gray: ByteArray) {
+        val now = state.value
+        if (now.lowerAdVolume) engine.adVolume.frame(gray)
+        if (!stillPicture.watching) return
+        if (!now.isLive || delayed.replay != null || vlc != null || now.paused || now.error != null || now.liveDelayMs > 0 ||
+            now.audioOnly
+        ) {
+            // Pause, différé, erreur : l'image arrêtée n'est pas celle du flux. (Un flux qui ne démarre pas ne donne pas
+            // d'image : il ne compte pas comme une image fixe.)
+            stillPicture.interrupt()
+            return
+        }
+        when (stillPicture.frame(gray, SystemClock.elapsedRealtime())) {
+            StillPicture.Event.STILL -> viewModelScope.launch { onStillPicture() }
+            StillPicture.Event.MOVING -> viewModelScope.launch { quality.onPictureMoves(session.playing) }
+            null -> Unit
+        }
+    }
+
+    /** Images du lecteur demandées : « baisser le son des pubs », ou version qui vient de s'ouvrir ([stillPicture]). */
+    val framesWanted: Boolean get() = state.value.lowerAdVolume || stillPicture.watching
+
+    /**
+     * La version en cours montre une image fixe depuis son ouverture : image d'attente du fournisseur, pas la chaîne.
+     * Version inférieure (notée en panne si elle montre une image qui bouge) ; sans autre version, on reste dessus.
+     */
+    private fun onStillPicture() {
+        if (!watchingLive || vlc != null) return
+        val playing = session.playing
+        container.logger.info(TAG, "Image fixe depuis l'ouverture (${playing?.quality ?: "?"}) : image d'attente, autre version")
+        quality.noteStill(playing)
+        if (quality.onError()) return
+        quality.forgetStill()
+    }
 
     /** Images rapprochées demandées (un silence est en cours) au lieu d'une par seconde. */
     val adFramesWanted: Boolean get() = engine.adVolume.wantsFrames
@@ -1179,6 +1220,7 @@ class PlayerViewModel(
         // Position de départ seulement pour une reprise : un direct démarre au plus près du direct.
         // Direct : les dernières secondes sont gardées pour revenir en arrière (←).
         val live = state.value.isLive && delayed.replay == null && !delayed.restarting
+        if (live) stillPicture.reset(SystemClock.elapsedRealtime()) else stillPicture.stop()
         // Avant l'ouverture : un aperçu repris joue déjà, il annonce aussitôt que le chargement est fini.
         mutableState.update { it.copy(buffering = true) }
         val fromPreview = engine.play(

@@ -491,7 +491,8 @@ fun PlayerScreen(
         // les pubs et revient avec le programme ; et des images rapprochées pendant un silence, pour voir s'il sépare
         // deux pubs (l'image change de plan) ou si c'est une pause du programme. Chaînes en direct et leurs replays,
         // lecteur de l'appli seulement.
-        val watchPicture = state.lowerAdVolume && (state.isLive || state.replay != null) && vlc == null
+        // Aussi, juste après l'ouverture d'une version, pour voir si l'image bouge (image d'attente d'un fournisseur).
+        val watchPicture = (state.isLive || state.replay != null) && vlc == null
         LaunchedEffect(watchPicture, playerView) {
             val view = playerView ?: return@LaunchedEffect
             if (!watchPicture) return@LaunchedEffect
@@ -500,6 +501,7 @@ fun PlayerScreen(
                 var sampledAt = 0L
                 while (true) {
                     delay(AD_FRAME_MILLIS)
+                    if (!viewModel.framesWanted) continue
                     val now = SystemClock.elapsedRealtime()
                     if (!viewModel.adFramesWanted && now - sampledAt < AD_IDLE_FRAME_MILLIS) continue
                     sampledAt = now

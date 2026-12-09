@@ -198,20 +198,24 @@ abstract class ScreenshotSuite(private val device: String) {
 
     /** Multi-écran : trois chaînes et la case « Ajouter » (sans image : pas de flux dans les captures). */
     @Test
-    fun multiView() = capture("17_multi_ecran") {
-        tv.nextv.app.ui.multiview.MultiViewContent(
-            state = tv.nextv.app.ui.multiview.MultiViewUi(
-                tiles = listOf(
-                    tv.nextv.app.ui.multiview.MultiTile(1, "TF1", programme = "Journal de 20h"),
-                    tv.nextv.app.ui.multiview.MultiTile(2, "Canal+ Sport", programme = "PSG – OM"),
-                    tv.nextv.app.ui.multiview.MultiTile(3, "beIN Sports 1", failed = true),
-                ),
-                focused = 1,
-                audible = 1,
-            ),
-            players = listOf(null, null, null),
-            animate = false,
+    fun multiView() {
+        val all = listOf(
+            tv.nextv.app.ui.multiview.MultiTile(1, "TF1", programme = "Journal de 20h"),
+            tv.nextv.app.ui.multiview.MultiTile(2, "Canal+ Sport", programme = "PSG – OM"),
+            tv.nextv.app.ui.multiview.MultiTile(3, "beIN Sports 1", failed = true),
+            tv.nextv.app.ui.multiview.MultiTile(4, "M6", programme = "Un jour, un doc"),
+            tv.nextv.app.ui.multiview.MultiTile(5, "France 2", programme = "Affaire conclue"),
         )
+        // Un écran par nombre d'écrans : 2, 3, 4 et 5 (17_multi_ecran = 3 écrans, comme avant).
+        for (count in 2..5) {
+            capture(if (count == 3) "17_multi_ecran" else "17_multi_ecran_$count") {
+                tv.nextv.app.ui.multiview.MultiViewContent(
+                    state = tv.nextv.app.ui.multiview.MultiViewUi(tiles = all.take(count), focused = 1, audible = 1),
+                    players = List(count) { null },
+                    animate = false,
+                )
+            }
+        }
     }
 
     @Test

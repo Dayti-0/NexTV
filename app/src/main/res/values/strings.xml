@@ -372,7 +372,7 @@
     <string name="player_more">Plus</string>
     <string name="player_multiview">Multi-écran</string>
     <string name="multiview_title">Multi-écran</string>
-    <string name="multiview_hint">OK : plein écran · Flèches : changer d’écran (le son suit) · Menu : options · Retour : quitter</string>
+    <string name="multiview_hint">OK : plein écran · Flèches : changer d’écran (le son suit) · Menu : ajouter, changer ou retirer une chaîne · Retour : quitter</string>
     <string name="multiview_add">Ajouter une chaîne</string>
     <string name="multiview_change">Changer de chaîne</string>
     <string name="multiview_enlarge">Plein écran</string>

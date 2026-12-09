@@ -54,7 +54,7 @@ data class MultiPicker(
 
 data class MultiViewUi(
     val tiles: List<MultiTile> = emptyList(),
-    /** Écran sélectionné à la télécommande (son écouté) ; [tiles].size : la case « Ajouter une chaîne ». */
+    /** Écran sélectionné à la télécommande (son écouté). */
     val focused: Int = 0,
     /** Écran agrandi en plein écran, `null` : écran scindé. */
     val fullscreen: Int? = null,
@@ -62,13 +62,11 @@ data class MultiViewUi(
     val audible: Int = 0,
     val picker: MultiPicker? = null,
 ) {
+    /** Un écran de plus possible (ajouté par le menu, touche Menu). */
     val canAdd: Boolean get() = tiles.size < MAX_TILES
 
-    /** Cases de l'écran scindé : les écrans, puis « Ajouter une chaîne » tant qu'il reste de la place. */
-    val slots: Int get() = tiles.size + if (canAdd) 1 else 0
-
     companion object {
-        const val MAX_TILES = 4
+        const val MAX_TILES = 5
     }
 }
 
@@ -133,6 +131,9 @@ class MultiViewViewModel(private val container: AppContainer, handle: SavedState
             if (first != null) {
                 sourceId = dao.get(first)?.sourceId
                 add(first)
+                // « Multi-écran » choisi pour regarder une autre chaîne à côté : son choix s'ouvre tout de suite
+                // (Retour le referme, la chaîne de départ reste seule).
+                openPicker(null)
             }
         }
         // Programme en cours de chaque écran : relu toutes les minutes.
@@ -188,11 +189,11 @@ class MultiViewViewModel(private val container: AppContainer, handle: SavedState
         applyVolumes()
     }
 
-    /** Sélection posée sur la case [index] : son écran devient celui qu'on entend (pas la case « Ajouter »). */
+    /** Sélection posée sur l'écran [index] : il devient celui qu'on entend. */
     fun focus(index: Int) {
         mutableState.update { ui ->
-            val slot = index.coerceIn(0, (ui.slots - 1).coerceAtLeast(0))
-            ui.copy(focused = slot, audible = if (slot < ui.tiles.size) slot else ui.audible)
+            val tile = index.coerceIn(0, (ui.tiles.size - 1).coerceAtLeast(0))
+            ui.copy(focused = tile, audible = tile)
         }
         applyVolumes()
     }

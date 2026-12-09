@@ -155,6 +155,33 @@ internal class AutoQualityController(
         if (openFailures.none { it.id == variant.id }) openFailures += variant
     }
 
+    /**
+     * Versions de la chaîne en cours qui ont montré une image d'attente fixe au lieu de la chaîne
+     * ([tv.nextv.core.stream.StillPicture]) : notées en panne seulement quand une autre version de la même chaîne montre
+     * ensuite une image qui bouge ([onPictureMoves]) ; si toutes montrent la même image fixe, c'est la chaîne qui est
+     * arrêtée, rien n'est noté.
+     */
+    private val stillVersions = mutableListOf<ChannelEntity>()
+
+    /** La version [variant] montre une image fixe depuis son ouverture. */
+    fun noteStill(variant: ChannelEntity?) {
+        if (variant == null || variant.kind != ContentKind.LIVE.name || variant.variantKey.isEmpty()) return
+        if (stillVersions.none { it.id == variant.id }) stillVersions += variant
+    }
+
+    /** Toutes les versions essayées montrent une image fixe : la chaîne elle-même est arrêtée, rien à noter. */
+    fun forgetStill() = stillVersions.clear()
+
+    /** L'image de [variant] bouge : les versions de la même chaîne restées sur une image fixe sont notées en panne. */
+    fun onPictureMoves(variant: ChannelEntity?) {
+        if (variant == null) return
+        val failed = stillVersions.filter { it.variantKey == variant.variantKey && it.id != variant.id && it.streamUrl != variant.streamUrl }
+        stillVersions.clear()
+        if (failed.isEmpty()) return
+        container.logger.info(TAG, "Versions sur une image d'attente notées en panne : ${failed.joinToString { it.quality ?: "?" }} (${variant.quality} joue)")
+        scope.launch { container.settings.markBrokenVersions(variant.sourceId, failed.map(::brokenVersionKey), broken = true) }
+    }
+
     /** Passage à un autre serveur : les échecs venaient sans doute du serveur, pas des versions. */
     fun forgetOpenFailures() {
         openFailures.clear()

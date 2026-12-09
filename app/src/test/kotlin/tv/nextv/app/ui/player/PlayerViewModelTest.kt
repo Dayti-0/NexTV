@@ -1177,6 +1177,46 @@ class PlayerViewModelTest {
     }
 
     /**
+     * Image d'attente du fournisseur (« Cette chaîne est momentanément indisponible » d'Atlas en FHD, 9/12/2026) : le
+     * flux joue sans erreur, mais l'image ne bouge pas depuis l'ouverture. La chaîne passe en HD ; quand l'image de la HD
+     * bouge, la FHD est notée en panne (la chaîne commencera par la HD).
+     */
+    @Test
+    fun aWaitingScreenInsteadOfTheChannelStepsDownToTheNextQuality() {
+        val sourceId = runBlocking { container.sourceRepository.add(SourceInput(name = "Atlas", location = SourceLocation.Remote("http://127.0.0.1:9/list.m3u"))) }
+        val (fhd, hd) = versions(sourceId, listOf(silentUrl(201), silentUrl(202)))
+        val (viewModel, store) = open(fhd.id)
+        viewModel.onStart()
+        idle()
+        assertEquals("FHD", viewModel.state.value.quality)
+        val width = tv.nextv.app.player.AdVolumeControl.FRAME_WIDTH
+        val height = tv.nextv.app.player.AdVolumeControl.FRAME_HEIGHT
+        // Fond bleu, cadre et texte clairs : toujours la même image.
+        val slate = ByteArray(width * height) { i -> if (i % width in 120..200 && i / width in 90..180) 200.toByte() else 70.toByte() }
+        assertTrue(viewModel.framesWanted)
+        var seconds = 0
+        while (viewModel.state.value.quality != "HD" && seconds < 30) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+            viewModel.onVideoFrame(slate)
+            idle()
+            seconds++
+        }
+        assertEquals("HD", viewModel.state.value.quality)
+        assertTrue("$seconds s", seconds >= 12)
+        // L'image de la HD bouge : la FHD est notée en panne.
+        val moving = slate.copyOf().also { frame -> for (y in 20 until 60) for (x in 300 until 360) frame[y * width + x] = 160.toByte() }
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        viewModel.onVideoFrame(slate)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        viewModel.onVideoFrame(moving)
+        val deadline = System.nanoTime() + 5_000_000_000L
+        do idle() while (runBlocking { channelStart(container, fhd, fhd, isLive = true) }.startId != hd.id && System.nanoTime() < deadline)
+        assertEquals(hd.id, runBlocking { channelStart(container, fhd, fhd, isLive = true) }.startId)
+        store.clear()
+        idle()
+    }
+
+    /**
      * Version FHD morte (404) sur une playlist qui a un serveur de secours : la qualité baisse d'abord (HD), sans passer
      * par le serveur de secours (demande du 5/12/2026 ; avant, le serveur de secours était essayé en premier).
      */

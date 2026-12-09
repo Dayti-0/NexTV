@@ -9,6 +9,7 @@ Application IPTV Android en Kotlin / Jetpack Compose (Media3). Elle s'appelait N
 
 - Il écrit en français, souvent avec des photos de l'écran : une Fire TV, une télé Sony, et une box Raspberry Pi 5
   sous LineageOS (KonstaKANG, Android 15) branchée sur le moniteur ASUS (une photo de l'écran ASUS, c'est la box).
+  Depuis le 9/12/2026, aussi une télé Tokai (logo sous l'écran ; applis ATLASPRO ONTV, KING365TV installées).
   Sur la télé Sony, c'est une Fire TV de première génération, peu puissante (environ 1 Go de mémoire) qui tourne ;
   il a aussi une Fire TV 4K, peu puissante elle aussi : les deux servent d'essai en conditions réelles.
   Demander sur quel appareil est prise une autre photo avant d'en tirer une cause propre à un modèle. Répondre en français, simplement, sans jargon.
@@ -495,7 +496,17 @@ Commandes :
   `MultiViewScreen` (grille 2 colonnes à la main, `moveFocus` / `slotRects` ; vidéo en TextureView, `multiview_player_view.xml` : le
   plein écran agrandit le même écran par-dessus les autres, aucune surface ne change ; OK = plein écran, Retour = écran scindé puis
   lecteur normal sur l'écran sélectionné, Menu = changer / retirer / ajouter ; choix des chaînes : favoris puis catégories).
-  Rien de vérifié sur une télé : nombre de flux décodés en même temps selon l'appareil inconnu. Essais : `MultiViewTest`.
+  3.0.62 (photo de la télé Tokai) : jusqu'à 5 écrans, disposition `tileRects` / `rowsOf` (2 ; 2 + 1 ; 2 + 2 ; 3 + 2 ; 16:9,
+  lignes centrées, 5 % de marge sur le tour : la Tokai coupait les bords), flèches par la géométrie (`moveFocus(current, rects,
+  key)`), plus de case « Ajouter » (touche Menu seulement), choix d'une deuxième chaîne ouvert à l'entrée. Vu sur la Tokai :
+  2 directs en même temps. Nombre de flux décodés selon les autres appareils inconnu. Essais : `MultiViewTest`.
+- Image d'attente du fournisseur (3.0.62 : « Cette chaîne est momentanément indisponible » d'Atlas en FHD sur la Tokai, la HD
+  jouait) : le flux joue sans erreur, rien ne changeait de qualité. `core/stream/StillPicture` (une image 480 × 270 par
+  seconde depuis l'ouverture d'une version, carrés de 8 × 8 ; image fixe 12 s d'affilée sans avoir bougé, dans les 45 s
+  après l'ouverture → `STILL` ; images noires ou unies ignorées) ; `PlayerViewModel.onVideoFrame` → `onStillPicture` :
+  qualité inférieure (`quality.onError`), version notée en panne quand l'image d'une autre version bouge
+  (`AutoQualityController.noteStill` / `onPictureMoves`). Les images sont prises aussi sans « baisser le son des pubs »
+  pendant ce suivi (`framesWanted`). Essais : `StillPictureTest`, `PlayerViewModelTest.aWaitingScreenInsteadOfTheChannelStepsDownToTheNextQuality`.
 - VPN (3.0.60) : `Vpn.isVpnApp` écarte les applis qui déclarent un service VPN sans en être (IPTV Smarters et copies : ATLASPRO ONTV,
   KING365TV BOX V4 vues le 9/12/2026) : mot « vpn » (ou WireGuard, WARP…) dans le nom ou le paquet, ou paquet connu
   (`KNOWN_PACKAGES`). Bouton des réglages : `Vpn.systemSettings` (réglages VPN, sinon réseau, sinon paramètres ; aucun → pas de

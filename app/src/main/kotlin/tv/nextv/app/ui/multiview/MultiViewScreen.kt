@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -44,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -158,7 +158,7 @@ fun MultiViewContent(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(Brush.verticalGradient(listOf(Color(0xFF0E1424), Color(0xFF05070D))))
             .focusRequester(rootFocus)
             .onPreviewKeyEvent { event ->
                 if (overlay) return@onPreviewKeyEvent false
@@ -169,20 +169,20 @@ fun MultiViewContent(
                 val focused = state.focused
                 when (event.key) {
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                        val tile = state.tiles.getOrNull(focused)
                         when {
-                            fullscreen != null -> Unit
-                            focused >= state.tiles.size -> onOpenPicker(null)
-                            state.tiles[focused].failed -> onRetry(focused)
+                            fullscreen != null || tile == null -> Unit
+                            tile.failed -> onRetry(focused)
                             else -> onEnlarge(focused)
                         }
                         true
                     }
                     Key.Menu -> {
-                        if (focused >= state.tiles.size) onOpenPicker(null) else menuFor = fullscreen ?: focused
+                        if (state.tiles.isEmpty()) onOpenPicker(null) else menuFor = fullscreen ?: focused
                         true
                     }
                     Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown -> {
-                        if (fullscreen == null) moveFocus(focused, state.slots, event.key)?.let(onFocus)
+                        if (fullscreen == null) moveFocus(focused, tileRects(state.tiles.size, NOMINAL_WIDTH, NOMINAL_HEIGHT), event.key)?.let(onFocus)
                         true
                     }
                     else -> false
@@ -191,9 +191,10 @@ fun MultiViewContent(
             .focusable(),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val rects = slotRects(state.slots, maxWidth, maxHeight)
+            val rects = tileRects(state.tiles.size, maxWidth, maxHeight)
             state.tiles.forEachIndexed { index, tile ->
                 val full = state.fullscreen == index
+                // Plein écran : toute la surface, comme le lecteur normal (une image déborde un peu sur toutes les télés).
                 val rect = if (full) SlotRect(0.dp, 0.dp, maxWidth, maxHeight) else rects.getOrNull(index) ?: return@forEachIndexed
                 TileView(
                     tile = tile,
@@ -209,21 +210,17 @@ fun MultiViewContent(
                         .zIndex(if (full) 2f else 0f),
                 )
             }
-            if (state.canAdd && state.fullscreen == null) {
-                rects.getOrNull(state.tiles.size)?.let { rect ->
-                    AddSlot(focused = state.focused == state.tiles.size, modifier = Modifier.offset(rect.x, rect.y).size(rect.width, rect.height))
-                }
-            }
         }
         if (hintShown && state.fullscreen == null && !overlay) {
-            // Aide sur un fond sombre (sinon elle se mêle au nom de la chaîne en bas à gauche), effacée après quelques secondes.
+            // Aide en haut sur un fond sombre (en bas, elle cachait le nom des chaînes de la dernière ligne), effacée après
+            // quelques secondes.
             Text(
                 stringResource(R.string.multiview_hint),
                 style = MaterialTheme.typography.labelLarge,
                 color = Color.White.copy(alpha = 0.85f),
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 14.dp)
+                    .align(Alignment.TopCenter)
+                    .padding(top = 14.dp)
                     .zIndex(3f)
                     .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(50))
                     .padding(horizontal = 18.dp, vertical = 8.dp),
@@ -273,49 +270,109 @@ private val HANDLED_KEYS = setOf(
     Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown,
 )
 
-/** Case suivante dans la grille de deux colonnes ([slots] cases), `null` : pas de case dans cette direction. */
-internal fun moveFocus(current: Int, slots: Int, key: Key): Int? {
-    val target = when (key) {
-        Key.DirectionLeft -> if (current % 2 == 1) current - 1 else null
-        Key.DirectionRight -> if (current % 2 == 0) current + 1 else null
-        Key.DirectionUp -> current - 2
-        Key.DirectionDown -> if (current + 2 < slots) current + 2 else if (current / 2 < (slots - 1) / 2) slots - 1 else null
-        else -> null
+/**
+ * Écran voisin dans la direction de [key] ([rects] : places des écrans, ligne par ligne). Gauche / droite : dans la
+ * même ligne ; haut / bas : ligne d'à côté, l'écran dont le milieu est le plus proche. `null` : rien dans cette direction.
+ */
+internal fun moveFocus(current: Int, rects: List<SlotRect>, key: Key): Int? {
+    val from = rects.getOrNull(current) ?: return null
+    val centerX = from.x + from.width / 2
+    fun sameRow(rect: SlotRect) = rect.y == from.y
+    val candidates = rects.withIndex().filter { (index, rect) ->
+        index != current && when (key) {
+            Key.DirectionLeft -> sameRow(rect) && rect.x < from.x
+            Key.DirectionRight -> sameRow(rect) && rect.x > from.x
+            Key.DirectionUp -> rect.y < from.y
+            Key.DirectionDown -> rect.y > from.y
+            else -> false
+        }
     }
-    return target?.takeIf { it in 0 until slots }
+    if (candidates.isEmpty()) return null
+    return when (key) {
+        Key.DirectionLeft -> candidates.maxBy { it.value.x }.index
+        Key.DirectionRight -> candidates.minBy { it.value.x }.index
+        else -> {
+            // Ligne la plus proche, puis l'écran le plus proche en largeur.
+            val rowY = if (key == Key.DirectionUp) candidates.maxOf { it.value.y } else candidates.minOf { it.value.y }
+            candidates.filter { it.value.y == rowY }.minBy { kotlin.math.abs((it.value.x + it.value.width / 2 - centerX).value) }.index
+        }
+    }
 }
 
-/** Place d'une case (en dp, depuis le coin en haut à gauche). */
+/** Place d'un écran (en dp, depuis le coin en haut à gauche). */
 internal data class SlotRect(val x: Dp, val y: Dp, val width: Dp, val height: Dp)
 
+/** Écrans par ligne selon leur nombre : 2 côte à côte, 3 = deux puis un au milieu, 5 = trois puis deux. */
+internal fun rowsOf(count: Int): List<Int> = when (count) {
+    0 -> emptyList()
+    1 -> listOf(1)
+    2 -> listOf(2)
+    3 -> listOf(2, 1)
+    4 -> listOf(2, 2)
+    else -> listOf(3, count - 3)
+}
+
 /**
- * Cases de l'écran scindé : deux côte à côte (au format 16:9, centrées en hauteur) jusqu'à deux cases, sinon une grille
- * de deux sur deux.
+ * Places des écrans : images au format 16:9, lignes centrées, le tout centré dans l'écran et à distance des bords
+ * ([SAFE_WIDTH], [SAFE_HEIGHT]) : beaucoup de télés coupent un peu le tour de l'image (télé Tokai, 9/12/2026 : bords
+ * gauche et droit coupés). Une ligne d'un ou deux écrans les montre en moitié de largeur (un écran seul : toute la largeur
+ * permise) ; tout est réduit d'un même rapport si les lignes ne tiennent pas en hauteur.
  */
-internal fun slotRects(slots: Int, width: Dp, height: Dp): List<SlotRect> {
-    val gap = 6.dp
-    if (slots <= 1) return listOf(SlotRect(0.dp, 0.dp, width, height))
-    val cellWidth = (width - gap) / 2
-    if (slots == 2) {
-        val cellHeight = minOf(cellWidth * 9f / 16f, height)
-        val top = (height - cellHeight) / 2
-        return listOf(SlotRect(0.dp, top, cellWidth, cellHeight), SlotRect(cellWidth + gap, top, cellWidth, cellHeight))
+internal fun tileRects(count: Int, width: Dp, height: Dp): List<SlotRect> {
+    val rows = rowsOf(count)
+    if (rows.isEmpty()) return emptyList()
+    val availableWidth = width * (1 - 2 * SAFE_WIDTH)
+    val availableHeight = height * (1 - 2 * SAFE_HEIGHT)
+    val gap = TILE_GAP
+    // Largeur d'un écran de chaque ligne avant réduction.
+    val tileWidths = rows.map { n ->
+        val divisor = if (count == 1) 1 else maxOf(n, 2)
+        (availableWidth - gap * (divisor - 1)) / divisor
     }
-    val cellHeight = (height - gap) / 2
-    return (0 until slots).map { index ->
-        SlotRect(if (index % 2 == 0) 0.dp else cellWidth + gap, if (index < 2) 0.dp else cellHeight + gap, cellWidth, cellHeight)
+    val heights = tileWidths.map { it * 9f / 16f }
+    val totalHeight = heights.fold(0.dp) { sum, h -> sum + h } + gap * (rows.size - 1)
+    val scale = if (totalHeight > availableHeight) {
+        (availableHeight - gap * (rows.size - 1)) / heights.fold(0.dp) { sum, h -> sum + h }
+    } else {
+        1f
+    }
+    val usedHeight = heights.fold(0.dp) { sum, h -> sum + h * scale } + gap * (rows.size - 1)
+    var y = (height - usedHeight) / 2
+    return buildList {
+        rows.forEachIndexed { row, n ->
+            val w = tileWidths[row] * scale
+            val h = heights[row] * scale
+            val rowWidth = w * n + gap * (n - 1)
+            var x = (width - rowWidth) / 2
+            repeat(n) {
+                add(SlotRect(x, y, w, h))
+                x += w + gap
+            }
+            y += h + gap
+        }
     }
 }
+
+/** Marge gardée à gauche et à droite, puis en haut et en bas (part de l'écran) : zone que toutes les télés montrent. */
+private const val SAFE_WIDTH = 0.05f
+private const val SAFE_HEIGHT = 0.05f
+private val TILE_GAP = 14.dp
+private val TILE_SHAPE = RoundedCornerShape(12.dp)
+
+/** Taille de référence pour les déplacements à la télécommande (seules les positions relatives comptent). */
+private val NOMINAL_WIDTH = 960.dp
+private val NOMINAL_HEIGHT = 540.dp
 
 /** Un écran : l'image de son direct, le nom de la chaîne, et le haut-parleur sur celui qu'on entend. */
 @OptIn(UnstableApi::class)
 @Composable
 private fun TileView(tile: MultiTile, player: Player?, focused: Boolean, audible: Boolean, fullscreen: Boolean, animate: Boolean = true, modifier: Modifier = Modifier) {
     val primary = MaterialTheme.colorScheme.primary
+    val shape = if (fullscreen) RoundedCornerShape(0.dp) else TILE_SHAPE
     Box(
         modifier
-            .background(Color.Black)
-            .then(if (focused) Modifier.border(4.dp, primary) else Modifier),
+            .clip(shape)
+            .background(Color.Black),
     ) {
         if (player != null && !tile.failed) {
             AndroidView(
@@ -327,7 +384,7 @@ private fun TileView(tile: MultiTile, player: Player?, focused: Boolean, audible
                 },
                 update = { view -> if (view.player !== player) view.player = player },
                 onRelease = { view -> view.player = null },
-                modifier = Modifier.fillMaxSize().padding(if (focused) 4.dp else 0.dp),
+                modifier = Modifier.fillMaxSize(),
             )
         }
         if (tile.failed) {
@@ -362,22 +419,13 @@ private fun TileView(tile: MultiTile, player: Player?, focused: Boolean, audible
                 if (audible) Icon(NexTvIcons.VolumeUp, contentDescription = stringResource(R.string.multiview_sound_here), tint = primary)
             }
         }
-    }
-}
-
-/** Case « Ajouter une chaîne ». */
-@Composable
-private fun AddSlot(focused: Boolean, modifier: Modifier = Modifier) {
-    val color = if (focused) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.35f)
-    Box(
-        modifier
-            .background(Color.White.copy(alpha = if (focused) 0.10f else 0.04f))
-            .border(if (focused) 4.dp else 2.dp, color),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Filled.Add, contentDescription = null, tint = color, modifier = Modifier.size(48.dp))
-            Text(stringResource(R.string.multiview_add), color = color, style = MaterialTheme.typography.titleMedium)
+        // Cadre : celui de l'écran sélectionné en couleur, les autres à peine marqués.
+        if (!fullscreen) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .border(if (focused) 4.dp else 1.dp, if (focused) primary else Color.White.copy(alpha = 0.12f), shape),
+            )
         }
     }
 }
