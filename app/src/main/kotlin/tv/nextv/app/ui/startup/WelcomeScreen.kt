@@ -78,17 +78,20 @@ fun WelcomeScreen(
     val window = rememberWindowInfo()
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocusWhenReady() }
+    // Ligne du code d'essai en plus, sur une télé : un peu moins d'espace partout, pour que « Réglages » reste loin du bas
+    // de l'écran (que certaines télés rognent).
+    val compact = window.isWide && onTrialCode != null
     Box(Modifier.fillMaxSize().background(screenBackground())) {
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = window.horizontalPadding, vertical = if (window.isWide) 24.dp else 24.dp),
+                .padding(horizontal = window.horizontalPadding, vertical = if (compact) 18.dp else 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // En-tête : le logo, puis la question.
             NixTvLogo(height = if (window.isWide) 40.dp else 44.dp)
-            Spacer(Modifier.height(if (window.isWide) 14.dp else 18.dp))
+            Spacer(Modifier.height(if (compact) 10.dp else if (window.isWide) 14.dp else 18.dp))
             Text(
                 stringResource(R.string.welcome_title),
                 fontSize = 28.sp,
@@ -102,7 +105,7 @@ fun WelcomeScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(if (window.isWide) 20.dp else 22.dp))
+            Spacer(Modifier.height(if (compact) 16.dp else if (window.isWide) 20.dp else 22.dp))
 
             val manual: @Composable (Modifier) -> Unit = { modifier ->
                 ChoiceCard(
@@ -144,7 +147,7 @@ fun WelcomeScreen(
 
             // Code d'essai : l'abonnement d'un ami, prêté quelques heures.
             onTrialCode?.let { open ->
-                Spacer(Modifier.height(if (window.isWide) 14.dp else 20.dp))
+                Spacer(Modifier.height(if (compact) 10.dp else 20.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(
                         stringResource(R.string.welcome_trial),
@@ -156,7 +159,7 @@ fun WelcomeScreen(
                 }
             }
             onSettings?.let { open ->
-                Spacer(Modifier.height(if (onTrialCode != null) (if (window.isWide) 8.dp else 12.dp) else if (window.isWide) 14.dp else 20.dp))
+                Spacer(Modifier.height(if (compact) 4.dp else if (onTrialCode != null) 12.dp else if (window.isWide) 14.dp else 20.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(
                         stringResource(R.string.welcome_other),

@@ -232,10 +232,13 @@ abstract class ScreenshotSuite(private val device: String) {
         )
     }
 
-    /** Code d'essai saisi sur la télé de l'ami, en cours de vérification. */
+    /**
+     * Code d'essai tapé sur la télé de l'ami, pas encore vérifié (pas la vérification en cours : son indicateur tourne
+     * sans fin et la capture ne finirait jamais).
+     */
     @Test
     fun trialRedeem() = capture("16u_code_essai") {
-        tv.nextv.app.ui.trial.TrialRedeemContent(phase = tv.nextv.app.ui.trial.RedeemPhase.Checking, onBack = {}, onRedeem = {}, initialCode = "48291306")
+        tv.nextv.app.ui.trial.TrialRedeemContent(phase = tv.nextv.app.ui.trial.RedeemPhase.Idle, onBack = {}, onRedeem = {}, initialCode = "48291306")
     }
 
     /** Fin d'un essai (contenu de la fenêtre seul). */
