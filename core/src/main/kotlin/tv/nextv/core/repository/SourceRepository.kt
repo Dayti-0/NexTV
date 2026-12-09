@@ -310,6 +310,9 @@ class SourceRepository(
             error = null,
             warnings = loaded.warnings,
             headerEpgUrls = loaded.epgUrls,
+            // Guide pas importé avec ces chaînes (premier chargement : il suit en arrière-plan) : jamais tenu pour à jour, il
+            // sera réimporté à la prochaine actualisation du guide, même si l'appli est fermée avant.
+            epg = if (includeEpg) source.status.epg else source.status.epg.copy(lastSuccessAtMillis = null),
         )
         store.updateStatus(id, status)
         logger.info(TAG, "Source $id : ${loaded.channels.size} chaînes, avertissements ${loaded.warnings}")

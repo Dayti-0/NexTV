@@ -202,20 +202,24 @@ class StartupViewModel(
             finish(source.id)
             return
         }
-        // Premier chargement, ou adresse modifiée : playlist puis guide, avec la progression à l'écran.
-        var result = container.sourceRepository.refresh(source.id, includeEpg = true, progress = listener)
+        // Premier chargement, ou adresse modifiée : la playlist seule, avec la progression à l'écran, puis l'accueil. Le guide
+        // suit en arrière-plan : avec lui, une grosse playlist reçue par un code d'essai a demandé 25 min d'attente chez un
+        // ami (9/12/2026) ; ~280 Mo de guides XMLTV à lire, plus celui du fournisseur, sur une petite télé.
+        var result = container.sourceRepository.refresh(source.id, includeEpg = false, progress = listener)
         // King / Iron qui ne charge plus : le fournisseur a peut-être changé de serveur ; nouveau serveur demandé, un essai.
         if (result is RefreshResult.Failure && Mirrors.isServerProblem(result.error) &&
             hosts.followMoved(container.playlistStore, source.id)
         ) {
-            result = container.sourceRepository.refresh(source.id, includeEpg = true, progress = listener)
+            result = container.sourceRepository.refresh(source.id, includeEpg = false, progress = listener)
         }
-        recordVersions(result, true)
+        if (result is RefreshResult.Success && regroup) settings.setCatalogImportVersion(QualityParser.VERSION)
         if (result is RefreshResult.Failure) {
             val message = resources.describe(result.error)
             mutableState.update { it.copy(error = StartupError(message, canContinue = hasData)) }
             return
         }
+        // Guide des nouvelles chaînes : jamais pendant une lecture (repris après), comme les autres actualisations.
+        container.refreshController.refreshEpg(source.id, background = true) { recordVersions(it, false) }
         finish(source.id)
     }
 
@@ -260,8 +264,9 @@ class StartupViewModel(
 
         private val RANGES = mapOf(
             StartupStep.PREPARING to (0 to 2),
-            StartupStep.PLAYLIST to (2 to 50),
-            StartupStep.SAVING to (50 to 60),
+            // Le guide n'est plus attendu ici (il se charge après l'ouverture de l'accueil).
+            StartupStep.PLAYLIST to (2 to 80),
+            StartupStep.SAVING to (80 to 99),
             StartupStep.EPG_DOWNLOAD to (60 to 85),
             StartupStep.EPG_IMPORT to (85 to 99),
             StartupStep.READY to (100 to 100),

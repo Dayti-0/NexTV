@@ -293,7 +293,8 @@ private fun LoadingProgress(state: StartupUiState) {
 /** Les étapes, avec celle en cours mise en valeur. */
 @Composable
 private fun StepList(current: StartupStep) {
-    val steps = listOf(StartupStep.PLAYLIST, StartupStep.SAVING, StartupStep.EPG_DOWNLOAD, StartupStep.EPG_IMPORT)
+    // Le guide se charge après l'ouverture de l'accueil : plus une étape de cet écran.
+    val steps = listOf(StartupStep.PLAYLIST, StartupStep.SAVING)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         steps.forEachIndexed { index, step ->
             val done = current.ordinal > step.ordinal

@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.65
+- Premier chargement d'une playlist (nouvelle télé, code d'essai, configuration à distance) beaucoup plus court : l'accueil s'ouvre dès que les chaînes sont enregistrées, le guide des programmes se charge ensuite en arrière-plan (il pouvait faire attendre plus de 20 minutes sur une petite télé)
+
 ## 3.0.64
 - Réglages › Affichage › « Marges de l'écran » : pour une télé qui coupe un peu les bords de l'image (menu ou listes coupés à gauche), toute l'appli se rentre de 2 à 6 % ; réglé pour chaque télé, la vidéo en plein écran n'est pas réduite
 

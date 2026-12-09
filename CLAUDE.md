@@ -481,6 +481,12 @@ Commandes :
   (« Créer un code d’essai », ex-« Prêter mon abonnement » ; « J'ai un code d'essai » sur la bienvenue et dans Réglages › Configuration et sauvegarde).
   Limite dite à l'écran : l'adresse passe sur le réseau de l'ami (flux en http), à ne prêter qu'à des personnes de
   confiance ; l'abonnement n'a qu'une connexion. Essais : `TrialCodesTest` (core), `TrialsTest`, `TrialScreensTest`.
+- Premier chargement (3.0.65, code d'essai chez un ami : 25 min d'attente) : l'écran de démarrage ne charge plus que la
+  playlist (`refresh(includeEpg = false)`), puis ouvre l'accueil ; le guide suit par `refreshController.refreshEpg(background
+  = true)`. `SourceRepository` remet alors `epg.lastSuccessAtMillis` à `null` (guide jamais « à jour » pour ces chaînes, même
+  appli fermée avant). Mesuré ici sur la vraie playlist (138 000 entrées, 43 Mo) : playlist 11,5 s, guide 10,3 s (7 serveurs,
+  ~280 Mo de XML + guide du fournisseur). Cause exacte des 25 min chez l'ami inconnue (quelle étape) : si ça recommence,
+  demander la photo de l'écran de chargement (étape et pourcentage).
 - Verrouillage de la playlist prêtée (3.0.60, demande du 9/12/2026) : `TrialCode.sourceId` (0 pour les codes de 3.0.59),
   `TrialsState.lockedSources(now)` (code pas encore saisi et valable, ou essai en cours, d'après l'heure : se déverrouille seul),
   `Trials.locked` / `lockedIds` / `unlock` (arrête les essais et annule les codes de cette playlist ; sans réseau : exception, reste

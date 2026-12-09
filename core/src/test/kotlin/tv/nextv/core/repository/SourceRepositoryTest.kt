@@ -506,6 +506,48 @@ class SourceRepositoryTest {
     }
 
     /**
+     * Premier chargement (écran de démarrage) : la playlist seule, le guide suit en arrière-plan. Ses chaînes ont changé :
+     * le guide n'est plus tenu pour à jour et l'actualisation suivante le réimporte, même s'il n'a pas changé.
+     */
+    @Test
+    fun `playlist loaded without its guide gets the guide at the next guide refresh`() = runBlocking {
+        route("/list.m3u", playlistWithEpg("/ignored.xml"))
+        val guideFile = java.io.File.createTempFile("guide", ".xml.gz").apply { writeBytes(gzip(guide)); deleteOnExit() }
+        val feed = object : tv.nextv.core.epg.EpgFeedProvider {
+            override suspend fun obtain(force: Boolean, progress: tv.nextv.core.io.ProgressListener?) =
+                tv.nextv.core.epg.EpgFeed(guideFile, now - 1_000, now)
+
+            override fun cached() = null
+        }
+        val logger = RedactingLogger(captured, redactor)
+        val opener = CompositeContentOpener(
+            listOf(RemoteContentOpener(HttpClientProvider(logger = logger), logger), FakeDocumentOpener(documents)),
+        )
+        val withFeed = SourceRepository(
+            store = store,
+            credentialStore = credentials,
+            loaders = PlaylistLoaderRegistry(listOf(M3uPlaylistLoader(opener))),
+            epgLoader = EpgLoader(opener, EpgImporter({ KXmlParser() }, clock = { now })),
+            redactor = redactor,
+            logger = logger,
+            clock = { now },
+            epgFeed = feed,
+        )
+        val id = withFeed.add(SourceInput(name = "IPTV", location = SourceLocation.Remote(server.url("/list.m3u").toString())))
+        withFeed.refresh(id)
+        store.programmes.remove(id)
+
+        val steps = mutableListOf<tv.nextv.core.io.LoadStep>()
+        assertTrue(withFeed.refresh(id, includeEpg = false) { steps += it.step } is RefreshResult.Success)
+        assertEquals(listOf(tv.nextv.core.io.LoadStep.PLAYLIST, tv.nextv.core.io.LoadStep.SAVING), steps.distinct())
+        assertEquals(null, store.programmes[id])
+        assertEquals(null, store.source(id).status.epg.lastSuccessAtMillis)
+
+        withFeed.refreshEpg(id)
+        assertEquals(2, store.programmes[id]?.size)
+    }
+
+    /**
      * Guides d'appoint (Pluto TV, Samsung TV Plus, Plex) : seulement pour les chaînes que le guide principal ne couvre pas,
      * même quand le guide déclare chaque chaîne juste avant ses programmes (Samsung TV Plus, Plex) ; un guide d'appoint
      * injoignable n'empêche rien.
