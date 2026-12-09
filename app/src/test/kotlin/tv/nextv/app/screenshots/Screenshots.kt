@@ -210,6 +210,7 @@ abstract class ScreenshotSuite(private val device: String) {
                 audible = 1,
             ),
             players = listOf(null, null, null),
+            animate = false,
         )
     }
 

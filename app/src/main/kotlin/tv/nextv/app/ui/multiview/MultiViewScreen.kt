@@ -127,13 +127,16 @@ fun MultiViewContent(
     onPick: (Long) -> Unit = {},
     onClosePicker: () -> Unit = {},
     onExit: () -> Unit = {},
+    // Faux dans les captures : rond de chargement figé et aide toujours affichée (sinon le test ne finit pas).
+    animate: Boolean = true,
 ) {
     val rootFocus = remember { FocusRequester() }
     // Menu d'un écran (touche Menu) : numéro de l'écran.
     var menuFor by remember { mutableStateOf<Int?>(null) }
     val overlay = state.picker != null || menuFor != null
     var hintShown by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(animate) {
+        if (!animate) return@LaunchedEffect
         delay(HINT_MILLIS)
         hintShown = false
     }
@@ -198,6 +201,7 @@ fun MultiViewContent(
                     focused = state.fullscreen == null && state.focused == index,
                     audible = (state.fullscreen ?: state.audible) == index,
                     fullscreen = full,
+                    animate = animate,
                     modifier = Modifier
                         .offset(rect.x, rect.y)
                         .size(rect.width, rect.height)
@@ -306,7 +310,7 @@ internal fun slotRects(slots: Int, width: Dp, height: Dp): List<SlotRect> {
 /** Un écran : l'image de son direct, le nom de la chaîne, et le haut-parleur sur celui qu'on entend. */
 @OptIn(UnstableApi::class)
 @Composable
-private fun TileView(tile: MultiTile, player: Player?, focused: Boolean, audible: Boolean, fullscreen: Boolean, modifier: Modifier = Modifier) {
+private fun TileView(tile: MultiTile, player: Player?, focused: Boolean, audible: Boolean, fullscreen: Boolean, animate: Boolean = true, modifier: Modifier = Modifier) {
     val primary = MaterialTheme.colorScheme.primary
     Box(
         modifier
@@ -332,7 +336,11 @@ private fun TileView(tile: MultiTile, player: Player?, focused: Boolean, audible
                 Text(stringResource(R.string.multiview_failed), color = Color.White, style = MaterialTheme.typography.bodyMedium)
             }
         } else if (player == null) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+            if (animate) {
+                CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+            } else {
+                CircularProgressIndicator(progress = { 0.3f }, modifier = Modifier.align(Alignment.Center), color = Color.White)
+            }
         }
         // Nom de la chaîne : toujours sur l'écran scindé, pas sur l'écran agrandi (l'image seule).
         if (!fullscreen) {

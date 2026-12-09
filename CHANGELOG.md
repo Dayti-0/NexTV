@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.61
+- Multi-écran : l'aide en bas de l'écran ne recouvre plus le nom de la chaîne et s'efface après quelques secondes
+
 ## 3.0.60
 - Multi-écran (options du lecteur, touche Menu, sur une chaîne en direct) : jusqu'à 4 chaînes en même temps ; le son suit l'écran sélectionné, OK l'ouvre en plein écran et Retour revient à l'écran scindé (pour un abonnement qui accepte plusieurs lectures)
 - Codes d'essai : « Prêter mon abonnement » devient « Créer un code d'essai », sans le long texte d'explication
