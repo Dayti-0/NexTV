@@ -124,6 +124,8 @@ import tv.nextv.app.ui.theme.NexTvColors
 import tv.nextv.app.ProviderHosts
 import tv.nextv.app.ui.theme.NexTvIcons
 import tv.nextv.app.ui.theme.ThemeStyle
+import tv.nextv.app.ui.trial.TrialCodesCard
+import tv.nextv.app.ui.trial.trialDuration
 import tv.nextv.core.backup.BackupCodec
 import tv.nextv.core.backup.BackupFormatException
 import tv.nextv.core.catalog.FranceRegions
@@ -148,6 +150,9 @@ fun SettingsScreen(
     onQuickSetup: () -> Unit = {},
     onRemoteSend: () -> Unit = {},
     onRemoteReceive: () -> Unit = {},
+    /** Codes d'essai : en créer pour prêter son abonnement, en saisir un reçu d'un ami. */
+    onTrialCodes: () -> Unit = {},
+    onTrialRedeem: () -> Unit = {},
 ) {
     val viewModel = appViewModel { container, _ -> SettingsViewModel(container) }
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -165,6 +170,7 @@ fun SettingsScreen(
     val tvLink by viewModel.tvLink.state.collectAsStateWithLifecycle()
     val vpn by viewModel.vpn.collectAsStateWithLifecycle()
     val serverLookup by viewModel.serverLookup.collectAsStateWithLifecycle()
+    val trialRemaining by viewModel.trialRemaining.collectAsStateWithLifecycle()
     // Playlist venue d'une télé reliée, choisie parce que celle-ci n'en avait pas : chargée comme après une restauration.
     LaunchedEffect(viewModel) { viewModel.tvLink.reload.collect { onRestored() } }
     // Clé USB branchée ou retirée, autorisation accordée : musique des clés relue à chaque retour sur les réglages.
@@ -356,6 +362,9 @@ fun SettingsScreen(
         onQuickSetup = onQuickSetup,
         onRemoteSend = onRemoteSend,
         onRemoteReceive = onRemoteReceive,
+        trialRemaining = trialRemaining,
+        onTrialCodes = onTrialCodes,
+        onTrialRedeem = onTrialRedeem,
         onCheckUpdate = viewModel::checkUpdate,
         onInstallUpdate = viewModel::installUpdate,
         onAllowInstall = {
@@ -455,6 +464,11 @@ fun SettingsContent(
     /** Configuration à distance : envoyer à une autre télé, afficher le code de celle-ci. */
     onRemoteSend: () -> Unit = {},
     onRemoteReceive: () -> Unit = {},
+    /** Playlist active prêtée par un code d'essai : temps qui reste (`null` : pas un essai). */
+    trialRemaining: Long? = null,
+    /** Codes d'essai : prêter son abonnement, saisir un code reçu. */
+    onTrialCodes: () -> Unit = {},
+    onTrialRedeem: () -> Unit = {},
     /** Page ouverte en arrivant (écran large). */
     initialPage: SettingsPage = SettingsPage.PLAYLIST,
 ) {
@@ -502,7 +516,17 @@ fun SettingsContent(
                             ).joinToString("  ·  "),
                         )
                         status.error?.let { ErrorText(resources.describe(it)) }
-                        account?.let { AccountText(it, now) }
+                        if (trialRemaining != null) {
+                            // Playlist prêtée par un code d'essai : le temps qui reste, pas l'abonnement de la personne qui l'a prêtée.
+                            Text(
+                                stringResource(R.string.trial_remaining, trialDuration(trialRemaining)),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            InfoText(stringResource(R.string.trial_settings_help))
+                        } else {
+                            account?.let { AccountText(it, now) }
+                        }
                         if (state.refreshing) RefreshProgressBar(refreshProgress)
                         // Fréquence de mise à jour automatique (le guide TV, lui, se met à jour chaque jour).
                         ValueRow(
@@ -895,6 +919,7 @@ fun SettingsContent(
                     PillButton(stringResource(R.string.settings_quick_setup_open), onQuickSetup, icon = Icons.Filled.Build, style = PillStyle.Primary)
                 }
                 RemoteSetupPage(onRemoteSend, onRemoteReceive)
+                TrialCodesCard(onTrialCodes, onTrialRedeem)
                 SectionCard(stringResource(R.string.settings_group_backup_file), subtitle = stringResource(R.string.settings_backup_help)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         PillButton(stringResource(R.string.settings_backup_save), onBackup, icon = Icons.Filled.Check)
@@ -902,8 +927,8 @@ fun SettingsContent(
                     }
                 }
                 // Liste de la playlist choisie envoyée pour en améliorer le rangement (noms et catégories, sans serveur ni
-                // identifiants) : un code à communiquer.
-                if (state.playlist != null) {
+                // identifiants) : un code à communiquer. Pas pour une playlist d'essai, prêtée.
+                if (state.playlist != null && trialRemaining == null) {
                     SectionCard(stringResource(R.string.settings_group_outline), subtitle = stringResource(R.string.settings_outline_help)) {
                         PillButton(
                             stringResource(if (outline == OutlineState.Sending) R.string.settings_outline_sending else R.string.settings_outline_send),

@@ -70,6 +70,7 @@ import tv.nextv.app.ui.components.rememberWindowInfo
 import tv.nextv.app.ui.components.requestFocusWhenReady
 import tv.nextv.app.ui.theme.NexTvColors
 import tv.nextv.app.ui.theme.NexTvIcons
+import tv.nextv.app.ui.trial.trialDuration
 import tv.nextv.core.log.Redactor
 import tv.nextv.core.model.PlaylistSource
 import tv.nextv.core.model.SourceLocation
@@ -308,15 +309,27 @@ private fun PlaylistCard(
                     if (item.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = NexTvColors.Live)
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(source.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            stringResource(
-                                if (source.location is SourceLocation.Remote) R.string.location_kind_remote else R.string.location_kind_local,
-                            ) + " · " + resources.describe(source.location, redactor),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        val trialLeft = item.trialRemainingMillis
+                        if (trialLeft != null) {
+                            // Playlist prêtée par un code d'essai : le temps qui reste, jamais son adresse.
+                            Text(
+                                stringResource(R.string.trial_remaining, trialDuration(trialLeft)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else {
+                            Text(
+                                stringResource(
+                                    if (source.location is SourceLocation.Remote) R.string.location_kind_remote else R.string.location_kind_local,
+                                ) + " · " + resources.describe(source.location, redactor),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         Spacer(Modifier.height(8.dp))
                         SourceStats(source, now)
                         SourceMessages(source)
@@ -330,7 +343,8 @@ private fun PlaylistCard(
             ) {
                 IconAction(Icons.Filled.Refresh, stringResource(R.string.action_refresh), onRefresh, enabled = !item.refreshing)
                 Spacer(Modifier.weight(1f))
-                IconAction(Icons.Filled.Edit, stringResource(R.string.action_edit), onEdit)
+                // Playlist d'essai : rien à modifier (son adresse et ses identifiants restent cachés).
+                if (item.trialRemainingMillis == null) IconAction(Icons.Filled.Edit, stringResource(R.string.action_edit), onEdit)
                 IconAction(Icons.Filled.Delete, stringResource(R.string.action_delete), onDelete)
             }
         }

@@ -21,6 +21,9 @@ class TvSyncEngineTest {
         val closed = HashSet<String>()
         var offline = false
 
+        /** Tout ce qui a été déposé (page, fichier, contenu), même effacé depuis. */
+        val written = ArrayList<Triple<String, String, ByteArray>>()
+
         private fun check() {
             if (offline) throw IOException("hors ligne")
         }
@@ -39,6 +42,7 @@ class TvSyncEngineTest {
             check()
             if (bin in closed) throw SyncBinClosedException()
             bins.getOrPut(bin) { HashMap() }[name] = bytes
+            written += Triple(bin, name, bytes)
         }
 
         override suspend fun deleteFile(bin: String, name: String) {
@@ -336,11 +340,13 @@ class TvSyncEngineTest {
             val request = a.awaitRequest(invite)!!
             // Réponse déposée, pas encore lue : quelqu'un qui connaît le code ne peut pas l'ouvrir.
             val reading = async { a.answer(invite, request, accept = true) }
-            while (relay.bins[page]?.keys?.any { it.startsWith(SyncPairing.ANSWER_PREFIX) } != true) yield()
-            val answer = relay.bins.getValue(page).entries.single { it.key.startsWith(SyncPairing.ANSWER_PREFIX) }.value
+            // Réponse prise au dépôt : l'autre télé peut l'avoir déjà lue, et la page supprimée (sinon attente sans fin).
+            fun deposited(name: (String) -> Boolean) = relay.written.lastOrNull { it.first == page && name(it.second) }?.third
+            while (deposited { it.startsWith(SyncPairing.ANSWER_PREFIX) } == null) yield()
+            val answer = deposited { it.startsWith(SyncPairing.ANSWER_PREFIX) }!!
             assertNull(SyncPairing.decodeAnswer(answer, SyncPairing.pairKey(invite.code)))
             val spy = SyncPairing.newKeyPair()
-            val offer = SyncPairing.decodeOffer(relay.bins.getValue(page).getValue(SyncPairing.OFFER_FILE), invite.code)!!
+            val offer = SyncPairing.decodeOffer(deposited { it == SyncPairing.OFFER_FILE }!!, invite.code)!!
             val guess = SyncPairing.sharedKey(spy, offer.publicKey, offer.publicKey, spy.public.encoded)
             assertNull(SyncPairing.decodeAnswer(answer, guess))
             reading.await()

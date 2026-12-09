@@ -106,6 +106,9 @@ class StartupViewModel(
         }
         val moved = mutableSetOf<Long>()
         for (provider in integratedProviders) runCatching { moved += provider.syncMirrors(container.playlistStore) }
+        // Essai reçu fini pendant que l'appli était fermée : sa playlist est retirée avant de choisir celle à charger (la fin
+        // est annoncée par-dessus l'écran suivant).
+        runCatching { container.trials.check(remote = false, announce = false) }
         val sources = container.playlistStore.getSources()
         if (sources.isEmpty()) {
             mutableDestination.value = StartupDestination.WELCOME

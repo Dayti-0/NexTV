@@ -14,7 +14,12 @@ import kotlinx.coroutines.launch
 import tv.nextv.app.AppContainer
 import tv.nextv.core.model.PlaylistSource
 
-data class SourceItem(val source: PlaylistSource, val refreshing: Boolean)
+data class SourceItem(
+    val source: PlaylistSource,
+    val refreshing: Boolean,
+    /** Playlist d'essai (code d'essai) : temps qu'il reste ; ni adresse affichée, ni modification. */
+    val trialRemainingMillis: Long? = null,
+)
 
 data class SourcesUiState(
     val loaded: Boolean = false,
@@ -31,8 +36,14 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
         repository.sources,
         repository.refreshing,
         container.settings.activePlaylistId,
-    ) { sources, refreshing, activeId ->
-        SourcesUiState(loaded = true, items = sources.map { SourceItem(it, it.id in refreshing) }, activeId = activeId)
+        container.trials.state,
+    ) { sources, refreshing, activeId, trials ->
+        val remaining = trials.received.associate { it.sourceId to it.remainingMillis }
+        SourcesUiState(
+            loaded = true,
+            items = sources.map { SourceItem(it, it.id in refreshing, remaining[it.id]) },
+            activeId = activeId,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SourcesUiState())
 
     /** La playlist active a changé (choisie ou supprimée) : l'accueil doit être rechargé. */
@@ -58,7 +69,8 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
     fun delete(id: Long) {
         container.applicationScope.launch {
             val wasActive = container.settings.activePlaylistId.first() == id
-            repository.delete(id)
+            // Playlist d'essai : l'essai s'arrête avec elle.
+            if (!container.trials.leave(id)) repository.delete(id)
             if (wasActive) {
                 container.settings.setActivePlaylist(null)
                 mutableReload.emit(Unit)

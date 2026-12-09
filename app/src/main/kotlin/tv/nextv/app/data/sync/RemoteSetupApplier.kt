@@ -23,6 +23,8 @@ class RemoteSetupApplier(
     private val sources: SourceRepository,
     private val hiddenGroupDao: HiddenGroupDao,
     private val settings: SettingsRepository,
+    /** Playlist d'essai (code d'essai) : jamais reprise pour un abonnement installé à distance (elle sera retirée). */
+    private val isTrial: suspend (Long) -> Boolean = { false },
 ) {
     /**
      * @return identifiant de la playlist, à charger.
@@ -45,7 +47,7 @@ class RemoteSetupApplier(
         val existing = scope?.let { wanted ->
             playlistStore.getSources().firstOrNull { source ->
                 val url = (source.location as? SourceLocation.Remote)?.url ?: return@firstOrNull false
-                SyncKeys.scopeOfUrl(url) == wanted || source.mirrors.any { SyncKeys.scopeOfUrl(it) == wanted }
+                (SyncKeys.scopeOfUrl(url) == wanted || source.mirrors.any { SyncKeys.scopeOfUrl(it) == wanted }) && !isTrial(source.id)
             }
         }
         val id = if (existing != null) {

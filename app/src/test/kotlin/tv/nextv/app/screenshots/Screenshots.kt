@@ -205,7 +205,43 @@ abstract class ScreenshotSuite(private val device: String) {
             remote = tv.nextv.app.data.sync.RemoteReceiveState.Waiting(tv.nextv.core.sync.RemoteSetupOffer("482913", SampleData.NOW + 14 * 60_000L)),
             onSettings = {},
             now = SampleData.NOW,
+            onTrialCode = {},
         )
+    }
+
+    /** Codes d'essai (télé qui prête) : code créé, puis un code de chaque sorte. */
+    @Test
+    fun trialCodes() = capture("16t_codes_essai") {
+        val now = SampleData.NOW
+        val hour = 60 * 60_000L
+        fun code(digits: String) = tv.nextv.core.sync.TrialCode(digits, now - hour, now + 5 * 24 * hour, 24 * hour, "Mon abonnement")
+        tv.nextv.app.ui.trial.TrialCodesContent(
+            state = tv.nextv.app.ui.trial.TrialCodesUi(
+                loaded = true,
+                playlists = listOf(tv.nextv.app.ui.trial.LendablePlaylist(1, "Mon abonnement")),
+                playlistId = 1,
+                created = code("48291306"),
+                codes = listOf(
+                    tv.nextv.core.sync.GivenTrial(code("48291306")),
+                    tv.nextv.core.sync.GivenTrial(code("11112222"), tv.nextv.core.sync.TrialCodeState.InUse(now - hour, now + 23 * hour)),
+                    tv.nextv.core.sync.GivenTrial(code("33334444"), tv.nextv.core.sync.TrialCodeState.Finished(now - hour)),
+                ),
+            ),
+            onBack = {},
+            now = now,
+        )
+    }
+
+    /** Code d'essai saisi sur la télé de l'ami, en cours de vérification. */
+    @Test
+    fun trialRedeem() = capture("16u_code_essai") {
+        tv.nextv.app.ui.trial.TrialRedeemContent(phase = tv.nextv.app.ui.trial.RedeemPhase.Checking, onBack = {}, onRedeem = {}, initialCode = "48291306")
+    }
+
+    /** Fin d'un essai (contenu de la fenêtre seul). */
+    @Test
+    fun trialEnded() = capture("16v_fin_essai") {
+        tv.nextv.app.ui.trial.TrialEndedCard(tv.nextv.core.sync.TrialEndReason.EXPIRED, onDismiss = {})
     }
 
     /** Configurer une autre télé : code, compte de l'ami, réglages et catégories, envoi réussi. */

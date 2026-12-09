@@ -245,6 +245,8 @@ class RemoteSendViewModel(private val container: AppContainer, private val link:
     init {
         viewModelScope.launch {
             val id = container.settings.activePlaylistId.first() ?: return@launch
+            // Playlist d'essai : prêtée, son serveur ne se montre pas (ni ses serveurs de secours, ni son agent).
+            if (container.trials.isTrial(id)) return@launch
             val source = container.playlistStore.getSource(id) ?: return@launch
             own = source
             val url = (source.location as? SourceLocation.Remote)?.url

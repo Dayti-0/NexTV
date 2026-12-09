@@ -4,6 +4,12 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.59
+- Codes d'essai (Réglages › Configuration et sauvegarde › « Prêter mon abonnement ») : faites essayer NixTV avec votre abonnement pendant 12, 24, 48 ou 72 heures ; vous donnez un code à 8 chiffres, la personne le tape dans NixTV et regarde vos chaînes sans voir l'adresse de la playlist ni vos identifiants
+- Code d'essai reçu : « J'ai un code d'essai » sur l'écran de bienvenue (télé sans playlist) et dans Réglages › Configuration et sauvegarde ; à la fin de l'essai, la playlist d'essai est retirée toute seule de la télé (même sans Internet, et changer l'heure de la télé ne la rallonge pas)
+- Un code ne sert qu'une fois, sur une seule télé ; il peut être annulé, et un essai en cours peut être arrêté depuis la télé qui l'a prêté
+- Une playlist d'essai n'est jamais montrée, modifiable, sauvegardée ni partagée avec les télés reliées
+
 ## 3.0.58
 - Chargement d'une playlist impossible : l'écran d'erreur a maintenant un bouton « Réglages », pour changer le DNS ou voir le serveur trouvé sans rester coincé
 - Réglages › Réseau : nouvelle carte « Recherche du serveur » qui montre, pour chaque fournisseur intégré (King, Iron, Atlas), ce que la recherche automatique a trouvé, avec un bouton « Vérifier maintenant »

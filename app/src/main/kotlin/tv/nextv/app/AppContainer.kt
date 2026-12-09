@@ -457,6 +457,7 @@ class AppContainer(context: Context) {
         watched = watched,
         channelDao = channelDao,
         inTransaction = { block -> database.withTransaction { block() } },
+        isTrial = { id -> trials.isTrial(id) },
     )
 
     /**
@@ -476,6 +477,7 @@ class AppContainer(context: Context) {
                 watched = watched,
                 channelDao = channelDao,
                 inTransaction = { block -> database.withTransaction { block() } },
+                isTrial = { id -> trials.isTrial(id) },
             ),
             store = tv.nextv.app.data.sync.EncryptedSyncStateStore(java.io.File(appContext.filesDir, "sync"), cipher::encrypt, cipher::decrypt),
             deviceName = { deviceName() },
@@ -494,6 +496,29 @@ class AppContainer(context: Context) {
         }
     }
 
+    /**
+     * Codes d'essai (Réglages › Configuration et sauvegarde) : prêter son abonnement quelques heures à un ami, sans lui
+     * montrer l'adresse de la playlist ; sur la télé de l'ami, playlist d'essai retirée seule à la fin.
+     */
+    val trials: tv.nextv.app.data.trial.Trials by lazy {
+        tv.nextv.app.data.trial.Trials(
+            codes = tv.nextv.core.sync.TrialCodes(tv.nextv.app.data.sync.FilebinRelay(httpClients.client(RequestPurpose.METADATA))),
+            file = tv.nextv.app.data.trial.EncryptedTrialStore(File(appContext.filesDir, "essais"), cipher::encrypt, cipher::decrypt),
+            playlistStore = playlistStore,
+            sources = sourceRepository,
+            settings = settings,
+            // Temps compté depuis le démarrage de l'appareil : changer l'heure de la télé ne rallonge pas un essai.
+            clock = {
+                tv.nextv.core.sync.ClockReading(
+                    wall = System.currentTimeMillis(),
+                    sinceBoot = android.os.SystemClock.elapsedRealtime(),
+                    boot = SystemExits.bootCount(appContext),
+                )
+            },
+            logger = logger,
+        )
+    }
+
     /** Liste d'une playlist envoyée pour analyse (Réglages › Playlist) : noms et catégories, sans adresse ni identifiant. */
     val playlistOutlineSender: tv.nextv.app.data.catalog.PlaylistOutlineSender by lazy {
         tv.nextv.app.data.catalog.PlaylistOutlineSender(contentOpener, httpClients.client(RequestPurpose.METADATA), appContext.cacheDir)
@@ -506,7 +531,7 @@ class AppContainer(context: Context) {
 
     /** Configuration reçue d'une autre télé : playlist, réglages, clés et catégories masquées installés sur celle-ci. */
     val remoteSetupApplier: tv.nextv.app.data.sync.RemoteSetupApplier by lazy {
-        tv.nextv.app.data.sync.RemoteSetupApplier(playlistStore, sourceRepository, hiddenGroupDao, settings)
+        tv.nextv.app.data.sync.RemoteSetupApplier(playlistStore, sourceRepository, hiddenGroupDao, settings, isTrial = { id -> trials.isTrial(id) })
     }
 
     /** Code de configuration à distance de cette télé (écran de bienvenue, réglages). Rien n'est déposé pendant les tests. */
@@ -574,6 +599,8 @@ class AppContainer(context: Context) {
     /** Applique les réglages enregistrés, prépare le masquage des secrets et les actualisations périodiques. */
     fun start() {
         tvSync.start()
+        // Essai reçu (code d'essai) : temps compté et playlist retirée à la fin, ou dès que la télé qui l'a prêté l'arrête.
+        trials.start(applicationScope)
         // Enregistrements d'analyse des pubs (retirés en 3.0.55) : ce qui en restait sur l'appareil est effacé.
         applicationScope.launch(Dispatchers.IO) {
             settings.forgetAdRecordings()

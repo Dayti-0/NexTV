@@ -460,6 +460,26 @@ Commandes :
   King 365 (`isKing`, serveurs de `King`) ; playlist toujours nommée « NixTV » (`REMOTE_PLAYLIST_NAME`) ; QR code d'un formulaire
   sur le téléphone, 0.2.198 : `PhoneSetupServer` + `PhoneForm` (`RemotePhoneForm` → `fromPhone`, plusieurs envois
   acceptés), page `PhoneSetupPage.remoteForm`). Pas de lien durable (≠ Télés reliées).
+- Codes d'essai (3.0.59, demande du 9/12/2026 : faire essayer l'appli 24 h à des amis avec un code, sans qu'ils aient l'adresse
+  de la playlist) : `core/sync/TrialCodes.kt` — code à 8 chiffres, page filebin `nixtv-essai-<sha256 du code>` : `essai.bin`
+  (playlist chiffrée avec une clé tirée du code, durée, date limite de saisie : 6 jours, `VALID_MILLIS`), `pris.bin` (début /
+  fin, écrit à la saisie : le code ne sert qu'une fois ; `essai.bin` retiré), `arret.bin` (arrêt ou annulation par la télé
+  qui prête ; `essai.bin` retiré). Temps compté sur la télé de l'ami (`TrialUsage` : `elapsedRealtime` dans un même
+  démarrage, reconnu par `BOOT_COUNT` ; sinon l'heure, jamais en arrière) : changer l'heure ne rallonge rien. Appli :
+  `data/trial/Trials.kt` (`AppContainer.trials`, état chiffré dans `files/essais`) : `redeem` ajoute la playlist « Essai
+  NixTV » et la choisit ; `check` (toutes les minutes, et au démarrage dans `StartupViewModel`, sans annonce) la retire à
+  la fin, ou dès que `arret.bin` apparaît (vérifié toutes les 5 min, `STOP_CHECK_MILLIS`) ; fin annoncée par
+  `TrialEndedDialog` (`NexTvNavHost`), écran de démarrage relancé si c'était la playlist affichée (`Trials.activeRemoved`,
+  gardé jusqu'à ce que l'écran le prenne : essai fini appli fermée). État chiffré illisible (trousseau réinitialisé) : les
+  numéros des playlists d'essai, notés en clair à côté (`files/essais/playlists.txt`), sont retirés au passage suivant
+  (jamais un essai qui reste pour toujours, adresse visible). Jamais d'adresse : `isTrial`
+  l'exclut de la sauvegarde (`BackupManager`), des télés reliées (`RoomSyncLocal`), de l'éditeur, du serveur prérempli de la
+  configuration à distance, de l'envoi de la liste pour analyse, et elle n'est jamais reprise pour un abonnement installé à
+  distance ou restauré (`RemoteSetupApplier`, `BackupManager.restore`) ; liste des playlists : temps restant à la place de
+  l'adresse, pas de « Modifier » ; Réglages › Playlist : l'essai à la place de l'abonnement. Écrans `ui/trial/TrialScreens.kt`
+  (« Prêter mon abonnement » ; « J'ai un code d'essai » sur la bienvenue et dans Réglages › Configuration et sauvegarde).
+  Limite dite à l'écran : l'adresse passe sur le réseau de l'ami (flux en http), à ne prêter qu'à des personnes de
+  confiance ; l'abonnement n'a qu'une connexion. Essais : `TrialCodesTest` (core), `TrialsTest`, `TrialScreensTest`.
 - Rangement recalculé sans relire la playlist : `ChannelFilters.rearrange` (au lancement quand `ChannelLineup.VERSION`
   dépasse le `lineupVersion` des réglages). Toute nouvelle règle de `ChannelLineup` : augmenter `ChannelLineup.VERSION`.
 - « Chaînes françaises seulement » (réglage) : colonne `french` (section autre que `OTHER` et `GENERAL` « Autres chaînes »,

@@ -336,9 +336,19 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         .sample(250)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Abonnement de la playlist active si c'est un compte Xtream, demandé au serveur à l'ouverture des réglages. */
+    /** Temps qui reste à l'essai quand la playlist active est une playlist d'essai (code d'essai), sinon `null`. */
+    val trialRemaining: StateFlow<Long?> = combine(container.settings.activePlaylistId, container.trials.state) { id, trials ->
+        trials.received.firstOrNull { it.sourceId == id }?.remainingMillis
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /**
+     * Abonnement de la playlist active si c'est un compte Xtream, demandé au serveur à l'ouverture des réglages (pas pour
+     * une playlist d'essai : l'abonnement est celui de la personne qui l'a prêté).
+     */
     val account: StateFlow<AccountState?> = activePlaylist
-        .map { (playlist, _, _) -> playlist?.takeIf { (it.location as? SourceLocation.Remote)?.url?.let(XtreamAccount::parse) != null } }
+        .map { (playlist, _, _) ->
+            playlist?.takeIf { (it.location as? SourceLocation.Remote)?.url?.let(XtreamAccount::parse) != null && !container.trials.isTrial(it.id) }
+        }
         .distinctUntilChanged { old, new -> old?.id == new?.id && old?.location == new?.location && old?.mirrors == new?.mirrors }
         .transformLatest { playlist ->
             if (playlist == null) {
@@ -493,6 +503,11 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         if (mutableOutline.value == OutlineState.Sending) return
         mutableOutline.value = OutlineState.Sending
         viewModelScope.launch {
+            // Playlist d'essai : prêtée, sa liste n'est pas envoyée (la carte n'est pas affichée).
+            if (container.trials.isTrial(playlist.id)) {
+                mutableOutline.value = OutlineState.Idle
+                return@launch
+            }
             mutableOutline.value = try {
                 val sent = container.playlistOutlineSender.send(playlist, repository.credentialsFor(playlist.id))
                 OutlineState.Sent(PlaylistOutline.display(sent.code), sent.entries)

@@ -46,6 +46,8 @@ class RoomSyncLocal(
     private val watched: WatchedRepository,
     private val channelDao: ChannelDao,
     private val inTransaction: suspend (suspend () -> Unit) -> Unit = { block -> block() },
+    /** Playlist d'essai (code d'essai) : prêtée à cette télé seulement, jamais partagée avec les télés reliées. */
+    private val isTrial: suspend (Long) -> Boolean = { false },
 ) : SyncLocal {
 
     /** Playlist distante de la télé pour chaque fournisseur (la playlist active d'abord, s'il y en a plusieurs). */
@@ -54,6 +56,7 @@ class RoomSyncLocal(
         val result = LinkedHashMap<String, PlaylistSource>()
         for (source in playlistStore.getSources().sortedBy { if (it.id == active) 0 else 1 }) {
             val url = (source.location as? SourceLocation.Remote)?.url ?: continue
+            if (isTrial(source.id)) continue
             val scope = SyncKeys.scopeOfUrl(url) ?: continue
             result.putIfAbsent(scope, source)
         }

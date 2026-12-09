@@ -11,6 +11,8 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.navigation.NavController
@@ -65,6 +67,8 @@ internal object Routes {
     const val PHONE_SETUP = "phone-setup"
     const val REMOTE_SEND = "remote-send"
     const val REMOTE_RECEIVE = "remote-receive"
+    const val TRIAL_CODES = "trial-codes"
+    const val TRIAL_REDEEM = "trial-redeem"
 
     fun startup(reload: Boolean = false) = "startup?${StartupViewModel.ARG_RELOAD}=$reload"
     fun editor(sourceId: Long? = null) = "editor?${SourceEditorViewModel.ARG_SOURCE_ID}=${sourceId ?: -1}"
@@ -172,6 +176,13 @@ fun NexTvNavHost() {
             onDismiss = { container.closeReminder(reminder) },
         )
     }
+    // Essai reçu (code d'essai) fini ou arrêté : sa playlist est déjà retirée ; annoncé par-dessus l'écran affiché.
+    // Seulement la fin à annoncer : l'état change chaque minute pendant un essai (temps compté).
+    val trials = container.trials.state.collectAsState()
+    val trialEnded by remember { derivedStateOf { trials.value.ended } }
+    trialEnded?.let { reason ->
+        tv.nextv.app.ui.trial.TrialEndedDialog(reason, onDismiss = { container.applicationScope.launch { container.trials.dismissEnded() } })
+    }
 }
 
 
@@ -184,6 +195,16 @@ private fun AppNavHost(navController: NavHostController) {
     // Configuration reçue d'une autre télé (code affiché ici) : sa playlist se charge, puis l'accueil.
     LaunchedEffect(container) {
         container.remoteSetupReceiver.installed.collect { navController.restartAt(Routes.startup(reload = true)) }
+    }
+    // Essai reçu fini ou arrêté alors que sa playlist était affichée (déjà retirée) : l'appli repart de l'écran de
+    // démarrage (autre playlist de la télé, ou écran de bienvenue), lecteur fermé ; aussi quand l'essai a pris fin
+    // pendant que l'appli était fermée et qu'Android la rouvre sur l'écran où elle était.
+    val trialPlaylistRemoved by container.trials.activeRemoved.collectAsState()
+    LaunchedEffect(trialPlaylistRemoved) {
+        if (trialPlaylistRemoved) {
+            container.trials.activeRemovedHandled()
+            navController.restartAt(Routes.startup())
+        }
     }
     NavHost(
         navController = navController,
@@ -233,6 +254,7 @@ private fun AppNavHost(navController: NavHostController) {
                 // Code de configuration à distance : la personne qui a donné l'appli installe tout de chez elle.
                 remote = rememberRemoteSetupCode(),
                 onSettings = { navController.navigate(Routes.SETTINGS) },
+                onTrialCode = { navController.navigate(Routes.TRIAL_REDEEM) },
             )
         }
         composable(Routes.HOME) {
@@ -297,10 +319,22 @@ private fun AppNavHost(navController: NavHostController) {
                 onQuickSetup = { navController.navigate(Routes.SETUP) },
                 onRemoteSend = { navController.navigate(Routes.REMOTE_SEND) },
                 onRemoteReceive = { navController.navigate(Routes.REMOTE_RECEIVE) },
+                onTrialCodes = { navController.navigate(Routes.TRIAL_CODES) },
+                onTrialRedeem = { navController.navigate(Routes.TRIAL_REDEEM) },
             )
         }
         composable(Routes.REMOTE_SEND) {
             RemoteSendScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Routes.TRIAL_CODES) {
+            tv.nextv.app.ui.trial.TrialCodesScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Routes.TRIAL_REDEEM) {
+            // Code accepté : la playlist d'essai, choisie, se charge avec l'écran de démarrage, puis l'accueil.
+            tv.nextv.app.ui.trial.TrialRedeemScreen(
+                onBack = { navController.popBackStack() },
+                onInstalled = { navController.restartAt(Routes.startup(reload = true)) },
+            )
         }
         composable(Routes.REMOTE_RECEIVE) {
             RemoteReceiveScreen(onBack = { navController.popBackStack() })

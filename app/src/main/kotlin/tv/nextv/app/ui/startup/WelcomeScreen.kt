@@ -54,6 +54,7 @@ import tv.nextv.app.ui.components.rememberWindowInfo
 import tv.nextv.app.ui.components.requestFocusWhenReady
 import tv.nextv.app.ui.settings.remoteCodeStatus
 import tv.nextv.app.ui.theme.NexTvColors
+import tv.nextv.app.ui.theme.NexTvIcons
 import tv.nextv.core.sync.SyncPairing
 
 /**
@@ -61,7 +62,8 @@ import tv.nextv.core.sync.SyncPairing
  * - entrer son abonnement à la télécommande ([onAdd]) ;
  * - le taper sur son téléphone ([onAddFromPhone], QR code) ;
  * - se le faire installer à distance : le code de configuration est affiché directement ([remote]).
- * En bas : sauvegarde à restaurer ou télés reliées, dans les réglages ([onSettings]).
+ * En bas : code d'essai reçu d'un ami ([onTrialCode]) ; sauvegarde à restaurer ou télés reliées, dans les réglages
+ * ([onSettings]).
  */
 @Composable
 fun WelcomeScreen(
@@ -71,6 +73,7 @@ fun WelcomeScreen(
     remote: RemoteReceiveState? = null,
     onSettings: (() -> Unit)? = null,
     now: Long = System.currentTimeMillis(),
+    onTrialCode: (() -> Unit)? = null,
 ) {
     val window = rememberWindowInfo()
     val first = remember { FocusRequester() }
@@ -139,8 +142,21 @@ fun WelcomeScreen(
                 }
             }
 
-            onSettings?.let { open ->
+            // Code d'essai : l'abonnement d'un ami, prêté quelques heures.
+            onTrialCode?.let { open ->
                 Spacer(Modifier.height(if (window.isWide) 14.dp else 20.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(
+                        stringResource(R.string.welcome_trial),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    PillButton(stringResource(R.string.welcome_trial_action), open, icon = NexTvIcons.Gift, style = PillStyle.Ghost)
+                }
+            }
+            onSettings?.let { open ->
+                Spacer(Modifier.height(if (onTrialCode != null) (if (window.isWide) 8.dp else 12.dp) else if (window.isWide) 14.dp else 20.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(
                         stringResource(R.string.welcome_other),

@@ -164,7 +164,8 @@ class SourceEditorViewModel(
     private fun load(id: Long) {
         mutableState.update { it.copy(loading = true, sourceId = id) }
         viewModelScope.launch {
-            val source = repository.getSource(id)
+            // Playlist d'essai (code d'essai) : son adresse et ses identifiants ne s'affichent jamais.
+            val source = repository.getSource(id)?.takeUnless { container.trials.isTrial(id) }
             if (source == null) {
                 mutableState.update { it.copy(loading = false, sourceId = null) }
                 return@launch

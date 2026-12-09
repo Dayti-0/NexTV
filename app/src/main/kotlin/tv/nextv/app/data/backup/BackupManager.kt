@@ -48,6 +48,8 @@ class BackupManager(
     private val channelDao: ChannelDao,
     private val inTransaction: suspend (suspend () -> Unit) -> Unit = { block -> block() },
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Playlist d'essai (code d'essai) : prêtée, jamais écrite dans une sauvegarde. */
+    private val isTrial: suspend (Long) -> Boolean = { false },
 ) {
 
     suspend fun export(): String {
@@ -55,6 +57,7 @@ class BackupManager(
         val playlists = playlistStore.getSources().mapNotNull { source ->
             // Les fichiers de l'appareil ne se transportent pas d'un appareil à l'autre.
             val url = (source.location as? SourceLocation.Remote)?.url ?: return@mapNotNull null
+            if (isTrial(source.id)) return@mapNotNull null
             PlaylistBackup(
                 name = source.name,
                 url = url,
@@ -85,7 +88,8 @@ class BackupManager(
         var added = 0
         var activeId: Long? = null
         for (playlist in backup.playlists) {
-            val id = existing.firstOrNull { (it.location as? SourceLocation.Remote)?.url == playlist.url }?.id
+            // Une playlist d'essai (retirée à la fin de l'essai) n'est jamais prise pour celle de la sauvegarde.
+            val id = existing.firstOrNull { (it.location as? SourceLocation.Remote)?.url == playlist.url && !isTrial(it.id) }?.id
                 ?: try {
                     sources.add(
                         SourceInput(
