@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
@@ -135,6 +136,8 @@ internal fun TrailerFullScreen(
     var others by remember(key) { mutableStateOf<List<Pair<String, String?>>?>(null) }
     // Vidéo en échec : sa fin (signalée juste après l'échec) ne ferme pas l'écran, la suivante est essayée.
     var failedKey by remember(key) { mutableStateOf<String?>(null) }
+    // Vidéo visible (première image) : le rond de chargement s'en va ; il revient pour une autre vidéo essayée.
+    var videoShown by remember(current) { mutableStateOf(false) }
     val close by rememberUpdatedState(onClose)
     val onFailed: () -> Unit = {
         val failed = current.first
@@ -164,12 +167,32 @@ internal fun TrailerFullScreen(
         ) {
             TrailerBackdrop(
                 current.first, current.second, Modifier.fillMaxSize(), delayMillis = 0, muted = false,
+                onShown = { videoShown = it },
                 onFinished = { if (failedKey != current.first) close() },
                 onFailed = onFailed,
                 renderScale = FULL_SCREEN_RENDER_SCALE,
                 primeMillis = FULL_SCREEN_PRIME_MILLIS,
             )
+            // Chargement de YouTube (2 s et plus) : sans rien à l'écran, on croyait que ça ne marchait pas.
+            if (!videoShown) TrailerLoading(Modifier.align(androidx.compose.ui.Alignment.Center))
         }
+    }
+}
+
+/** Rond de chargement et « Bande-annonce » au milieu de l'écran noir, jusqu'à la première image de la vidéo. */
+@Composable
+internal fun TrailerLoading(modifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.Column(
+        modifier,
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
+    ) {
+        androidx.compose.material3.CircularProgressIndicator(color = androidx.compose.ui.graphics.Color.White)
+        androidx.compose.material3.Text(
+            androidx.compose.ui.res.stringResource(tv.nextv.app.R.string.trailer_loading),
+            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f),
+            style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
+        )
     }
 }
 

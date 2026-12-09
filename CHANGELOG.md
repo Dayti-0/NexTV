@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.63
+- Bande-annonce en plein écran : un rond de chargement « Chargement de la bande-annonce… » s'affiche pendant que la vidéo se prépare, au lieu d'un écran noir
+
 ## 3.0.62
 - Multi-écran : les écrans ne touchent plus les bords (certaines télés coupaient la gauche et la droite) et se rangent selon leur nombre : 2 côte à côte, 3 (deux puis un au milieu), 4 (deux sur deux) ou 5 (trois puis deux), avec des coins arrondis
 - Multi-écran : jusqu'à 5 chaînes ; plus de case « Ajouter une chaîne » dans la grille : on ajoute un écran par la touche Menu, et le choix d'une deuxième chaîne s'ouvre dès l'entrée dans le multi-écran
