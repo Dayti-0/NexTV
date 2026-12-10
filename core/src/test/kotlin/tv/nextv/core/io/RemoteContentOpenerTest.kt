@@ -37,7 +37,7 @@ class RemoteContentOpenerTest {
     private val captured = CapturingLogger()
     private val redactor = Redactor()
     private val logger = RedactingLogger(captured, redactor)
-    private val network = NetworkSettings(connectTimeoutMillis = 2_000, readTimeoutMillis = 1_000)
+    private val network = NetworkSettings(connectTimeoutMillis = 2_000, readTimeoutMillis = 1_000, listReadTimeoutMillis = 1_000)
     private lateinit var clients: HttpClientProvider
     private lateinit var opener: RemoteContentOpener
 

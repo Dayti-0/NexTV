@@ -224,11 +224,29 @@ class M3uPlaylistLoaderTest {
         server.enqueue(
             MockResponse.Builder().code(200)
                 .body("#EXTM3U\n" + "#EXTINF:-1,X\nhttp://s/x\n".repeat(100))
-                .throttleBody(64, 2, TimeUnit.SECONDS)
+                // Plus long que le délai des playlists (4 × le délai ordinaire de 1 s).
+                .throttleBody(64, 6, TimeUnit.SECONDS)
                 .build(),
         )
 
         assertEquals(SourceError.Timeout, errorOf(remote("/slow.m3u")))
+    }
+
+    /**
+     * Serveur qui prépare longtemps une grosse liste avant d'en envoyer le premier octet (au-delà du délai ordinaire) : la
+     * playlist arrive quand même. Avant, la demande était abandonnée et refaite sans fin (écran resté à 2 % chez un ami).
+     */
+    @Test
+    fun `a server slow to start sending the playlist is waited for`() {
+        server.enqueue(
+            MockResponse.Builder().code(200)
+                .addHeader("Content-Type", "application/x-mpegurl")
+                .headersDelay(2, TimeUnit.SECONDS)
+                .body("#EXTM3U\n#EXTINF:-1,TF1\nhttp://s/tf1\n")
+                .build(),
+        )
+
+        assertEquals(listOf("TF1"), load(remote("/slow-start.m3u")).channels.map { it.name })
     }
 
     @Test

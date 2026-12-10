@@ -278,10 +278,23 @@ private fun LoadingProgress(state: StartupUiState) {
                 state.summary.movies,
                 state.summary.series,
             )
-            state.bytesReceived != null -> stringResource(
-                R.string.startup_bytes_received,
-                Formatter.formatShortFileSize(context, state.bytesReceived),
+            // Serveur qui tarde à répondre : l'attente est dite, avec sa durée.
+            state.waitingSeconds != null && state.waitingSeconds >= WAIT_SHOWN_SECONDS -> stringResource(
+                R.string.startup_waiting_server,
+                waitDuration(state.waitingSeconds),
             )
+            state.bytesReceived != null && state.bytesTotal != null -> {
+                val received = stringResource(
+                    R.string.startup_bytes_of_total,
+                    Formatter.formatShortFileSize(context, state.bytesReceived),
+                    Formatter.formatShortFileSize(context, state.bytesTotal),
+                )
+                state.bytesPerSecond?.let { stringResource(R.string.startup_bytes_speed, received, Formatter.formatShortFileSize(context, it)) } ?: received
+            }
+            state.bytesReceived != null -> {
+                val received = stringResource(R.string.startup_bytes_received, Formatter.formatShortFileSize(context, state.bytesReceived))
+                state.bytesPerSecond?.let { stringResource(R.string.startup_bytes_speed, received, Formatter.formatShortFileSize(context, it)) } ?: received
+            }
             else -> ""
         }
         Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -289,6 +302,13 @@ private fun LoadingProgress(state: StartupUiState) {
         StepList(state.step)
     }
 }
+
+/** Attente du serveur affichée à partir de cette durée (en dessous, rien d'anormal). */
+private const val WAIT_SHOWN_SECONDS = 5
+
+/** « 45 s », « 2 min 05 s ». */
+private fun waitDuration(seconds: Int): String =
+    if (seconds < 60) "$seconds s" else "${seconds / 60} min ${(seconds % 60).toString().padStart(2, '0')} s"
 
 /** Les étapes, avec celle en cours mise en valeur. */
 @Composable

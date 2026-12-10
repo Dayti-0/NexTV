@@ -485,8 +485,12 @@ Commandes :
   playlist (`refresh(includeEpg = false)`), puis ouvre l'accueil ; le guide suit par `refreshController.refreshEpg(background
   = true)`. `SourceRepository` remet alors `epg.lastSuccessAtMillis` à `null` (guide jamais « à jour » pour ces chaînes, même
   appli fermée avant). Mesuré ici sur la vraie playlist (138 000 entrées, 43 Mo) : playlist 11,5 s, guide 10,3 s (7 serveurs,
-  ~280 Mo de XML + guide du fournisseur). Cause exacte des 25 min chez l'ami inconnue (quelle étape) : si ça recommence,
-  demander la photo de l'écran de chargement (étape et pourcentage).
+  ~280 Mo de XML + guide du fournisseur). L'écran était resté à 2 % (dit le 10/12/2026) : à 2 %, rien de la playlist n'est
+  encore reçu (attente de la réponse du serveur). 3.0.66 : délai de lecture des playlists et guides 4 × plus long
+  (`NetworkSettings.listReadTimeoutMillis`, 2 min ; un serveur Xtream qui prépare longtemps `get.php` était abandonné à 30 s
+  puis redemandé : secours, nouveaux essais) ; écran : attente du serveur avec sa durée (`StartupUiState.waitingSeconds`,
+  après 5 s), puis « 12 Mo sur 43 Mo · 250 Ko/s » (`bytesTotal`, `bytesPerSecond`). Serveur sans gzip (43 Mo bruts).
+  Si c'est encore long : demander la photo de l'écran de chargement (ce texte dit si c'est le serveur ou la vitesse).
 - Verrouillage de la playlist prêtée (3.0.60, demande du 9/12/2026) : `TrialCode.sourceId` (0 pour les codes de 3.0.59),
   `TrialsState.lockedSources(now)` (code pas encore saisi et valable, ou essai en cours, d'après l'heure : se déverrouille seul),
   `Trials.locked` / `lockedIds` / `unlock` (arrête les essais et annule les codes de cette playlist ; sans réseau : exception, reste

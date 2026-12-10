@@ -45,6 +45,48 @@ class StartupErrorTest {
         assertTrue(opened)
     }
 
+    /** Serveur qui tarde à répondre : l'écran dit qu'il attend le serveur, et depuis combien de temps (au lieu de « 2 % » seul). */
+    @Test
+    fun `waiting for the playlist server is shown with its duration`() {
+        compose.setContent {
+            NexTvTheme(ThemeStyle.NIGHT) {
+                StartupContent(
+                    state = StartupUiState(percent = 2, step = StartupStep.PLAYLIST, playlistName = "Essai NixTV", waitingSeconds = 75),
+                    onRetry = {},
+                    onContinue = {},
+                    onChoosePlaylist = {},
+                    animate = false,
+                )
+            }
+        }
+        compose.onNodeWithText("En attente du serveur de la playlist… 1 min 15 s").assertExists()
+    }
+
+    /** Téléchargement en cours : reçu, taille totale et vitesse. */
+    @Test
+    fun `the playlist download shows its size and speed`() {
+        compose.setContent {
+            NexTvTheme(ThemeStyle.NIGHT) {
+                StartupContent(
+                    state = StartupUiState(
+                        percent = 20,
+                        step = StartupStep.PLAYLIST,
+                        playlistName = "Essai NixTV",
+                        bytesReceived = 12_000_000,
+                        bytesTotal = 43_000_000,
+                        bytesPerSecond = 250_000,
+                    ),
+                    onRetry = {},
+                    onContinue = {},
+                    onChoosePlaylist = {},
+                    animate = false,
+                )
+            }
+        }
+        compose.onNode(androidx.compose.ui.test.hasText(" sur ", substring = true).and(androidx.compose.ui.test.hasText("/s", substring = true)))
+            .assertExists()
+    }
+
     @Test
     fun `a lent playlist shows the locked screen, unlock first`() {
         var unlocked = false

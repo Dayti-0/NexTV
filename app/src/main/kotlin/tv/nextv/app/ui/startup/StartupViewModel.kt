@@ -33,8 +33,17 @@ data class StartupError(val message: String, val canContinue: Boolean)
 data class StartupUiState(
     val percent: Int = 0,
     val step: StartupStep = StartupStep.PREPARING,
-    /** Octets reçus quand la taille totale est inconnue, ou résumé du contenu. */
+    /** Octets de la playlist reçus (téléchargement en cours). */
     val bytesReceived: Long? = null,
+    /** Taille de la playlist annoncée par le serveur (`null` : inconnue). */
+    val bytesTotal: Long? = null,
+    /** Vitesse du téléchargement de la playlist, octets par seconde (`null` : pas encore mesurée). */
+    val bytesPerSecond: Long? = null,
+    /**
+     * Secondes passées à attendre la réponse du serveur de la playlist, sans encore rien recevoir (`null` : pas en
+     * attente). Montré à l'écran : « 2 % » pendant de longues minutes ne disait pas ce qui bloquait.
+     */
+    val waitingSeconds: Int? = null,
     val playlistName: String? = null,
     val summary: ContentSummary? = null,
     val error: StartupError? = null,
@@ -70,6 +79,11 @@ class StartupViewModel(
 
     private var job: Job? = null
     private var activeId: Long? = null
+
+    /** Début de la demande de la playlist (attente du serveur), et relevés pour la vitesse du téléchargement. */
+    @Volatile private var playlistAskedAt = 0L
+    private var speedFrom: Pair<Long, Long>? = null
+    private var waitTicker: Job? = null
 
     init {
         start()
@@ -115,6 +129,8 @@ class StartupViewModel(
 
     private fun start() {
         job?.cancel()
+        waitTicker?.cancel()
+        playlistAskedAt = 0L
         job = viewModelScope.launch { run() }
     }
 
@@ -165,6 +181,18 @@ class StartupViewModel(
         mutableState.update { it.copy(playlistName = source.name) }
 
         val listener = ProgressListener { onProgress(it) }
+        // Attente du serveur avant le premier octet : comptée à l'écran, seconde par seconde.
+        waitTicker?.cancel()
+        waitTicker = viewModelScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(1_000)
+                val asked = playlistAskedAt
+                if (asked > 0) {
+                    val seconds = ((android.os.SystemClock.elapsedRealtime() - asked) / 1_000).toInt()
+                    mutableState.update { if (it.step == StartupStep.PLAYLIST && it.bytesReceived == null) it.copy(waitingSeconds = seconds) else it }
+                }
+            }
+        }
         val lastSuccess = source.status.lastSuccessAtMillis
         val hasData = lastSuccess != null && source.status.channelCount > 0
         // Fréquence choisie dans les réglages (« à chaque démarrage », 12 h… 7 jours).
@@ -214,8 +242,9 @@ class StartupViewModel(
         }
         if (result is RefreshResult.Success && regroup) settings.setCatalogImportVersion(QualityParser.VERSION)
         if (result is RefreshResult.Failure) {
+            waitTicker?.cancel()
             val message = resources.describe(result.error)
-            mutableState.update { it.copy(error = StartupError(message, canContinue = hasData)) }
+            mutableState.update { it.copy(error = StartupError(message, canContinue = hasData), waitingSeconds = null) }
             return
         }
         // Guide des nouvelles chaînes : jamais pendant une lecture (repris après), comme les autres actualisations.
@@ -224,6 +253,7 @@ class StartupViewModel(
     }
 
     private suspend fun finish(sourceId: Long) {
+        waitTicker?.cancel()
         val dao = container.channelDao
         val summary = ContentSummary(
             channels = dao.count(sourceId, ContentKind.LIVE.name),
@@ -243,7 +273,31 @@ class StartupViewModel(
             LoadStep.EPG_IMPORT -> StartupStep.EPG_IMPORT
         }
         val fraction = progress.fraction
-        mutableState.update { it.copy(bytesReceived = if (fraction == null) progress.done else null) }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (progress.step == LoadStep.PLAYLIST && progress.done == 0L) {
+            // Demande envoyée (ou renvoyée à un serveur de secours) : rien reçu pour l'instant.
+            playlistAskedAt = now
+            speedFrom = null
+            mutableState.update { it.copy(bytesReceived = null, bytesTotal = null, bytesPerSecond = null, waitingSeconds = 0) }
+        } else if (progress.step == LoadStep.PLAYLIST) {
+            playlistAskedAt = 0L
+            // Vitesse moyenne depuis le premier octet, relevé repris toutes les 5 s (elle suit les changements).
+            val from = speedFrom ?: (now to progress.done).also { speedFrom = it }
+            val elapsed = now - from.first
+            val speed = if (elapsed >= SPEED_MIN_MILLIS) (progress.done - from.second) * 1_000 / elapsed else null
+            if (elapsed >= SPEED_WINDOW_MILLIS) speedFrom = now to progress.done
+            mutableState.update {
+                it.copy(
+                    bytesReceived = progress.done,
+                    bytesTotal = progress.total,
+                    bytesPerSecond = speed ?: it.bytesPerSecond,
+                    waitingSeconds = null,
+                )
+            }
+        } else {
+            playlistAskedAt = 0L
+            mutableState.update { it.copy(bytesReceived = null, bytesTotal = null, bytesPerSecond = null, waitingSeconds = null) }
+        }
         report(step, fraction ?: 0f)
     }
 
@@ -261,6 +315,8 @@ class StartupViewModel(
 
     companion object {
         const val ARG_RELOAD = "reload"
+        private const val SPEED_MIN_MILLIS = 1_000L
+        private const val SPEED_WINDOW_MILLIS = 5_000L
 
         private val RANGES = mapOf(
             StartupStep.PREPARING to (0 to 2),

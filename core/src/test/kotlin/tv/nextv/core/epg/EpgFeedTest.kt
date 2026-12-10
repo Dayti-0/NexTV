@@ -36,7 +36,7 @@ class EpgFeedTest {
     fun setUp() {
         server.start()
         provider = HttpEpgFeedProvider(
-            clients = HttpClientProvider(networkSettings = NetworkSettings(readTimeoutMillis = 2_000)),
+            clients = HttpClientProvider(networkSettings = NetworkSettings(readTimeoutMillis = 2_000, listReadTimeoutMillis = 2_000)),
             url = server.url("/xmltv/xmltv.xml.gz"),
             directory = folder.newFolder("epg"),
             maxAgeMillis = 60_000,

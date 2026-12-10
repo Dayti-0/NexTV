@@ -4,6 +4,10 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.66
+- Premier chargement d'une playlist : quand le serveur du fournisseur met longtemps à préparer la liste, NixTV l'attend jusqu'à 2 minutes au lieu d'abandonner au bout de 30 secondes et de tout redemander (chargement resté bloqué à 2 % pendant de longues minutes)
+- Écran de chargement : « En attente du serveur de la playlist… » avec le temps écoulé, puis la taille reçue sur la taille totale et la vitesse du téléchargement
+
 ## 3.0.65
 - Premier chargement d'une playlist (nouvelle télé, code d'essai, configuration à distance) beaucoup plus court : l'accueil s'ouvre dès que les chaînes sont enregistrées, le guide des programmes se charge ensuite en arrière-plan (il pouvait faire attendre plus de 20 minutes sur une petite télé)
 

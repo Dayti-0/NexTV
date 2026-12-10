@@ -99,6 +99,13 @@ enum class ProxyProblem {
 data class NetworkSettings(
     val connectTimeoutMillis: Long = 15_000,
     val readTimeoutMillis: Long = 30_000,
+    /**
+     * Playlists et guides : le serveur d'un fournisseur met parfois plus d'une minute à préparer une grosse liste avant
+     * d'en envoyer le premier octet. Avec le délai ordinaire (30 s), la demande était abandonnée puis refaite (secours,
+     * nouvel essai), et le serveur recommençait à chaque fois : écran de démarrage resté à 2 % pendant 25 min chez un ami
+     * (code d'essai, 9/12/2026).
+     */
+    val listReadTimeoutMillis: Long = readTimeoutMillis * 4,
     val streamReadTimeoutMillis: Long = 20_000,
     val maxRedirects: Int = 10,
     val defaultUserAgent: String = "NixTV/1.0",

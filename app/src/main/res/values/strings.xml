@@ -131,6 +131,9 @@
     <string name="startup_step_epg_import">Import du guide TV</string>
     <string name="startup_step_ready">Prêt</string>
     <string name="startup_bytes_received">%1$s reçus</string>
+    <string name="startup_bytes_of_total">%1$s sur %2$s</string>
+    <string name="startup_bytes_speed">%1$s · %2$s/s</string>
+    <string name="startup_waiting_server">En attente du serveur de la playlist… %1$s</string>
     <string name="startup_summary">%1$d chaînes · %2$d films · %3$d séries</string>
     <string name="startup_error_title">Chargement impossible</string>
     <string name="startup_continue_cached">Continuer avec les données enregistrées</string>

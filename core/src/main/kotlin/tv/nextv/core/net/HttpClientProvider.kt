@@ -67,7 +67,11 @@ class HttpClientProvider(
     private fun build(purpose: RequestPurpose): OkHttpClient {
         val network = networkSettings
         val proxy = proxySettings
-        val readTimeout = if (purpose == RequestPurpose.STREAM) network.streamReadTimeoutMillis else network.readTimeoutMillis
+        val readTimeout = when (purpose) {
+            RequestPurpose.STREAM -> network.streamReadTimeoutMillis
+            RequestPurpose.PLAYLIST, RequestPurpose.EPG -> network.listReadTimeoutMillis
+            else -> network.readTimeoutMillis
+        }
         val builder = baseClient.newBuilder()
             .connectTimeout(network.connectTimeoutMillis, TimeUnit.MILLISECONDS)
             .readTimeout(readTimeout, TimeUnit.MILLISECONDS)
