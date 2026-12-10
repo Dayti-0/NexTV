@@ -157,6 +157,8 @@ data class TrialCodesUi(
     val creating: Boolean = false,
     /** Dernier code créé, affiché en grand. */
     val created: TrialCode? = null,
+    /** La playlist a été jointe au dernier code créé (`null` : pas encore su). */
+    val listAttached: Boolean? = null,
     /** Code pas créé (pas de réseau). */
     val failed: Boolean = false,
     /** États des codes pas relus (pas de réseau) : ceux de la dernière vérification. */
@@ -211,15 +213,23 @@ class TrialCodesViewModel(private val container: AppContainer) : ViewModel() {
         if (ui.creating) return
         form.update { it.copy(creating = true, failed = false) }
         viewModelScope.launch {
+            var attached: Boolean? = null
             val code = try {
-                trials.createCode(id, ui.durationMillis)
+                trials.createCode(id, ui.durationMillis) { attached = it }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // Sans réseau (IOException), ou identifiants de la playlist illisibles.
                 null
             }
-            form.update { it.copy(creating = false, created = code ?: it.created, failed = code == null) }
+            form.update {
+                it.copy(
+                    creating = false,
+                    created = code ?: it.created,
+                    listAttached = if (code != null) attached else it.listAttached,
+                    failed = code == null,
+                )
+            }
         }
     }
 
@@ -331,7 +341,7 @@ fun TrialCodesContent(
                         if (state.creating) LinearProgressIndicator(Modifier.fillMaxWidth())
                         if (state.failed) Text(stringResource(R.string.trial_create_failed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     }
-                    state.created?.let { code -> CreatedCode(code) }
+                    state.created?.let { code -> CreatedCode(code, state.listAttached) }
                     if (state.codes.isNotEmpty()) {
                         SectionCard(stringResource(R.string.trial_codes)) {
                             state.codes.forEach { item ->
@@ -402,7 +412,7 @@ private fun ChoiceRow(title: String, value: String, onClick: () -> Unit, enabled
 
 /** Code qui vient d'être créé : à donner à l'ami. */
 @Composable
-private fun CreatedCode(code: TrialCode) {
+private fun CreatedCode(code: TrialCode, listAttached: Boolean? = null) {
     SectionCard(stringResource(R.string.trial_created)) {
         Text(
             SyncPairing.display(code.code),
@@ -414,6 +424,13 @@ private fun CreatedCode(code: TrialCode) {
             style = MaterialTheme.typography.bodyMedium,
         )
         Text(stringResource(R.string.trial_created_help), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        listAttached?.let { attached ->
+            Text(
+                stringResource(if (attached) R.string.trial_created_list else R.string.trial_created_no_list),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (code.sourceId > 0) LockedNote(stringResource(R.string.trial_locked_note, code.playlistName))
     }
 }

@@ -68,9 +68,27 @@ sealed class SourceError(val code: String) {
         override val detail get() = status?.toString()
     }
 
-    /** Erreur d'entrée/sortie réseau non classée. [type] est le nom de la classe d'exception. */
-    data class Network(val type: String?) : SourceError("network") {
+    /**
+     * Erreur d'entrée/sortie réseau non classée. [type] est le nom de la classe d'exception ; [cut], qui a coupé la
+     * connexion d'après le message du système (pas enregistré : seulement pour l'écran qui montre l'erreur).
+     */
+    data class Network(val type: String?, val cut: Cut? = null) : SourceError("network") {
         override val detail get() = type
+    }
+
+    /** Coupure d'une connexion établie. */
+    enum class Cut {
+        /** Coupée de l'autre côté : serveur, box internet ou fournisseur d'accès (« Connection reset », « Broken pipe »). */
+        RESET,
+
+        /**
+         * Coupée par l'appareil lui-même (« Software caused connection abort ») : écran éteint ou appli mise en veille
+         * sur un téléphone, changement de réseau. Code d'essai ouvert sur le téléphone d'un ami, 10/12/2026.
+         */
+        ABORTED,
+
+        /** Le serveur a fermé la connexion avant la fin (« unexpected end of stream »). */
+        CLOSED,
     }
 
     // --- Fichiers locaux -------------------------------------------------------------------

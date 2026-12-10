@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import tv.nextv.app.data.settings.SettingsRepository
+import tv.nextv.core.io.PreloadedPlaylists
 import tv.nextv.core.log.Logger
 import tv.nextv.core.model.Credentials
 import tv.nextv.core.model.EpgSettings
@@ -71,6 +72,10 @@ class Trials(
     private val settings: SettingsRepository,
     private val clock: () -> ClockReading,
     private val logger: Logger? = null,
+    /** Où garder la playlist jointe à un code reçu (premier chargement sans le serveur du fournisseur). */
+    private val preloaded: PreloadedPlaylists? = null,
+    /** Télécharge et compresse une playlist à prêter, pour la joindre au code ([TrialCodes.attachList]). */
+    private val packList: (suspend (PlaylistSource, Credentials?) -> ByteArray?)? = null,
 ) {
     private val mutex = Mutex()
 
@@ -205,6 +210,15 @@ class Trials(
                 logger?.warn(TAG, "Playlist d'essai non ajoutée", e)
                 return@withLock RedeemOutcome.Refused
             }
+            // Playlist jointe au code : le premier chargement la lit ici, sans attendre le serveur du fournisseur.
+            granted.list?.let { list ->
+                val url = (playlistStore.getSource(id)?.location as? SourceLocation.Remote)?.url ?: playlist.url
+                try {
+                    withContext(Dispatchers.IO) { preloaded?.put(url, list) }
+                } catch (e: IOException) {
+                    logger?.warn(TAG, "Liste jointe au code non enregistrée", e)
+                }
+            }
             val now = clock()
             val trial = ReceivedTrial(id, granted.code, granted.durationMillis, granted.startedAt, TrialUsage.start(now), checkedAt = now.wall)
             commit(state.copy(received = state.received.filter { it.sourceId != id } + trial, ended = null))
@@ -291,7 +305,7 @@ class Trials(
      * Nouveau code pour prêter la playlist [sourceId] pendant [durationMillis].
      * @throws IOException sans réseau, ou playlist qui ne peut pas être prêtée.
      */
-    suspend fun createCode(sourceId: Long, durationMillis: Long): TrialCode {
+    suspend fun createCode(sourceId: Long, durationMillis: Long, onListAttached: (Boolean) -> Unit = {}): TrialCode {
         val source = lendable().firstOrNull { it.id == sourceId } ?: throw IOException("Playlist à prêter introuvable")
         val credentials = if (source.hasCredentials) sources.credentialsFor(sourceId) else null
         val playlist = RemotePlaylist(
@@ -302,7 +316,31 @@ class Trials(
             userAgent = source.userAgent,
             mirrors = source.mirrors,
         )
+        // La playlist elle-même, téléchargée ici (où elle charge) et jointe au code : l'ami n'a plus à la demander au
+        // serveur du fournisseur (chez un ami, le 10/12/2026, il coupait la connexion avant d'envoyer quoi que ce soit).
+        // Sans elle, le code marche quand même : l'ami la charge depuis le serveur.
+        val list = packList?.let { pack ->
+            try {
+                withContext(Dispatchers.IO) { pack(source, credentials) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger?.warn(TAG, "Playlist à joindre au code non téléchargée", e)
+                null
+            }
+        }
         val code = codes.create(playlist, durationMillis).copy(playlistName = source.name, sourceId = source.id)
+        var attached = false
+        if (list != null) {
+            try {
+                codes.attachList(code.code, list)
+                attached = true
+                logger?.info(TAG, "Playlist jointe au code : ${list.size / 1024} Ko")
+            } catch (e: IOException) {
+                logger?.warn(TAG, "Playlist non jointe au code", e)
+            }
+        }
+        onListAttached(attached)
         mutex.withLock {
             val state = current()
             commit(state.copy(given = listOf(GivenTrial(code)) + state.given))

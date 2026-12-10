@@ -3,6 +3,7 @@ package tv.nextv.core.net
 import okhttp3.Response
 import tv.nextv.core.error.SourceError
 import tv.nextv.core.error.SourceException
+import java.io.EOFException
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -58,7 +59,17 @@ object NetworkErrorMapper {
         message.contains("Unexpected response code for CONNECT", ignoreCase = true) ->
             SourceError.ProxyFailure(message.substringAfterLast(':').trim().toIntOrNull())
         error.cause is CertificateException -> SourceError.TlsFailure
-        else -> SourceError.Network(error.javaClass.simpleName)
+        else -> SourceError.Network(error.javaClass.simpleName, cutOf(error, message))
+    }
+
+    /** Qui a coupé la connexion, d'après le message du système (Linux / Android : ECONNRESET, ECONNABORTED…). */
+    private fun cutOf(error: IOException, message: String): SourceError.Cut? = when {
+        message.contains("reset", ignoreCase = true) || message.contains("broken pipe", ignoreCase = true) ||
+            message.contains("EPIPE") -> SourceError.Cut.RESET
+        message.contains("abort", ignoreCase = true) -> SourceError.Cut.ABORTED
+        error is EOFException || error.cause is EOFException ||
+            message.contains("end of stream", ignoreCase = true) -> SourceError.Cut.CLOSED
+        else -> null
     }
 
     /**

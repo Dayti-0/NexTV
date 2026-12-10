@@ -127,7 +127,14 @@ class TrialsTest {
         )
         var clock = ClockReading(wall = START, sinceBoot = 90_000, boot = 4)
         val file = MemoryFile()
-        val trials = Trials(TrialCodes(relay, clock = { clock.wall }), file, store, sources, settings, clock = { clock })
+        val preloaded = tv.nextv.core.io.PreloadedPlaylists(
+            java.io.File(context.cacheDir, "listes-${System.nanoTime()}").also { it.deleteRecursively() },
+        )
+        val trials = Trials(
+            TrialCodes(relay, clock = { clock.wall }), file, store, sources, settings, clock = { clock },
+            preloaded = preloaded,
+            packList = { _, credentials -> lentList?.takeIf { credentials == Credentials("moi", PASSWORD) } },
+        )
 
         /** Temps qui passe, sans redémarrage ni changement d'heure. */
         fun later(millis: Long) {
@@ -145,6 +152,9 @@ class TrialsTest {
     private val relay = MemoryRelay()
     private val settings = SettingsRepository(context, KeystoreSecretCipher())
     private val tvs = mutableListOf<Tv>()
+
+    /** Playlist téléchargée par la télé qui prête pour la joindre au code (`null` : pas de liste jointe). */
+    private var lentList: ByteArray? = null
 
     private fun tv() = Tv().also { tvs += it }
 
@@ -220,6 +230,31 @@ class TrialsTest {
         owner.later(25 * HOUR)
         owner.trials.refreshCodes()
         assertTrue(owner.trials.state.value.given.single().state is TrialCodeState.Finished)
+    }
+
+    /** La playlist jointe au code est gardée sur l'appareil de l'ami pour le premier chargement, sans le serveur. */
+    @Test
+    fun `the playlist attached to the code is kept for the first load`() = runBlocking {
+        lentList = tv.nextv.core.io.PreloadedPlaylists.compress("#EXTM3U\n#EXTINF:-1,TF1\nhttp://x.test/1\n".byteInputStream())
+        val owner = tv()
+        val friend = tv()
+        var attached: Boolean? = null
+        val code = owner.trials.createCode(owner.subscription(), TrialCodes.DEFAULT_DURATION) { attached = it }
+        assertEquals(true, attached)
+        assertTrue(relay.bins.values.any { TrialCodes.LIST_FILE in it })
+        relay.everything().forEach { bytes -> assertFalse(PASSWORD in String(bytes, Charsets.ISO_8859_1)) }
+
+        assertNull(friend.preloaded.find(LENT_URL))
+        friend.trials.redeem(code.code) as RedeemOutcome.Installed
+        val kept = friend.preloaded.find(LENT_URL)
+        assertNotNull(kept)
+        assertTrue(lentList!!.contentEquals(kept!!.readBytes()))
+        assertTrue(relay.bins.values.none { TrialCodes.LIST_FILE in it })
+
+        // Sans liste (téléchargement impossible) : le code est créé quand même.
+        lentList = null
+        assertNotNull(owner.trials.createCode(owner.subscription(), TrialCodes.DEFAULT_DURATION) { attached = it })
+        assertEquals(false, attached)
     }
 
     @Test

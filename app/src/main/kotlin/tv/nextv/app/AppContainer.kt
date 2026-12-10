@@ -152,12 +152,17 @@ class AppContainer(context: Context) {
     val settings = SettingsRepository(appContext, cipher)
     val documentAccess = AndroidDocumentAccess(appContext.contentResolver, logger)
 
-    private val contentOpener = CompositeContentOpener(
+    private val networkOpener = CompositeContentOpener(
         listOf(
             RemoteContentOpener(httpClients, logger),
             ContentResolverOpener(appContext.contentResolver, logger),
         ),
     )
+
+    /** Playlists d'essai jointes au code par la télé qui prête : premier chargement sans le serveur du fournisseur. */
+    val preloadedPlaylists = tv.nextv.core.io.PreloadedPlaylists(File(appContext.filesDir, "listes_essai"))
+
+    private val contentOpener = tv.nextv.core.io.PreloadedContentOpener(networkOpener, preloadedPlaylists)
 
     /** Guide des programmes commun à toutes les playlists, mis en cache sur l'appareil. */
     val epgFeed = HttpEpgFeedProvider(
@@ -507,6 +512,8 @@ class AppContainer(context: Context) {
             playlistStore = playlistStore,
             sources = sourceRepository,
             settings = settings,
+            preloaded = preloadedPlaylists,
+            packList = { source, credentials -> tv.nextv.core.io.PreloadedPlaylists.pack(networkOpener, source, credentials) },
             // Temps compté depuis le démarrage de l'appareil : changer l'heure de la télé ne rallonge pas un essai.
             clock = {
                 tv.nextv.core.sync.ClockReading(

@@ -11,6 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import tv.nextv.app.ui.common.describe
 import tv.nextv.app.ui.theme.NexTvTheme
 import tv.nextv.app.ui.theme.ThemeStyle
 
@@ -109,5 +110,17 @@ class StartupErrorTest {
         assertTrue(codes)
         compose.onNodeWithText("Déverrouiller").performClick()
         assertTrue(unlocked)
+    }
+
+    /** Connexion coupée : le message dit de quel côté (téléphone d'un ami, 10/12/2026 : « connexion coupée » seul). */
+    @Test
+    fun `a cut connection says which side cut it`() {
+        val resources = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>().resources
+        fun text(cut: tv.nextv.core.error.SourceError.Cut?) =
+            resources.describe(tv.nextv.core.error.SourceError.Network("SocketException", cut))
+        assertTrue(text(tv.nextv.core.error.SourceError.Cut.RESET).startsWith("Connexion coupée par le serveur ou par le réseau"))
+        assertTrue(text(tv.nextv.core.error.SourceError.Cut.ABORTED).startsWith("Connexion coupée par l’appareil lui-même"))
+        assertTrue(text(tv.nextv.core.error.SourceError.Cut.CLOSED).startsWith("Le serveur a fermé la connexion avant la fin"))
+        assertTrue(text(null).startsWith("Erreur réseau pendant le téléchargement"))
     }
 }

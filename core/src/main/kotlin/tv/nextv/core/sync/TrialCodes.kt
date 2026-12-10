@@ -68,7 +68,14 @@ sealed interface TrialCodeState {
 /** Résultat de la saisie d'un code (télé de l'ami). */
 sealed interface TrialRedeem {
     /** Essai accordé : la playlist à ajouter, pour [durationMillis] à partir de [startedAt]. */
-    data class Granted(val code: String, val playlist: RemotePlaylist, val durationMillis: Long, val startedAt: Long) : TrialRedeem {
+    /** [list] : la playlist déjà téléchargée par la télé qui prête ([TrialCodes.attachList], gzip), si elle l'a jointe. */
+    data class Granted(
+        val code: String,
+        val playlist: RemotePlaylist,
+        val durationMillis: Long,
+        val startedAt: Long,
+        val list: ByteArray? = null,
+    ) : TrialRedeem {
         override fun toString(): String = "Granted(${durationMillis / HOUR_MILLIS} h)"
     }
 
@@ -95,6 +102,11 @@ sealed interface TrialRedeem {
  * 3. La télé qui prête peut arrêter l'essai, ou annuler un code pas encore saisi ([stop] : [STOP_FILE], offre retirée) ;
  *    la télé de l'ami regarde régulièrement la page ([stopped]) et retire alors la playlist.
  * La fin de l'essai, elle, est comptée sur la télé de l'ami ([TrialUsage]), sans dépendre de filebin.
+ *
+ * La télé qui prête peut aussi joindre la playlist elle-même, déjà téléchargée et compressée ([attachList] : [LIST_FILE],
+ * chiffrée avec la même clé) : la télé de l'ami la lit sur filebin au lieu de la demander au serveur du fournisseur
+ * (43 Mo, ~4 Mo compressés ; chez un ami, le 10/12/2026, le serveur coupait la connexion avant d'envoyer quoi que ce soit).
+ * Retirée de la page à la saisie du code, comme l'offre.
  */
 class TrialCodes(
     private val relay: SyncRelay,
@@ -122,6 +134,15 @@ class TrialCodes(
             return TrialCode(code, now, offer.redeemBefore, durationMillis, playlist.name)
         }
         throw IOException("Aucune page libre pour le code")
+    }
+
+    /**
+     * Joint à [code] la playlist prêtée, déjà téléchargée ([gzipped] : texte compressé en gzip), chiffrée avec la clé du
+     * code.
+     * @throws IOException sans réseau.
+     */
+    suspend fun attachList(code: String, gzipped: ByteArray) {
+        relay.write(binOf(code), LIST_FILE, SyncCodec.encrypt(gzipped, keyOf(code)))
     }
 
     /**
@@ -154,6 +175,11 @@ class TrialCodes(
             return
         }
         relay.deleteFile(bin, OFFER_FILE)
+        try {
+            relay.deleteFile(bin, LIST_FILE)
+        } catch (e: IOException) {
+            // Pas de liste jointe, ou déjà retirée.
+        }
     }
 
     /**
@@ -174,15 +200,19 @@ class TrialCodes(
                     val offer = decode(relay.read(bin, OFFER_FILE), code)?.let(::parseOffer) ?: return TrialRedeem.UnknownCode
                     val now = clock()
                     if (now > offer.redeemBefore) return TrialRedeem.Expired
+                    // Liste jointe : lue avant de prendre le code. Illisible ou coupée : l'ami la demandera au serveur.
+                    val list = if (LIST_FILE in files) readList(bin, code) else null
                     relay.write(bin, TAKEN_FILE, encode(JSONObject().put("v", 1).put("start", now).put("end", now + offer.durationMillis), code))
                     // Offre retirée : la playlist (chiffrée) ne reste pas en ligne. La saisie notée suffit à refuser le code
                     // à une autre télé si le retrait échoue.
-                    try {
-                        relay.deleteFile(bin, OFFER_FILE)
-                    } catch (e: IOException) {
-                        // Retirée à l'arrêt de l'essai, ou effacée par filebin.
+                    for (name in listOfNotNull(OFFER_FILE, LIST_FILE.takeIf { it in files })) {
+                        try {
+                            relay.deleteFile(bin, name)
+                        } catch (e: IOException) {
+                            // Retirée à l'arrêt de l'essai, ou effacée par filebin.
+                        }
                     }
-                    TrialRedeem.Granted(code, offer.playlist, offer.durationMillis, now)
+                    TrialRedeem.Granted(code, offer.playlist, offer.durationMillis, now, list)
                 }
             }
         } catch (e: SyncBinClosedException) {
@@ -199,6 +229,14 @@ class TrialCodes(
     suspend fun stopped(code: String): Boolean? = try {
         val bin = binOf(code)
         STOP_FILE in relay.list(bin) && decode(relay.read(bin, STOP_FILE), code) != null
+    } catch (e: IOException) {
+        null
+    }
+
+    private suspend fun readList(bin: String, code: String): ByteArray? = try {
+        relay.read(bin, LIST_FILE)?.let { SyncCodec.decrypt(it, keyOf(code)) }
+    } catch (e: SyncFormatException) {
+        null
     } catch (e: IOException) {
         null
     }
@@ -230,6 +268,7 @@ class TrialCodes(
         const val OFFER_FILE = "essai.bin"
         const val TAKEN_FILE = "pris.bin"
         const val STOP_FILE = "arret.bin"
+        const val LIST_FILE = "liste.bin"
         private const val MAX_CODE_TRIES = 5
 
         fun binOf(code: String): String = "nixtv-essai-" + "nixtv-essai|$code".encodeUtf8().sha256().hex().take(24)

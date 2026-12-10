@@ -84,6 +84,26 @@ class TrialCodesTest {
         assertEquals(false, friend.stopped(code.code))
     }
 
+    /** Playlist jointe au code par la télé qui prête : chiffrée, rendue à l'ami, retirée de la page à la saisie. */
+    @Test
+    fun `the playlist attached to a code reaches the friend and leaves the page`() = runBlocking {
+        val relay = FakeRelay()
+        val owner = TrialCodes(relay)
+        val code = owner.create(playlist, day)
+        val list = "#EXTM3U\nhttp://fournisseur.test:8080/moi/secret/1\n".toByteArray()
+        owner.attachList(code.code, list)
+        val stored = relay.bins.getValue(TrialCodes.binOf(code.code)).getValue(TrialCodes.LIST_FILE)
+        assertFalse(String(stored, Charsets.ISO_8859_1).contains("secret"))
+
+        val granted = TrialCodes(relay).redeem(code.code) as TrialRedeem.Granted
+        assertTrue(list.contentEquals(granted.list))
+        assertFalse(TrialCodes.LIST_FILE in relay.bins.getValue(TrialCodes.binOf(code.code)))
+
+        // Sans liste jointe : l'essai est accordé quand même, l'ami charge depuis le serveur.
+        val plain = owner.create(playlist, day)
+        assertNull((TrialCodes(relay).redeem(plain.code) as TrialRedeem.Granted).list)
+    }
+
     @Test
     fun `nothing on the page is readable without the code`() = runBlocking {
         val relay = FakeRelay()

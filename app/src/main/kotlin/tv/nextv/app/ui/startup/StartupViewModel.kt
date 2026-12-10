@@ -17,7 +17,9 @@ import tv.nextv.app.ProviderHosts
 import tv.nextv.app.integratedProviders
 import tv.nextv.app.AppContainer
 import tv.nextv.app.ui.common.describe
+import tv.nextv.app.R
 import tv.nextv.core.catalog.QualityParser
+import tv.nextv.core.error.SourceError
 import tv.nextv.core.io.LoadProgress
 import tv.nextv.core.io.LoadStep
 import tv.nextv.core.io.ProgressListener
@@ -85,6 +87,20 @@ class StartupViewModel(
     private var speedFrom: Pair<Long, Long>? = null
     private var waitTicker: Job? = null
 
+    /**
+     * Plus grande part de la playlist reçue pendant ce chargement (tous essais et serveurs de secours confondus) et sa
+     * taille : dite avec une erreur de connexion (« rien reçu » ou « coupure après 12 Mo sur 43 Mo »).
+     */
+    private var mostReceived = 0L
+    private var receivedTotal: Long? = null
+
+    /** Dernier signe de vie du chargement (horloge depuis le démarrage de l'appareil). */
+    @Volatile private var lastProgressAt = 0L
+
+    /** L'appli est passée en arrière-plan (écran éteint sur un téléphone…) pendant le chargement. */
+    private var backgroundedWhileLoading = false
+    private var failedWith: SourceError? = null
+
     init {
         start()
     }
@@ -120,6 +136,28 @@ class StartupViewModel(
         }
     }
 
+    /** L'appli passe en arrière-plan (écran éteint, autre appli). */
+    fun onBackground() {
+        if (job?.isActive == true || failedWith != null) backgroundedWhileLoading = true
+    }
+
+    /**
+     * Retour dans l'appli : un chargement coupé pendant l'absence (téléphone dont l'écran s'est éteint : Android coupe le
+     * réseau des applis en veille, « connexion coupée » chez un ami le 10/12/2026), ou resté sans rien recevoir depuis
+     * [STALL_MILLIS] (connexion morte pendant la veille, qui n'attendrait que la fin du délai), repart tout seul.
+     */
+    fun onForeground() {
+        if (!backgroundedWhileLoading) return
+        backgroundedWhileLoading = false
+        val state = mutableState.value
+        val cut = state.error != null && failedWith.let {
+            it is SourceError.Network || it is SourceError.Timeout || it is SourceError.ConnectionFailed || it is SourceError.UnknownHost
+        }
+        val stalled = state.error == null && job?.isActive == true && state.step == StartupStep.PLAYLIST &&
+            android.os.SystemClock.elapsedRealtime() - lastProgressAt >= STALL_MILLIS
+        if (cut || stalled) retry()
+    }
+
     /** Ouvre l'accueil avec les données déjà enregistrées malgré l'échec de l'actualisation. */
     fun continueWithCache() {
         val id = activeId ?: return
@@ -131,6 +169,10 @@ class StartupViewModel(
         job?.cancel()
         waitTicker?.cancel()
         playlistAskedAt = 0L
+        mostReceived = 0L
+        receivedTotal = null
+        failedWith = null
+        lastProgressAt = android.os.SystemClock.elapsedRealtime()
         job = viewModelScope.launch { run() }
     }
 
@@ -243,7 +285,8 @@ class StartupViewModel(
         if (result is RefreshResult.Success && regroup) settings.setCatalogImportVersion(QualityParser.VERSION)
         if (result is RefreshResult.Failure) {
             waitTicker?.cancel()
-            val message = resources.describe(result.error)
+            failedWith = result.error
+            val message = listOfNotNull(resources.describe(result.error), cutNote(result.error)).joinToString("\n")
             mutableState.update { it.copy(error = StartupError(message, canContinue = hasData), waitingSeconds = null) }
             return
         }
@@ -274,6 +317,11 @@ class StartupViewModel(
         }
         val fraction = progress.fraction
         val now = android.os.SystemClock.elapsedRealtime()
+        lastProgressAt = now
+        if (progress.step == LoadStep.PLAYLIST && progress.done > mostReceived) {
+            mostReceived = progress.done
+            receivedTotal = progress.total
+        }
         if (progress.step == LoadStep.PLAYLIST && progress.done == 0L) {
             // Demande envoyée (ou renvoyée à un serveur de secours) : rien reçu pour l'instant.
             playlistAskedAt = now
@@ -301,6 +349,22 @@ class StartupViewModel(
         report(step, fraction ?: 0f)
     }
 
+    /** Connexion perdue : ce qui était arrivé de la playlist avant (rien, ou combien sur combien). */
+    private fun cutNote(error: SourceError): String? {
+        if (error !is SourceError.Network && error !is SourceError.Timeout) return null
+        if (mostReceived == 0L) return resources.getString(R.string.startup_cut_before_data)
+        val total = receivedTotal
+        return if (total != null && total > 0) {
+            resources.getString(R.string.startup_cut_after_of, megabytes(mostReceived), megabytes(total))
+        } else {
+            resources.getString(R.string.startup_cut_after, megabytes(mostReceived))
+        }
+    }
+
+    private fun megabytes(bytes: Long): String =
+        if (bytes < 1_000_000) "${(bytes / 1_000).coerceAtLeast(1)} Ko"
+        else String.format(java.util.Locale.FRANCE, "%.1f Mo", bytes / 1_000_000.0)
+
     /** Pourcentage global = début de l'étape + part réalisée de l'étape ; jamais en recul. */
     private fun report(step: StartupStep, fraction: Float) {
         val (start, end) = RANGES.getValue(step)
@@ -317,6 +381,9 @@ class StartupViewModel(
         const val ARG_RELOAD = "reload"
         private const val SPEED_MIN_MILLIS = 1_000L
         private const val SPEED_WINDOW_MILLIS = 5_000L
+
+        /** Au retour dans l'appli, chargement de la playlist sans rien de neuf depuis ce temps : connexion morte, relancé. */
+        private const val STALL_MILLIS = 20_000L
 
         private val RANGES = mapOf(
             StartupStep.PREPARING to (0 to 2),

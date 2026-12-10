@@ -491,6 +491,16 @@ Commandes :
   puis redemandé : secours, nouveaux essais) ; écran : attente du serveur avec sa durée (`StartupUiState.waitingSeconds`,
   après 5 s), puis « 12 Mo sur 43 Mo · 250 Ko/s » (`bytesTotal`, `bytesPerSecond`). Serveur sans gzip (43 Mo bruts).
   Si c'est encore long : demander la photo de l'écran de chargement (ce texte dit si c'est le serveur ou la vitesse).
+  3.0.67 (téléphone Android d'un ami, fibre : « connexion coupée (SocketException) » à 2 %, écran resté allumé ; ici le serveur
+  répond en 3 s, pas d'IPv6, pas de https, pas de reprise `Range`) : la télé qui crée un code d'essai télécharge la playlist et
+  la joint au code (`PreloadedPlaylists.pack` : gzip, 43 Mo → 4,4 Mo, `TrialCodes.attachList`, fichier `liste.bin` chiffré avec
+  la clé du code, retiré à la saisie et à l'arrêt) ; la télé de l'ami la garde (`files/listes_essai`, 2 jours au plus) et
+  `PreloadedContentOpener` (devant le `CompositeContentOpener` d'`AppContainer`, playlists seulement) la lit au premier
+  chargement à la place du serveur, puis l'efface une fois lue jusqu'au bout. Sans liste (téléchargement impossible), le code
+  marche comme avant. Erreur réseau : `SourceError.Network.cut` (`RESET` / `ABORTED` / `CLOSED`, d'après le message du système,
+  `NetworkErrorMapper.cutOf`) et ce qui était reçu avant la coupure (`StartupViewModel.cutNote`) ; écran gardé allumé pendant le
+  chargement ; chargement coupé ou figé (20 s sans rien) pendant que l'appli était en arrière-plan : relancé au retour
+  (`StartupViewModel.onForeground`). Essais : `PreloadedPlaylistsTest`, `NetworkErrorMapperTest`, `TrialCodesTest`, `TrialsTest`.
 - Verrouillage de la playlist prêtée (3.0.60, demande du 9/12/2026) : `TrialCode.sourceId` (0 pour les codes de 3.0.59),
   `TrialsState.lockedSources(now)` (code pas encore saisi et valable, ou essai en cours, d'après l'heure : se déverrouille seul),
   `Trials.locked` / `lockedIds` / `unlock` (arrête les essais et annule les codes de cette playlist ; sans réseau : exception, reste

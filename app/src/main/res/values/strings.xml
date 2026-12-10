@@ -998,6 +998,12 @@
     <string name="error_proxy_auth_required">Le proxy exige des identifiants valides.</string>
     <string name="error_proxy_failure">Le proxy n’a pas pu joindre le serveur.</string>
     <string name="error_network">Erreur réseau pendant le téléchargement.</string>
+    <string name="error_network_reset">Connexion coupée par le serveur ou par le réseau (box, fournisseur d’accès) (%1$s). Réessayez ; si cela persiste, essayez un autre DNS dans Réglages › Réseau.</string>
+    <string name="error_network_aborted">Connexion coupée par l’appareil lui-même (%1$s) : réseau changé, mise en veille ou économie d’énergie pendant le chargement. Réessayez en gardant l’appli ouverte.</string>
+    <string name="error_network_closed">Le serveur a fermé la connexion avant la fin (%1$s). Réessayez dans un moment.</string>
+    <string name="startup_cut_before_data">Rien n’a été reçu de la playlist avant la coupure.</string>
+    <string name="startup_cut_after_of">Coupure après %1$s reçus sur %2$s.</string>
+    <string name="startup_cut_after">Coupure après %1$s reçus.</string>
     <string name="error_network_detail">Erreur réseau pendant le téléchargement : connexion coupée (%1$s). Réessayez ; si cela persiste, essayez un autre DNS dans Réglages › Réseau.</string>
     <string name="error_file_not_found">Fichier introuvable : il a peut-être été déplacé ou supprimé.</string>
     <string name="error_permission_denied">Accès au fichier perdu. Sélectionnez-le à nouveau.</string>
@@ -1133,7 +1139,7 @@
     <string name="trial_no_playlist">Aucune playlist en ligne à prêter sur cette télé.</string>
     <string name="trial_playlist">Playlist prêtée</string>
     <string name="trial_duration">Durée de l’essai</string>
-    <string name="trial_creating">Création du code…</string>
+    <string name="trial_creating">Création du code et envoi de la liste des chaînes…</string>
     <string name="trial_create">Créer le code</string>
     <string name="trial_create_failed">Le code n’a pas pu être créé : vérifiez la connexion à Internet et réessayez.</string>
     <string name="trial_codes">Mes codes d’essai</string>
@@ -1146,6 +1152,8 @@
     <string name="trial_note_trust">L’adresse n’est jamais affichée sur sa télé, mais une personne qui s’y connaît pourrait la retrouver : ne prêtez votre abonnement qu’à des personnes de confiance.</string>
     <string name="trial_created">Code à donner</string>
     <string name="trial_created_valid">À taper avant le %1$s. L’essai dure %2$s à partir du moment où le code est tapé.</string>
+    <string name="trial_created_list">La liste des chaînes est jointe au code (chiffrée, retirée dès que le code est tapé) : chez votre ami, elle se charge en quelques secondes, sans passer par le serveur de l’abonnement.</string>
+    <string name="trial_created_no_list">La liste des chaînes n’a pas pu être jointe au code : votre ami la chargera depuis le serveur de l’abonnement.</string>
     <string name="trial_created_help">Sur sa télé, dans NixTV : « J’ai un code d’essai », sur l’écran de bienvenue ou dans Réglages › Configuration et sauvegarde.</string>
     <string name="trial_code_line">%1$s · %2$s · %3$s</string>
     <string name="trial_state_waiting">Pas encore utilisé · à taper avant le %1$s</string>
