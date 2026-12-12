@@ -50,7 +50,10 @@ class LauncherRows(private val container: AppContainer) {
         val positionMs: Long? = null,
         val durationMs: Long? = null,
         val target: String,
-        /** Adresse locale de l'aperçu vidéo (chaînes favorites seulement, contrat version 2). */
+        /**
+         * Adresse locale de l'aperçu vidéo (contrat version 2) : chaînes favorites, dernières chaînes, et chaîne d'un match
+         * en direct (3.0.69).
+         */
         val preview: String? = null,
     ) {
         fun values(): Array<Any?> = arrayOf(id, kind, title, subtitle, description, next, image, backdrop, startMs, endMs, positionMs, durationMs, target, preview)
@@ -154,10 +157,13 @@ class LauncherRows(private val container: AppContainer) {
     }
 
     /**
-     * Matchs en direct ou qui commencent dans moins de [SOON_MILLIS], diffusés par une chaîne de la playlist. Le calcul
-     * (réseau : calendrier d'ESPN) tourne à part ; ici, seulement le dernier résultat.
+     * Matchs en direct ou qui commencent dans moins de [SOON_MILLIS], diffusés par une chaîne de la playlist, avec l'aperçu
+     * vidéo de la chaîne que la carte ouvre (3.0.69, demande du 12/12/2026 : l'aperçu ne marchait que sur les chaînes
+     * favorites). Le calcul (réseau : calendrier d'ESPN) tourne à part ; ici, seulement le dernier résultat.
      */
-    fun live(now: Long = System.currentTimeMillis()): List<Row> = liveRowsOf(matches.value, now)
+    suspend fun live(now: Long = System.currentTimeMillis()): List<Row> = liveRowsOf(matches.value, now).map { row ->
+        row.copy(preview = row.target.removePrefix("$KIND_CHANNEL:").toLongOrNull()?.let { previewOf(it) })
+    }
 
     /**
      * Le lanceur affiche son accueil : le calcul des matchs tourne (ou repart) jusqu'à [LIVE_IDLE_MILLIS] après sa

@@ -625,6 +625,8 @@ Commandes :
   (elle va le remplacer ; sinon deux connexions un instant) : `PlayerViewModel.onStart` / `launcherWait`.
   Contrat 3 (`LauncherRows.VERSION`, 3.0.56) : rangée `recent` (dernières chaînes de `settings.recentChannels`, hors
   favorites, 10 au plus, la plus récente d'abord ; `LauncherRows.recent`).
+  Contrat 3.1 (3.0.69, sans changer `VERSION`) : les matchs de la rangée `live` portent aussi `preview` (aperçu de la chaîne
+  du match, `LauncherRows.live`) ; NixTV Home 1.0.25 l'affiche sur un match sélectionné.
   Aperçu vidéo (3.0.16, contrat version 2 : `docs/CONTRAT-NIXTV-v2.md`) : colonne `preview` des favoris =
   `http://127.0.0.1:<port>/apercu/<jeton>/<chaîne>` ; `launcher/LauncherPreview` relaie la moins bonne version (`liveCall`),
   réécrit les listes HLS (adresses → `/apercu/<jeton>/s/<n>`), jeton renouvelé toutes les 10 min, un seul aperçu, `409`

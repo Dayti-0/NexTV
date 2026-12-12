@@ -4,6 +4,9 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.69
+- Lanceur NixTV Home : les cartes des matchs en direct ont maintenant l'aperçu vidéo de leur chaîne, comme les chaînes favorites (avec NixTV Home 1.0.25)
+
 ## 3.0.68
 - Ajout d'une playlist depuis le téléphone (QR code) : onglets Iron et Atlas en plus de King, Xtream et Lien M3U, comme sur la télé. Pour Atlas, le code d'activation est accepté et converti par la télé
 - Page du téléphone : serveurs de secours d'un compte Xtream, identifiant et mot de passe d'un lien M3U qui en demande, case « Afficher les mots de passe », et ce qui a été tapé reste dans les champs après une erreur

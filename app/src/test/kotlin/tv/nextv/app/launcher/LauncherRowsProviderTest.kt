@@ -287,6 +287,33 @@ class LauncherRowsProviderTest {
         }
     }
 
+    /**
+     * Carte d'un match en direct (3.0.69) : l'aperçu vidéo de la chaîne qu'elle ouvre, adresse locale de NixTV comme pour
+     * une chaîne favorite, jamais celle du fournisseur.
+     */
+    @Test
+    fun liveMatchesCarryThePreviewOfTheirChannel() {
+        val ids = playlist()
+        val now = System.currentTimeMillis()
+        val minute = 60_000L
+        val tf1 = GuideChannel(id = ids.tf1, name = "TF1", number = null, logoUrl = null, programmes = emptyList())
+        val rows = container.launcherRows
+        rows.showMatches(
+            listOf(
+                FootballMatch(
+                    competition = Competition.LIGUE_1, home = "Lyon", away = "Marseille", kickoffMillis = now - 30 * minute,
+                    endMillis = now + 90 * minute, channel = tf1, channels = listOf(tf1), homeScore = 0, awayScore = 1, clock = "30'",
+                    finished = false,
+                ),
+            ),
+        )
+        val live = runBlocking { rows.live(now) }.single()
+        assertEquals("chaine:${ids.tf1}", live.target)
+        val preview = checkNotNull(live.preview)
+        assertTrue("Aperçu : $preview", preview.startsWith("http://127.0.0.1:") && preview.endsWith("/${ids.tf1}"))
+        for (forbidden in listOf("username=", "password=", host, "secret", "jean")) assertFalse(preview.contains(forbidden))
+    }
+
     /** Matchs : en cours ou dans moins de 30 min, avec une chaîne de la playlist ; ni fini, ni demain, ni sans chaîne. */
     @Test
     fun liveRowsKeepOnlyCurrentMatchesWithAChannel() {
