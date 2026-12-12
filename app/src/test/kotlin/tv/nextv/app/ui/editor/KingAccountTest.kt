@@ -36,6 +36,7 @@ import tv.nextv.app.PlaylistImport
 import tv.nextv.app.ui.phonesetup.PhoneImportResult
 import tv.nextv.app.ui.phonesetup.PhoneSetupPage
 import tv.nextv.app.ui.phonesetup.phoneImport
+import tv.nextv.app.ui.phonesetup.phoneProviders
 import tv.nextv.app.ui.theme.NexTvTheme
 import tv.nextv.app.ui.theme.ThemeStyle
 import tv.nextv.core.model.SourceLocation
@@ -203,7 +204,7 @@ class KingAccountTest {
         assertTrue(result.import.url.startsWith("http://king-a.test:80/get.php?username=moi"))
         assertEquals(King.DEFAULT_NAME, result.import.name)
         assertTrue(phoneImport(mapOf("mode" to "king", "username" to "moi", "password" to "")) is PhoneImportResult.Error)
-        assertTrue(PhoneSetupPage.form(error = null, king = true).contains("value=\"king\" checked"))
+        assertTrue(PhoneSetupPage.form(error = null, providers = phoneProviders()).contains("value=\"king\" checked"))
 
         val container = AppContainer(RuntimeEnvironment.getApplication())
         container.playlistImport.value = result.import
@@ -213,6 +214,17 @@ class KingAccountTest {
         // Lien quelconque : pas King.
         container.playlistImport.value = PlaylistImport("http://autre.test/get.php?username=a&password=b", null, null, null)
         assertEquals(LocationMode.URL, SourceEditorViewModel(container, SavedStateHandle()).state.value.mode)
+        // Compte Iron : onglet Iron.
+        container.playlistImport.value = (phoneImport(mapOf("mode" to "iron", "username" to "fer", "password" to "pw")) as PhoneImportResult.Ok).import
+        val iron = SourceEditorViewModel(container, SavedStateHandle()).state.value
+        assertEquals(LocationMode.IRON, iron.mode)
+        assertEquals("fer", iron.xtreamUsername)
+        assertEquals("Iron TV", iron.name)
+        // Compte Xtream avec serveurs de secours : ils arrivent dans l'éditeur.
+        container.playlistImport.value = (
+            phoneImport(mapOf("mode" to "xtream", "server" to "http://x.test:8080", "username" to "u", "password" to "p", "mirrors" to "http://y.test:8080")) as PhoneImportResult.Ok
+            ).import
+        assertEquals(listOf("http://y.test:8080"), SourceEditorViewModel(container, SavedStateHandle()).state.value.mirrors)
     }
 
     @Test

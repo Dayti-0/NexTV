@@ -9,8 +9,17 @@ import android.content.Intent
  * `adb shell "am start -n tv.nextv.app/.MainActivity --es url 'http://…' --es name 'Ma playlist'"`
  *
  * Elle ouvre l'éditeur prérempli : rien n'est enregistré sans confirmation.
+ *
+ * Le formulaire du téléphone ([tv.nextv.app.ui.phonesetup.PhoneSetupServer]) passe aussi par elle, avec les serveurs de
+ * secours d'un compte Xtream ([mirrors]).
  */
-class PlaylistImport(val url: String, val name: String?, val username: String?, val password: String?) {
+class PlaylistImport(
+    val url: String,
+    val name: String?,
+    val username: String?,
+    val password: String?,
+    val mirrors: List<String> = emptyList(),
+) {
 
     /** Jamais l'adresse ni les identifiants dans un journal. */
     override fun toString(): String = "PlaylistImport"

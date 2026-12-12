@@ -4,6 +4,10 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.68
+- Ajout d'une playlist depuis le téléphone (QR code) : onglets Iron et Atlas en plus de King, Xtream et Lien M3U, comme sur la télé. Pour Atlas, le code d'activation est accepté et converti par la télé
+- Page du téléphone : serveurs de secours d'un compte Xtream, identifiant et mot de passe d'un lien M3U qui en demande, case « Afficher les mots de passe », et ce qui a été tapé reste dans les champs après une erreur
+
 ## 3.0.67
 - Codes d'essai : la télé qui crée le code y joint la liste des chaînes (chiffrée, environ 4 Mo au lieu de 43 Mo). Chez l'ami, le premier chargement la lit en quelques secondes, sans passer par le serveur de l'abonnement, qui coupait la connexion chez certains (resté à 2 %, « connexion coupée »)
 - Erreur « connexion coupée » plus précise : coupée par le serveur ou le réseau, par l'appareil lui-même, ou fermée avant la fin, avec ce qui avait été reçu avant la coupure

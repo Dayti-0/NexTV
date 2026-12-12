@@ -260,6 +260,10 @@ Commandes :
 - Premier lancement sans playlist (0.2.195, `ui/startup/WelcomeScreen.kt`) : trois cartes (abonnement → éditeur,
   téléphone → QR code, « On me l'installe » avec le code de configuration à distance affiché) et « Réglages ». La
   configuration rapide n'est plus ouverte par-dessus : elle vient après le premier chargement (`onHome`, `quickSetupDone`).
+- Ajout depuis le téléphone (QR code, `ui/phonesetup/`, 3.0.68) : mêmes onglets que l'éditeur de la télé (`phoneProviders` : King,
+  Iron, Atlas dont la télé connaît ou cherche les serveurs ; Xtream ; lien M3U), code Atlas converti par la télé
+  (`AtlasActivation`), serveurs de secours Xtream (`PlaylistImport.mirrors`), champs remis après une erreur
+  (`PhoneForm.page(error, form)`). Tout nouvel onglet de l'éditeur : l'ajouter aussi à cette page.
 - Accueil : `ui/home/` (interfaces Live Center, Streaming, Classique) ; composants communs dans
   `ui/components/Components.kt` (fondus `bottomFade`, `FadingRow` / `edgeFade`).
 - Guide TV et fiche programme : `ui/guide/`. Haut / bas vers une ligne sans programme à l'heure visée (à 30 min près,

@@ -142,7 +142,7 @@ class SourceEditorViewModel(
             load(id)
         } else {
             container.playlistImport.getAndUpdate { null }?.let { import ->
-                // Compte King ou Iron envoyé du téléphone : il s'ouvre dans l'onglet du fournisseur.
+                // Compte King, Iron ou Atlas envoyé du téléphone : il s'ouvre dans l'onglet du fournisseur.
                 val provider = integratedProviderOf(import.url)
                 val king = XtreamAccount.parse(import.url)?.takeIf { provider != null }
                 mutableState.update {
@@ -154,6 +154,7 @@ class SourceEditorViewModel(
                         xtreamPassword = king?.password.orEmpty(),
                         username = import.username.orEmpty(),
                         password = import.password.orEmpty(),
+                        mirrors = import.mirrors,
                         imported = true,
                     )
                 }

@@ -1,5 +1,6 @@
 package tv.nextv.app.ui.phonesetup
 
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import tv.nextv.app.AtlasActivation
 import tv.nextv.app.R
 import tv.nextv.app.ui.common.appContainer
 import tv.nextv.app.ui.components.PillButton
@@ -37,11 +39,12 @@ import tv.nextv.app.ui.components.QrCode
 import tv.nextv.app.ui.components.PillStyle
 import tv.nextv.app.ui.components.rememberWindowInfo
 import tv.nextv.app.ui.components.requestFocusWhenReady
+import tv.nextv.core.net.RequestPurpose
 
 /**
  * Configurer la playlist depuis le téléphone : la télé affiche un QR code ; le téléphone (même Wi-Fi) ouvre
- * la page, saisit un compte Xtream ou un lien M3U, et l'ajout s'ouvre prérempli sur la télé. La page ne
- * fonctionne que tant que cet écran est ouvert.
+ * la page, saisit un compte (King, Iron, Atlas, Xtream) ou un lien M3U, et l'ajout s'ouvre prérempli sur la télé. La
+ * page ne fonctionne que tant que cet écran est ouvert.
  */
 @Composable
 fun PhoneSetupScreen(onBack: () -> Unit) {
@@ -52,7 +55,14 @@ fun PhoneSetupScreen(onBack: () -> Unit) {
     var noNetwork by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         // Playlist reçue : l'appli ouvre l'ajout prérempli (comme une playlist transmise par adb).
-        val server = PhoneSetupServer { import -> container.playlistImport.value = import }
+        val server = PhoneSetupServer(
+            onPlaylist = { import -> container.playlistImport.value = import },
+            // Code d'activation Atlas : converti par la télé, avec son identifiant d'appareil (comme dans l'éditeur).
+            activateAtlas = { code ->
+                val deviceId = Settings.Secure.getString(container.appContext.contentResolver, Settings.Secure.ANDROID_ID).orEmpty()
+                AtlasActivation.activate(container.httpClients.client(RequestPurpose.PLAYLIST), code, deviceId)
+            },
+        )
         val ip = PhoneSetupServer.localAddress()
         if (ip == null) {
             noNetwork = true

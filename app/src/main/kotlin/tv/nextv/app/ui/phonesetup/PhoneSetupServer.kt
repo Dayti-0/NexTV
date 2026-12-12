@@ -5,6 +5,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import tv.nextv.app.Atlas
+import tv.nextv.app.AtlasActivation
+import tv.nextv.app.IntegratedProvider
+import tv.nextv.app.Iron
 import tv.nextv.app.King
 import tv.nextv.app.PlaylistImport
 import tv.nextv.core.source.XtreamAccount
@@ -22,6 +26,9 @@ interface PhoneForm {
     /** Page du formulaire, avec le message d'erreur du dernier envoi. */
     fun page(error: String?): String
 
+    /** Page du formulaire après un envoi refusé : ce qui avait été saisi ([form]) est remis dans les champs. */
+    fun page(error: String?, form: Map<String, String>): String = page(error)
+
     /** Envoi du téléphone (appelé hors du fil principal). */
     fun submit(form: Map<String, String>): PhoneFormReply
 
@@ -37,11 +44,19 @@ sealed interface PhoneFormReply {
     data class Retry(val error: String) : PhoneFormReply
 }
 
-/** Ajout d'une playlist depuis le téléphone : elle arrive sur la télé ([onPlaylist]), qui ouvre l'ajout prérempli. */
-private class PlaylistForm(private val onPlaylist: (PlaylistImport) -> Unit) : PhoneForm {
-    override fun page(error: String?): String = PhoneSetupPage.form(error = error, king = King.available)
+/**
+ * Ajout d'une playlist depuis le téléphone : elle arrive sur la télé ([onPlaylist]), qui ouvre l'ajout prérempli. Code
+ * d'activation Atlas : converti par la télé ([activateAtlas], appel réseau), comme dans l'éditeur.
+ */
+private class PlaylistForm(
+    private val onPlaylist: (PlaylistImport) -> Unit,
+    private val activateAtlas: (String) -> AtlasActivation.Result,
+) : PhoneForm {
+    override fun page(error: String?): String = page(error, emptyMap())
 
-    override fun submit(form: Map<String, String>): PhoneFormReply = when (val result = phoneImport(form)) {
+    override fun page(error: String?, form: Map<String, String>): String = PhoneSetupPage.form(error, phoneProviders(), form)
+
+    override fun submit(form: Map<String, String>): PhoneFormReply = when (val result = phoneImport(form, activateAtlas)) {
         is PhoneImportResult.Ok -> {
             onPlaylist(result.import)
             PhoneFormReply.Done("C'est envoyé !", "Regardez la télé : il ne reste qu'à confirmer l'ajout de la playlist avec OK.")
@@ -59,7 +74,10 @@ private class PlaylistForm(private val onPlaylist: (PlaylistImport) -> Unit) : P
  */
 class PhoneSetupServer(private val form: PhoneForm) {
     /** Ajout d'une playlist : une seule acceptée. */
-    constructor(onPlaylist: (PlaylistImport) -> Unit) : this(PlaylistForm(onPlaylist))
+    constructor(
+        activateAtlas: (String) -> AtlasActivation.Result = { AtlasActivation.Result.Failed(null) },
+        onPlaylist: (PlaylistImport) -> Unit,
+    ) : this(PlaylistForm(onPlaylist, activateAtlas))
 
     val token: String = randomToken()
     private var socket: ServerSocket? = null
@@ -110,12 +128,15 @@ class PhoneSetupServer(private val form: PhoneForm) {
         }
         when (request.method) {
             "GET" -> respond("200 OK", form.page(error = null))
-            "POST" -> when (val reply = form.submit(parseForm(request.body))) {
-                is PhoneFormReply.Done -> {
-                    if (form.single) used = true
-                    respond("200 OK", PhoneSetupPage.message(reply.title, reply.text))
+            "POST" -> {
+                val fields = parseForm(request.body)
+                when (val reply = form.submit(fields)) {
+                    is PhoneFormReply.Done -> {
+                        if (form.single) used = true
+                        respond("200 OK", PhoneSetupPage.message(reply.title, reply.text))
+                    }
+                    is PhoneFormReply.Retry -> respond("200 OK", form.page(reply.error, fields))
                 }
-                is PhoneFormReply.Retry -> respond("200 OK", form.page(error = reply.error))
             }
             else -> respond("405 Method Not Allowed", PhoneSetupPage.message("Requête refusée", ""))
         }
@@ -183,42 +204,96 @@ sealed interface PhoneImportResult {
     data class Error(val message: String) : PhoneImportResult
 }
 
-/** Formulaire du téléphone → playlist à ajouter : compte Xtream (serveur, identifiant, mot de passe) ou lien M3U. */
-fun phoneImport(form: Map<String, String>): PhoneImportResult {
+/** Fournisseurs intégrés proposés au téléphone, dans l'ordre de l'éditeur de la télé (valeur envoyée → fournisseur). */
+private val phoneProviderModes: List<Pair<String, IntegratedProvider>> get() = listOf("king" to King, "iron" to Iron, "atlas" to Atlas)
+
+/** Nom court de l'onglet. */
+private fun IntegratedProvider.tabLabel(): String = when (this) {
+    Iron -> "Iron"
+    Atlas -> "Atlas"
+    else -> "King"
+}
+
+/**
+ * Onglets des fournisseurs intégrés de la page : ceux dont la télé connaît les serveurs, ou les apprend par la recherche
+ * du fournisseur (comme l'éditeur de la télé). Atlas : code d'activation si cette version sait le convertir.
+ */
+internal fun phoneProviders(): List<PhoneSetupPage.Provider> = phoneProviderModes
+    .filter { (_, provider) -> provider.available || provider.hostLookup.isNotBlank() }
+    .map { (mode, provider) -> PhoneSetupPage.Provider(mode, provider.tabLabel(), code = provider === Atlas && Atlas.canActivate) }
+
+/**
+ * Formulaire du téléphone → playlist à ajouter : compte d'un fournisseur intégré (identifiant et mot de passe, ou code
+ * d'activation Atlas converti par [activateAtlas]), compte Xtream (serveur, identifiant, mot de passe, serveurs de secours)
+ * ou lien M3U (avec identifiant et mot de passe si le lien en demande).
+ */
+fun phoneImport(
+    form: Map<String, String>,
+    activateAtlas: (String) -> AtlasActivation.Result = { AtlasActivation.Result.Failed(null) },
+): PhoneImportResult {
     val name = form["name"]?.trim()?.takeIf { it.isNotEmpty() }
-    return when (form["mode"]) {
-        "m3u" -> {
+    val mode = form["mode"]
+    val provider = phoneProviderModes.firstOrNull { it.first == mode }?.second
+    return when {
+        mode == "m3u" -> {
             val url = form["url"]?.trim().orEmpty()
             if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
                 PhoneImportResult.Error("Le lien doit commencer par http:// ou https://")
             } else {
-                PhoneImportResult.Ok(PlaylistImport(url, name, null, null))
+                val username = form["link_username"]?.trim()?.takeIf { it.isNotEmpty() }
+                val password = form["link_password"]?.takeIf { it.isNotEmpty() }
+                PhoneImportResult.Ok(PlaylistImport(url, name, username, password))
             }
         }
-        // Compte King : les serveurs sont dans l'application.
-        "king" -> {
-            val username = form["username"]?.trim().orEmpty()
-            val password = form["password"]?.trim().orEmpty()
-            when {
-                username.isEmpty() || password.isEmpty() -> PhoneImportResult.Error("Remplissez l'identifiant et le mot de passe.")
-                else -> King.playlistUrl(username, password)
-                    ?.let { PhoneImportResult.Ok(PlaylistImport(it, name ?: King.DEFAULT_NAME, null, null)) }
-                    ?: PhoneImportResult.Error("Les serveurs King ne sont pas disponibles dans cette version.")
-            }
-        }
+        // Compte d'un fournisseur intégré : les serveurs sont dans l'application.
+        provider != null -> providerImport(provider, form, name, activateAtlas)
         else -> {
             val server = form["server"]?.trim().orEmpty()
             val username = form["username"]?.trim().orEmpty()
             val password = form["password"]?.trim().orEmpty()
+            val mirrors = form["mirrors"].orEmpty().split(Regex("[\\s,;]+")).filter { it.isNotBlank() }
             when {
                 server.isEmpty() || username.isEmpty() || password.isEmpty() ->
                     PhoneImportResult.Error("Remplissez le serveur, l'identifiant et le mot de passe.")
                 else -> XtreamAccount(server, username, password).playlistUrl()
-                    ?.let { PhoneImportResult.Ok(PlaylistImport(it, name, null, null)) }
+                    ?.let { PhoneImportResult.Ok(PlaylistImport(it, name, null, null, mirrors)) }
                     ?: PhoneImportResult.Error("Adresse du serveur invalide (exemple : http://serveur.com:8080).")
             }
         }
     }
+}
+
+private fun providerImport(
+    provider: IntegratedProvider,
+    form: Map<String, String>,
+    name: String?,
+    activateAtlas: (String) -> AtlasActivation.Result,
+): PhoneImportResult {
+    val label = provider.tabLabel()
+    if (!provider.available) {
+        return PhoneImportResult.Error(
+            "La télé ne connaît pas encore les serveurs $label. Vérifiez qu'elle est connectée à Internet, " +
+                "relancez NixTV, puis réessayez.",
+        )
+    }
+    val byCode = provider === Atlas && form["way"] == "code"
+    val (username, password) = if (byCode) {
+        val code = form["code"]?.trim().orEmpty()
+        if (code.isEmpty()) return PhoneImportResult.Error("Écrivez le code d'activation.")
+        when (val result = activateAtlas(code)) {
+            is AtlasActivation.Result.Ok -> result.username to result.password
+            is AtlasActivation.Result.Failed -> return PhoneImportResult.Error(
+                result.message?.let { "Atlas a refusé le code : $it" }
+                    ?: "Le code n'a pas pu être vérifié. Vérifiez-le, ou saisissez l'identifiant et le mot de passe.",
+            )
+        }
+    } else {
+        form["username"]?.trim().orEmpty() to form["password"]?.trim().orEmpty()
+    }
+    if (username.isEmpty() || password.isEmpty()) return PhoneImportResult.Error("Remplissez l'identifiant et le mot de passe.")
+    return provider.playlistUrl(username, password)
+        ?.let { PhoneImportResult.Ok(PlaylistImport(it, name ?: provider.defaultName, null, null)) }
+        ?: PhoneImportResult.Error("Les serveurs $label ne sont pas disponibles dans cette version.")
 }
 
 /** Corps d'un formulaire HTML (`application/x-www-form-urlencoded`). */
