@@ -190,6 +190,10 @@ class TvSyncEngine(
             logger?.warn(TAG, "Synchronisation impossible : ${e.message}")
             publish(state(), failedAt = clock(), running = false)
             return SyncApplied()
+        } catch (e: Exception) {
+            // Base ou réglages illisibles : sans cela, les réglages affichaient « Synchronisation… » sans fin.
+            publish(state(), failedAt = clock(), running = false)
+            throw e
         }
     }
 

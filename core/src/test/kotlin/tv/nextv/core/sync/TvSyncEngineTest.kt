@@ -62,7 +62,13 @@ class TvSyncEngineTest {
         val values = HashMap<String, String>()
         val scopes = HashSet<String>()
 
-        override suspend fun snapshot() = SyncSnapshot(HashMap(values), HashSet(scopes))
+        /** Base de la télé illisible. */
+        var broken = false
+
+        override suspend fun snapshot(): SyncSnapshot {
+            check(!broken) { "base illisible" }
+            return SyncSnapshot(HashMap(values), HashSet(scopes))
+        }
 
         override suspend fun apply(target: Map<String, String>, current: SyncSnapshot, ignoredScopes: Set<String>): SyncApplied {
             var added = 0
@@ -372,6 +378,21 @@ class TvSyncEngineTest {
         relay.bins[SyncPairing.legacyInviteBin(legacyCode, 0)] = hashMapOf("invitation.bin" to byteArrayOf(1))
         a.sync()
         assertTrue(SyncPairing.legacyInviteBin(legacyCode, 0) in relay.bins)
+    }
+
+    @Test
+    fun `a tv whose own data cannot be read stops showing a running synchronisation`() = runBlocking {
+        val tv = tvWithPlaylist()
+        val engine = engine(tv, "Salon")
+        val other = engine(FakeTv(), "Chambre")
+        link(engine, other)
+        tv.broken = true
+        assertTrue(runCatching { engine.sync() }.exceptionOrNull() is IllegalStateException)
+        assertFalse(engine.status.value.running)
+        assertTrue(engine.status.value.failedAt > 0)
+        tv.broken = false
+        engine.sync()
+        assertEquals(0L, engine.status.value.failedAt)
     }
 
     @Test
