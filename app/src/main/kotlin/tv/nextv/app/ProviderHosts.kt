@@ -101,14 +101,20 @@ class ProviderHosts(
 
     /**
      * Playlist [sourceId] qui ne charge plus : si c'est une playlist d'un fournisseur suivi, ses serveurs du moment sont
-     * redemandés et la playlist passe sur le nouveau serveur. Rend vrai si son adresse a changé (à relire).
+     * redemandés et la playlist passe sur le nouveau serveur. Playlists réunies : pareil pour chacune des siennes qui ne charge
+     * plus. Rend vrai si l'adresse de l'une a changé (à relire).
      */
     suspend fun followMoved(store: tv.nextv.core.repository.PlaylistStore, sourceId: Long): Boolean {
-        val url = (store.getSource(sourceId)?.location as? tv.nextv.core.model.SourceLocation.Remote)?.url ?: return false
-        if (followed.none { it.owns(url) }) return false
+        val source = store.getSource(sourceId) ?: return false
+        val playlists = if (!source.isCombined) listOf(source) else source.members.mapNotNull { store.getSource(it) }
+            .filter { playlist -> playlist.status.error?.let(tv.nextv.core.source.Mirrors::isServerProblem) == true }
+        val moving = playlists.filter { playlist ->
+            (playlist.location as? tv.nextv.core.model.SourceLocation.Remote)?.url?.let { url -> followed.any { it.owns(url) } } == true
+        }
+        if (moving.isEmpty()) return false
         runCatching { refresh() }
         var moved = false
-        for (provider in providers()) runCatching { if (sourceId in provider.syncMirrors(store)) moved = true }
+        for (provider in providers()) runCatching { val changed = provider.syncMirrors(store); if (moving.any { it.id in changed }) moved = true }
         return moved
     }
 

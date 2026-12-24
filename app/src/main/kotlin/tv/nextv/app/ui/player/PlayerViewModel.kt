@@ -17,6 +17,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import android.os.SystemClock
+import tv.nextv.core.catalog.ContentClassifier
 import tv.nextv.core.catalog.LiveVariants
 import tv.nextv.core.stream.StillPicture
 import kotlinx.coroutines.flow.Flow
@@ -50,6 +51,7 @@ import tv.nextv.app.data.db.ChannelEntity
 import tv.nextv.app.data.db.ChannelListRow
 import tv.nextv.app.data.db.GroupRow
 import tv.nextv.app.data.db.ProgrammeEntity
+import tv.nextv.app.data.db.providerId
 import tv.nextv.app.data.db.displayTitle
 import tv.nextv.app.data.settings.AspectMode
 import tv.nextv.app.player.PlaybackRequest
@@ -260,8 +262,11 @@ class PlayerViewModel(
     val aspectMode: StateFlow<AspectMode> = container.settings.aspectMode
         .stateIn(viewModelScope, SharingStarted.Eagerly, AspectMode.FIT)
 
-    /** Dernier serveur qui a répondu (playlist, racine) : les chaînes suivantes commencent par lui. */
-    private var workingServer: Pair<Long, String>? = null
+    /** Dernier serveur qui a répondu (racine), par playlist : les chaînes suivantes commencent par lui. */
+    private val workingServers = HashMap<Long, String>()
+
+    /** Serveurs des fournisseurs essayés pour la chaîne en cours (plusieurs : playlists réunies), par playlist. */
+    private val providerServers = HashMap<Long, List<String>>()
 
     /** Serveurs déjà essayés pour la chaîne en cours (remis à zéro quand un flux joue ou à un choix de l'utilisateur). */
     private val serversTried = mutableSetOf<String>()
@@ -708,6 +713,8 @@ class PlayerViewModel(
         val severalVersions = quality.waitingVersions >= 2
         if (severalVersions && card != null && matchWaitingScreens[listed.id] == card) wholeChannelScreens += card
         matchWaitingScreens[listed.id] = card
+        // Playlists réunies : la même chaîne chez l'autre fournisseur, avant toute autre version et toute autre chaîne du match.
+        if (quality.onWaitingScreen(sameQuality = true)) return
         // Deux versions de la chaîne sur un écran d'attente, ou un écran déjà vu sur deux versions d'une autre : la chaîne
         // suivante du match, sans essayer toutes les versions.
         val nextFirst = if (card in wholeChannelScreens) {
@@ -1031,6 +1038,7 @@ class PlayerViewModel(
             // Choix de l'utilisateur (zapping, menu…) : toutes les chaînes du match peuvent de nouveau être essayées.
             matchChannelsFailed.clear()
             serversTried.clear()
+            providerServers.clear()
             matchWaitingScreens.clear()
             wholeChannelScreens.clear()
             searchedFrom = id
@@ -1149,16 +1157,19 @@ class PlayerViewModel(
             mutableState.update { it.copy(buffering = false, error = resources.getString(R.string.stream_unsupported)) }
             return
         }
-        val source = container.sourceRepository.getSource(variant.sourceId)
+        // Playlists réunies : le compte, l'agent et les serveurs du fournisseur de cette version.
+        val source = container.sourceRepository.getSource(variant.providerId)
+        mutableState.update { it.copy(provider = source?.name?.takeIf { variant.originId != 0L }) }
         session.serverRoots = source?.let(::serverRootsOf).orEmpty()
-        val url = workingServer?.takeIf { it.first == variant.sourceId }
-            ?.let { (_, root) -> stream.url.takeIf { Mirrors.alternatives(it, session.serverRoots).isNotEmpty() }?.let { Mirrors.rewrite(it, root) } }
+        providerServers[variant.providerId] = session.serverRoots
+        val url = workingServers[variant.providerId]
+            ?.let { root -> stream.url.takeIf { Mirrors.alternatives(it, session.serverRoots).isNotEmpty() }?.let { Mirrors.rewrite(it, root) } }
             ?: stream.url
         session.backupUrls = Mirrors.alternatives(url, session.serverRoots)
         session.request = PlaybackRequest(
             stream = stream.copy(url = url),
             userAgent = source?.userAgent,
-            credentials = container.sourceRepository.credentialsFor(variant.sourceId),
+            credentials = container.sourceRepository.credentialsFor(variant.providerId),
             credentialsOrigin = (source?.location as? SourceLocation.Remote)?.url,
         )
         if (stream.format == StreamFormat.UDP) acquireMulticastLock() else releaseMulticastLock()
@@ -1445,11 +1456,12 @@ class PlayerViewModel(
     }
 
     /**
-     * Suite d'une erreur de lecture : chaîne suivante du match, nouvel essai du direct, qualité inférieure, serveur de
-     * secours, sinon le message d'erreur.
+     * Suite d'une erreur de lecture : autre fournisseur (playlists réunies), chaîne suivante du match, nouvel essai du direct,
+     * qualité inférieure, serveur de secours, sinon le message d'erreur.
      */
     private fun afterStreamError(error: PlaybackException, playbackRequest: PlaybackRequest, failure: CodecFailure?) {
-        val format = playbackRequest.stream.format
+        // Playlists réunies : chaîne qui ne s'ouvre pas, la même chez l'autre fournisseur.
+        if (!liveRetries.hasPlayed && quality.onProviderFailure()) return
         // Chaîne d'un match qui n'a encore rien montré : la suivante du match, sans attendre (demande de l'utilisateur).
         if (nextMatchChannel(error.errorCodeName)) return
         // Direct qui jouait, coupé (réseau, serveur) : d'abord rouvert dans la même qualité (deux fois). Une coupure
@@ -1464,6 +1476,14 @@ class PlayerViewModel(
         // par le serveur de secours). Version qui ne s'est pas ouverte : notée en panne si la suivante joue.
         if (!liveRetries.hasPlayed) quality.noteOpenFailure(session.playing)
         if (quality.onError()) return
+        // Playlists réunies : film ou épisode qui ne se lit pas, sa copie chez l'autre fournisseur.
+        if (failure == null && playElsewhere { afterEveryVersion(error, playbackRequest, failure = null) }) return
+        afterEveryVersion(error, playbackRequest, failure)
+    }
+
+    /** Aucune version du titre ne se lit : serveur de secours, nouvel essai du direct, sinon le message d'erreur. */
+    private fun afterEveryVersion(error: PlaybackException, playbackRequest: PlaybackRequest, failure: CodecFailure?) {
+        val format = playbackRequest.stream.format
         // Aucune qualité ne passe : serveur de secours de la playlist, en repartant de la meilleure version de la chaîne.
         if (error.errorCode in SERVER_ERRORS && switchServer(playbackRequest, error)) return
         // Direct qui jouait, coupé (réseau, serveur) : rouvert quelques fois avant d'afficher l'erreur.
@@ -1524,13 +1544,44 @@ class PlayerViewModel(
      */
     private fun explainRefusal(error: PlaybackException, message: String) {
         if (refusalStatus(error) == null) return
-        val sourceId = session.playing?.sourceId ?: return
+        val provider = session.playing?.providerId ?: return
         viewModelScope.launch {
-            val source = container.playlistStore.getSource(sourceId) ?: return@launch
+            val source = container.playlistStore.getSource(provider) ?: return@launch
             val account = runCatching { container.xtreamApi.accountInfo(source) }.getOrNull() ?: return@launch
             val reason = resources.describeAccountRefusal(account, System.currentTimeMillis()) ?: return@launch
             mutableState.update { if (it.error == message) it.copy(error = message + "\n" + reason) else it }
         }
+    }
+
+    /**
+     * Playlists réunies : film ou épisode que son fournisseur ne donne pas, lu chez l'autre au même endroit (la même langue
+     * d'abord). [otherwise] : aucune copie ailleurs. @return faux si ce n'est pas un film ou un épisode de playlists réunies.
+     */
+    private fun playElsewhere(otherwise: () -> Unit): Boolean {
+        val playing = session.playing ?: return false
+        if (playing.originId == 0L || playing.kind == ContentKind.LIVE.name || codecTries.copies.size >= MAX_COPY_TRIES) return false
+        codecTries.copies += playing.id
+        val restartAt = engine.current?.currentPosition?.takeIf { it > 0 } ?: session.startPositionMs
+        viewModelScope.launch {
+            val dao = container.channelDao
+            if (playing.kind == ContentKind.SERIES.name) dao.loadEpisodes(playing.sourceId, playing.itemKey)
+            val language = ContentClassifier.versionOf(playing.name).rank
+            val copy = dao.copiesElsewhere(
+                playing.sourceId, playing.originId, playing.kind, playing.itemKey, playing.season, playing.episode, playing.qualityRank,
+            ).filter { it.id !in codecTries.copies }.minByOrNull { if (ContentClassifier.versionOf(it.name).rank == language) 0 else 1 }
+            // Autre titre ou autre version ouverts entre-temps.
+            if (session.playing !== playing) return@launch
+            if (copy == null) {
+                otherwise()
+                return@launch
+            }
+            val from = container.sourceRepository.getSource(playing.providerId)?.name.orEmpty()
+            val to = container.sourceRepository.getSource(copy.providerId)?.name.orEmpty()
+            container.logger.info(TAG, "Titre lu chez l'autre fournisseur : ${copy.id}")
+            session.startPositionMs = restartAt
+            playVariant(copy, resources.getString(R.string.player_provider_down, from, to))
+        }
+        return true
     }
 
     /** Essais faits sur le titre en cours après des échecs de décodage. */
@@ -1590,6 +1641,7 @@ class PlayerViewModel(
                 if (playing.kind == ContentKind.LIVE.name || codecTries.copies.size >= MAX_COPY_TRIES) return switchToVlc()
                 codecTries.copies += playing.id
                 viewModelScope.launch {
+                    if (playing.kind == ContentKind.SERIES.name) container.channelDao.loadEpisodes(playing.sourceId, playing.itemKey)
                     val copy = container.channelDao.otherCopies(
                         playing.sourceId, playing.kind, playing.itemKey, playing.season, playing.episode, playing.id, playing.streamUrl, playing.qualityRank,
                     ).firstOrNull { it.id !in codecTries.copies }
@@ -1614,17 +1666,19 @@ class PlayerViewModel(
     /**
      * Toutes les qualités de la chaîne ont échoué : la chaîne est rouverte sur un serveur de secours pas encore essayé,
      * depuis sa version de départ (la qualité automatique redescend au besoin sur ce serveur). Sans version à essayer
-     * ailleurs (une seule), le même flux sur le serveur de secours. @return faux sans serveur de secours.
+     * ailleurs (une seule), le même flux sur le serveur de secours. Playlists réunies : les serveurs de secours du fournisseur de la
+     * dernière version essayée, puis ceux des autres. @return faux sans serveur de secours.
      */
     private fun switchServer(playbackRequest: PlaybackRequest, error: PlaybackException): Boolean {
         val variant = session.playing ?: return false
         Mirrors.normalize(playbackRequest.stream.url)?.let(serversTried::add)
-        val backup = session.backupUrls.firstOrNull { url -> Mirrors.normalize(url).let { it == null || it !in serversTried } } ?: return false
+        val backup = session.backupUrls.firstOrNull { url -> Mirrors.normalize(url).let { it == null || it !in serversTried } }
+            ?: return switchOtherServer(variant, error)
         val root = Mirrors.normalize(backup) ?: return false
         serversTried += root
         container.logger.info(TAG, "Aucune qualité ne passe (${error.errorCodeName}), essai d'un serveur de secours")
         quality.forgetOpenFailures()
-        workingServer = variant.sourceId to root
+        workingServers[variant.providerId] = root
         if (quality.hasVersions) {
             nextLoadNotice = resources.getString(R.string.player_backup_server)
             load(channelId, automatic = true)
@@ -1637,13 +1691,32 @@ class PlayerViewModel(
         return true
     }
 
+    /** Playlists réunies : chaîne rouverte sur un serveur de secours d'un autre fournisseur que celui de [variant]. */
+    private fun switchOtherServer(variant: ChannelEntity, error: PlaybackException): Boolean {
+        if (!quality.hasVersions) return false
+        for ((provider, roots) in providerServers) {
+            if (provider == variant.providerId) continue
+            // Le serveur d'où venaient ses versions : déjà essayé.
+            (workingServers[provider] ?: roots.firstOrNull())?.let(serversTried::add)
+            val root = roots.firstOrNull { it !in serversTried } ?: continue
+            serversTried += root
+            container.logger.info(TAG, "Aucune qualité ne passe (${error.errorCodeName}), essai d'un serveur de secours de l'autre fournisseur")
+            quality.forgetOpenFailures()
+            workingServers[provider] = root
+            nextLoadNotice = resources.getString(R.string.player_backup_server)
+            load(channelId, automatic = true)
+            return true
+        }
+        return false
+    }
+
     /** Le flux joue : son serveur sert de départ aux chaînes suivantes de la playlist. */
     private fun rememberServer() {
         val variant = session.playing ?: return
         if (session.serverRoots.isEmpty() || delayed.playingTimeshift) return
         val url = session.request?.stream?.url ?: return
         if (Mirrors.alternatives(url, session.serverRoots).isEmpty()) return
-        Mirrors.normalize(url)?.let { workingServer = variant.sourceId to it }
+        Mirrors.normalize(url)?.let { workingServers[variant.providerId] = it }
     }
 
     fun retry() {

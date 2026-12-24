@@ -77,6 +77,11 @@ object SourceInputValidator {
                 if (credentials is CredentialsChange.Replace) credentials = CredentialsChange.Remove
                 location
             }
+            // Playlists réunies : créées par SourceRepository.combine, jamais saisies.
+            is SourceLocation.Combined -> {
+                problems += InputProblem(SourceInputField.LOCATION, SourceError.InvalidUrl(InvalidUrlReason.MALFORMED))
+                location
+            }
         }
 
         val epgLocation = when (val epg = input.epg.location) {
@@ -92,6 +97,10 @@ object SourceInputValidator {
                 if (epg.uri.isBlank()) {
                     problems += InputProblem(SourceInputField.EPG_LOCATION, SourceError.InvalidUrl(InvalidUrlReason.EMPTY))
                 }
+                epg
+            }
+            is SourceLocation.Combined -> {
+                problems += InputProblem(SourceInputField.EPG_LOCATION, SourceError.InvalidUrl(InvalidUrlReason.MALFORMED))
                 epg
             }
             null -> null
@@ -141,6 +150,7 @@ object SourceInputValidator {
         is SourceLocation.Remote -> RemoteUrlValidator.parseOrNull(location.url)?.host ?: DEFAULT_NAME
         is SourceLocation.LocalDocument ->
             location.displayName?.substringBeforeLast('.')?.trim()?.ifEmpty { null } ?: DEFAULT_NAME
+        is SourceLocation.Combined -> DEFAULT_NAME
     }
 
     private const val DEFAULT_NAME = "Playlist"

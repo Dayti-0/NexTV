@@ -105,6 +105,8 @@ data class PlayerUiState(
     val channelNumber: String? = null,
     val logoUrl: String? = null,
     val sourceName: String = "",
+    /** Playlists réunies : fournisseur de la version en cours de lecture (« Infos de lecture ») ; `null` : playlist ordinaire. */
+    val provider: String? = null,
     /** Chaîne en direct (bandeau, zapping, menu) ou film / épisode (commandes de lecture). */
     val isLive: Boolean = true,
     val buffering: Boolean = true,

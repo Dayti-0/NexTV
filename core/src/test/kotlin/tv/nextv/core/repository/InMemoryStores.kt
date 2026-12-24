@@ -56,6 +56,18 @@ class InMemoryPlaylistStore : PlaylistStore {
         this.channels[sourceId] = channels.map { nextChannelId++ to it }
     }
 
+    /** Listes de playlists réunies refaites : la playlist, et si c'était la première fois. */
+    val assembled = mutableListOf<Pair<Long, Boolean>>()
+
+    override suspend fun assemble(id: Long, first: Boolean, onStep: (Int, Int) -> Unit): AssembledPlaylist {
+        failOnReplaceChannels?.let { throw it }
+        val rows = state.value.getValue(id).members.flatMap { member -> channels[member].orEmpty().map { it.second } }
+        channels[id] = rows.map { nextChannelId++ to it }
+        assembled += id to first
+        onStep(1, 1)
+        return AssembledPlaylist(rows.size)
+    }
+
     /** Écritures du statut (chacune fait relire les listes affichées dans l'application). */
     var statusUpdates = 0
 

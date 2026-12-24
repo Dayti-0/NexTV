@@ -109,8 +109,15 @@ class Trials(
      */
     val locked: StateFlow<Set<Long>> = mutableLocked.asStateFlow()
 
-    private fun publishLocks(state: TrialsState) {
-        mutableLocked.value = state.lockedSources(clock().wall)
+    private suspend fun publishLocks(state: TrialsState) {
+        mutableLocked.value = lockedIn(state)
+    }
+
+    /** Playlists que prête un code qui sert encore, et les playlists réunies qui se servent du même abonnement. */
+    private suspend fun lockedIn(state: TrialsState): Set<Long> {
+        val lent = state.lockedSources(clock().wall)
+        if (lent.isEmpty()) return lent
+        return lent + playlistStore.getSources().filter { source -> source.members.any { it in lent } }.map { it.id }
     }
 
     private suspend fun current(): TrialsState = loaded ?: withContext(Dispatchers.IO) { file.load() }.also {
@@ -129,7 +136,7 @@ class Trials(
     }
 
     /** Playlists verrouillées, état lu dans le fichier si besoin. */
-    suspend fun lockedIds(): Set<Long> = mutex.withLock { current().lockedSources(clock().wall) }
+    suspend fun lockedIds(): Set<Long> = mutex.withLock { lockedIn(current()) }
 
     /** Vrai si [sourceId] est une playlist d'essai reçue : son adresse ne se montre ni ne part nulle part. */
     suspend fun isTrial(sourceId: Long): Boolean = mutex.withLock { current().received.any { it.sourceId == sourceId } }
@@ -148,7 +155,7 @@ class Trials(
                 try {
                     check()
                     val now = clock().wall
-                    val state = mutex.withLock { current().also(::publishLocks) }
+                    val state = mutex.withLock { current().also { publishLocks(it) } }
                     if (state.given.any { it.code.sourceId > 0 && it.live(now) } && now - codesCheckedAt !in 0 until STOP_CHECK_MILLIS) {
                         codesCheckedAt = now
                         refreshCodes()
@@ -419,12 +426,13 @@ class Trials(
 
     /**
      * Déverrouille la playlist [sourceId] : arrête les essais en cours qu'elle prête et annule ses codes pas encore
-     * utilisés (la télé de l'ami retire la playlist d'essai dans les 5 minutes).
+     * utilisés (la télé de l'ami retire la playlist d'essai dans les 5 minutes). Playlists réunies : ceux de chacune des siennes.
      * @throws IOException sans réseau : la playlist reste verrouillée (l'essai continuerait chez l'ami).
      */
     suspend fun unlock(sourceId: Long) {
         val now = clock().wall
-        val live = mutex.withLock { current().given.filter { it.code.sourceId == sourceId && it.live(now) } }
+        val lent = playlistStore.getSource(sourceId)?.members.orEmpty() + sourceId
+        val live = mutex.withLock { current().given.filter { it.code.sourceId in lent && it.live(now) } }
         for (item in live) stopCode(item.code.code)
         logger?.info(TAG, "Playlist $sourceId déverrouillée : ${live.size} code(s) arrêté(s)")
     }

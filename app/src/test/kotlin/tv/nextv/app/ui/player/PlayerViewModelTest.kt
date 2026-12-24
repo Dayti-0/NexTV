@@ -1152,6 +1152,186 @@ class PlayerViewModelTest {
         return listOf("FHD", "HD", "SD").take(urls.size).map { q -> checkNotNull(runBlocking { container.channelDao.get(found.first { it.quality == q }.id) }) }
     }
 
+    /** Fournisseurs de [combined], par nom. */
+    private val providers = HashMap<String, Long>()
+
+    /** Playlists de [urls] (nom, puis adresses de TF1 FHD, HD, SD) réunies dans cet ordre ; ses lignes par fournisseur et qualité. */
+    private fun combined(vararg urls: Pair<String, List<String>>, mirrors: Map<String, String> = emptyMap()): Map<Pair<String, String>, ChannelEntity> {
+        for ((name, streams) in urls) {
+            val id = runBlocking {
+                container.sourceRepository.add(
+                    SourceInput(
+                        name = name, location = SourceLocation.Remote(streams.first().substringBefore("/live/") + "/get.php?username=$name&password=p&type=m3u_plus"),
+                        mirrors = listOfNotNull(mirrors[name]),
+                    ),
+                )
+            }
+            versions(id, streams)
+            providers[name] = id
+        }
+        val rows = unite(urls.map { it.first })
+        // Réglages communs aux tests : qualité visée remise à la meilleure, et celle qu'un autre a retenue pour cette chaîne oubliée.
+        runBlocking {
+            container.settings.setAutoQuality(true)
+            container.settings.setQualityTarget(tv.nextv.core.stream.QualityTarget.BEST)
+            container.settings.rememberWorkingQuality(rows, "fr tf1", "FHD", now = 0)
+        }
+        val names = providers.entries.associate { it.value to it.key }
+        return runBlocking { container.channelDao.variants(rows, "fr tf1").map { checkNotNull(container.channelDao.get(it.id)) } }
+            .associateBy { names.getValue(it.originId) to it.quality.orEmpty() }
+    }
+
+    /** Réunit les playlists [names] de [providers], qui ont déjà leurs chaînes. @return la playlist réunie. */
+    private fun unite(names: List<String>): Long = runBlocking {
+        for (name in names) {
+            container.playlistStore.updateStatus(
+                providers.getValue(name), tv.nextv.core.model.SourceStatus(lastAttemptAtMillis = 1, lastSuccessAtMillis = 1, channelCount = 1),
+            )
+        }
+        val list = checkNotNull(container.sourceRepository.combine(names.map(providers::getValue)))
+        assertTrue(container.sourceRepository.refresh(list, includeEpg = false) is tv.nextv.core.repository.RefreshResult.Success)
+        list
+    }
+
+    /** Le temps avance d'une seconde à la fois jusqu'à ce que [until] soit vrai (une minute réelle au plus). */
+    private fun awaitPlayer(until: () -> Boolean) {
+        val deadline = System.nanoTime() + 60_000_000_000L
+        while (!until() && System.nanoTime() < deadline) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+            Thread.sleep(20)
+        }
+    }
+
+    private fun garbageUrl(index: Int) = "http://127.0.0.1:${garbageServer.localPort}/live/u/p/$index.ts"
+
+    /**
+     * Playlists réunies (demande du 24/12/2026 : « une chaîne FHD ne fonctionne pas, ça teste l'autre fournisseur avant de
+     * descendre ») : la FHD de King ne s'ouvre pas, celle d'Atlas est lue, avec le compte d'Atlas.
+     */
+    @Test
+    fun aVersionThatDoesNotOpenIsReadAtTheOtherProviderFirst() {
+        val rows = combined("King" to listOf(garbageUrl(301), silentUrl(302)), "Atlas" to listOf(silentUrl(401), silentUrl(402)))
+        val fhd = rows.getValue("King" to "FHD")
+        // À qualité égale, la première playlist d'abord ; l'autre reste à portée quand la qualité ne doit pas changer.
+        val start = runBlocking { channelStart(container, fhd, fhd, isLive = true) }
+        assertEquals(fhd.id, start.startId)
+        assertEquals(providers.getValue("King"), start.options.first { it.channelId == fhd.id }.provider)
+
+        val (viewModel, store) = open(fhd.id)
+        viewModel.onStart()
+        awaitPlayer { viewModel.state.value.provider == "Atlas" }
+        assertEquals("Atlas", viewModel.state.value.provider)
+        assertEquals("FHD", viewModel.state.value.quality)
+        assertEquals("King ne répond pas : lecture par Atlas", viewModel.state.value.qualityNotice)
+        assertNull(viewModel.state.value.error)
+        store.clear()
+        idle()
+    }
+
+    /** Qualité choisie à la main : elle ne change pas, mais l'autre fournisseur est essayé quand même. */
+    @Test
+    fun aQualityChosenByHandIsStillLookedForAtTheOtherProvider() {
+        val rows = combined("King" to listOf(silentUrl(311), garbageUrl(312)), "Atlas" to listOf(silentUrl(411), silentUrl(412)))
+        val (viewModel, store) = open(rows.getValue("King" to "FHD").id)
+        viewModel.onStart()
+        idle()
+        assertEquals(listOf("FHD", "HD"), viewModel.state.value.qualityVersions)
+        viewModel.lockQuality("HD")
+        awaitPlayer { viewModel.state.value.provider == "Atlas" }
+        assertEquals("Atlas", viewModel.state.value.provider)
+        assertEquals("HD", viewModel.state.value.quality)
+        assertEquals("HD", viewModel.state.value.lockedQuality)
+        viewModel.lockQuality(null)
+        idle()
+        store.clear()
+        idle()
+    }
+
+    /** Écran « momentanément indisponible » chez l'un : la même qualité chez l'autre ; il n'est écarté que pour la soirée. */
+    @Test
+    fun aWaitingScreenAtOneProviderIsLeftForTheOther() {
+        val rows = combined("King" to listOf(silentUrl(321), silentUrl(322)), "Atlas" to listOf(silentUrl(421), silentUrl(422)))
+        val fhd = rows.getValue("King" to "FHD")
+        val (viewModel, store) = open(fhd.id)
+        viewModel.onStart()
+        idle()
+        assertEquals("King", viewModel.state.value.provider)
+        val images = { _: String?, second: Int -> if (viewModel.state.value.provider == "Atlas") television(second) else waitingScreen(second) }
+        watch(viewModel, 20, { viewModel.state.value.provider == "Atlas" }, images)
+        assertEquals("Atlas", viewModel.state.value.provider)
+        assertEquals("FHD", viewModel.state.value.quality)
+        assertEquals("Indisponible chez King : lecture par Atlas", viewModel.state.value.qualityNotice)
+        watch(viewModel, 6, image = images)
+        fun start() = runBlocking { channelStart(container, fhd, fhd, isLive = true) }.startId
+        val deadline = System.nanoTime() + 5_000_000_000L
+        do idle() while (start() == fhd.id && System.nanoTime() < deadline)
+        assertEquals(rows.getValue("Atlas" to "FHD").id, start())
+        store.clear()
+        idle()
+    }
+
+    /** Fournisseur qui n'ouvre plus rien (serveur en panne, abonnement pris ailleurs) : les chaînes suivantes commencent par l'autre. */
+    @Test
+    fun aProviderThatOpensNothingIsNoLongerTriedFirst() {
+        val rows = combined("King" to listOf(silentUrl(331), silentUrl(332)), "Atlas" to listOf(silentUrl(431)))
+        val fhd = rows.getValue("King" to "FHD")
+        fun start() = runBlocking { channelStart(container, fhd, fhd, isLive = true) }.startId
+        assertEquals(fhd.id, start())
+        container.providerTroubles.failed(providers.getValue("King"), "fr m6")
+        container.providerTroubles.failed(providers.getValue("King"), "fr w9")
+        assertEquals(rows.getValue("Atlas" to "FHD").id, start())
+        container.providerTroubles.played(providers.getValue("King"))
+        assertEquals(fhd.id, start())
+    }
+
+    /** Plus aucune version nulle part : le serveur de secours de l'autre fournisseur est essayé aussi. */
+    @Test
+    fun theBackupServerOfTheOtherProviderIsTriedToo() {
+        val refusing = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest) = mockwebserver3.MockResponse.Builder().code(404).build()
+        }
+        val servers = List(3) { mockwebserver3.MockWebServer().apply { dispatcher = refusing; start() } }
+        try {
+            val (king, atlas, backup) = servers.map { it.url("/").toString().trimEnd('/') }
+            val rows = combined("King" to listOf("$king/live/u/p/341.ts"), "Atlas" to listOf("$atlas/live/u/p/441.ts"), mirrors = mapOf("King" to backup))
+            val (viewModel, store) = open(rows.getValue("King" to "FHD").id)
+            viewModel.onStart()
+            awaitPlayer { servers[2].requestCount > 0 || viewModel.state.value.error != null }
+            assertTrue(servers[1].requestCount > 0)
+            assertTrue(servers[2].requestCount > 0)
+            assertEquals("King", viewModel.state.value.provider)
+            store.clear()
+            idle()
+        } finally {
+            servers.forEach { it.close() }
+        }
+    }
+
+    /** Film que King ne donne pas : sa copie chez Atlas, au même endroit. */
+    @Test
+    fun aFilmThatDoesNotOpenIsReadAtTheOtherProvider() {
+        for ((name, url) in listOf("King" to garbageUrl(351).replace("/live/", "/movie/"), "Atlas" to silentUrl(451).replace("/live/", "/movie/"))) {
+            providers[name] = runBlocking {
+                val id = container.sourceRepository.add(SourceInput(name = name, location = SourceLocation.Remote("http://127.0.0.1:9/$name.m3u")))
+                container.playlistStore.replaceChannels(
+                    id, listOf(Channel(position = 0, name = "Le Film (2020)", stream = StreamDescriptor(url), kind = ContentKind.MOVIE, title = "Le Film", year = 2020)),
+                )
+                id
+            }
+        }
+        val list = unite(listOf("King", "Atlas"))
+        // Une seule affiche, avec les copies des deux.
+        val film = runBlocking { container.channelDao.moviesByKey(list, listOf("movie:le film:2020")) }.also { assertEquals(2, it.size) }.first()
+        val (viewModel, store) = open(film.id)
+        viewModel.onStart()
+        awaitPlayer { viewModel.state.value.provider == "Atlas" }
+        assertEquals("Atlas", viewModel.state.value.provider)
+        assertEquals("King ne répond pas : lecture par Atlas", viewModel.state.value.qualityNotice)
+        assertNull(viewModel.state.value.error)
+        store.clear()
+        idle()
+    }
+
     /**
      * Version notée en panne (FHD morte sur Iron TV, 5/12/2026) : la chaîne commence par la meilleure qui marche, et la
      * qualité automatique n'y remonte pas. Toutes en panne : rien n'est écarté.

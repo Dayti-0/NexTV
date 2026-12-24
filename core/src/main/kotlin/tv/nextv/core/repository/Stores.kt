@@ -34,6 +34,16 @@ interface PlaylistStore {
      */
     suspend fun replaceChannels(sourceId: Long, channels: List<Channel>, onSaved: (Int) -> Unit = {})
 
+    /**
+     * Refait la liste des playlists réunies [id] ([PlaylistSource.members]) avec ce que chacune a enregistré : une seule ligne
+     * par chaîne, film et série, les versions des unes s'ajoutant à celles des autres. Rien n'est téléchargé, et les playlists
+     * réunies ne changent pas. Remplacée d'un bloc, comme par [replaceChannels].
+     *
+     * @param first liste neuve : elle reprend aussi les favoris et les catégories masquées de ses playlists.
+     * @param onStep part faite, sur le total (progression).
+     */
+    suspend fun assemble(id: Long, first: Boolean, onStep: (Int, Int) -> Unit = { _, _ -> }): AssembledPlaylist
+
     suspend fun updateStatus(sourceId: Long, status: SourceStatus)
 
     suspend fun getEpgChannelRefs(sourceId: Long): List<EpgChannelRef>
@@ -44,6 +54,15 @@ interface PlaylistStore {
      */
     suspend fun beginEpgImport(sourceId: Long): EpgImportSession
 }
+
+/**
+ * Liste de playlists réunies ([PlaylistStore.assemble]).
+ *
+ * @property entries nombre d'entrées, versions et épisodes de chaque playlist compris.
+ * @property keys pour chaque playlist, clés stables qui ne sont pas les mêmes dans la liste réunie (clé chez elle → clé de la
+ *   même chaîne ou du même film dans la liste) : reprises de lecture, « Déjà vu », chaînes récentes.
+ */
+class AssembledPlaylist(val entries: Int, val keys: Map<Long, Map<String, String>> = emptyMap())
 
 interface EpgImportSession : ProgrammeSink {
     /**

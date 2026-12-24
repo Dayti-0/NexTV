@@ -1842,7 +1842,7 @@ fun PlaybackInfoPanel(state: PlayerUiState, visible: Boolean, modifier: Modifier
                 // Connexion : vitesse des téléchargements des morceaux du flux, seulement en HLS.
                 state.bandwidthMbps?.let { InfoLine(stringResource(R.string.player_info_bitrate), stringResource(R.string.player_speed, formatDecimal(it))) }
                 InfoLine(stringResource(R.string.player_info_dropped), info.droppedFrames.toString(), warning = info.droppedFrames > 0)
-                InfoLine(stringResource(R.string.player_info_version), state.quality ?: unknown)
+                InfoLine(stringResource(R.string.player_info_version), listOfNotNull(state.quality ?: unknown, state.provider).joinToString(" · "))
                 // Vidéo du direct de la radio (YouTube) : qualité qu'elle a choisie.
                 if (state.radioVideoOnScreen) {
                     InfoLine(stringResource(R.string.player_info_radio_video), state.radioVideoQuality ?: unknown)

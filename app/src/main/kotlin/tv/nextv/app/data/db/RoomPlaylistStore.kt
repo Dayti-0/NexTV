@@ -21,6 +21,7 @@ import tv.nextv.core.model.SourceLocation
 import tv.nextv.core.model.SourceStatus
 import tv.nextv.core.model.SourceType
 import tv.nextv.core.model.SourceWarning
+import tv.nextv.core.repository.AssembledPlaylist
 import tv.nextv.core.repository.EpgImportSession
 import tv.nextv.core.repository.PlaylistStore
 
@@ -114,6 +115,136 @@ class RoomPlaylistStore(
                 onSaved(saved)
             }
             renameHiddenContentGroups(sourceId)
+        }
+    }
+
+    override suspend fun assemble(id: Long, first: Boolean, onStep: (Int, Int) -> Unit): AssembledPlaylist = database.withTransaction {
+        val members = sourceDao.get(id)?.let(::toModel)?.members.orEmpty().filter { sourceDao.get(it) != null }
+        val merge = mergeChannels()
+        // Ce que la liste en place sait déjà : la chaîne du guide de chacune (jusqu'au prochain import), et les séries ouvertes,
+        // dont les épisodes sont là. Une ligne garde son numéro (CombinedPlaylists.copyId) : lecteur et fiches ouverts restent valables.
+        val guide = channelDao.guideOf(id).associate { it.id to it.epgChannelId }
+        val opened = channelDao.openedSeries(id)
+        channelDao.deleteForSource(id)
+
+        val parts = members.mapIndexed { index, member -> CombinedPlaylists.Part(member, index * CombinedPlaylists.BLOCK, channelDao.liveToCombine(member)) }
+        val sizes = members.map { channelDao.lastPosition(it) + 1 }
+        val total = parts.sumOf { it.live.size } + sizes.sum()
+        var done = 0
+        val live = CombinedPlaylists.live(parts, merge)
+        for (part in parts) {
+            for (batch in part.live.chunked(BATCH_SIZE)) {
+                channelDao.insertAll(
+                    channelDao.byIds(batch.map { it.id }).mapNotNull { row ->
+                        val copyId = CombinedPlaylists.copyId(row.id, id)
+                        live.places[row.id]?.applyTo(row)?.copy(id = copyId, sourceId = id, originId = part.origin, epgChannelId = guide[copyId])
+                    },
+                )
+                done += batch.size
+                onStep(done, total)
+            }
+        }
+        parts.forEachIndexed { index, part ->
+            for (from in 0 until sizes[index] step COPY_RANGE) {
+                val until = minOf(from + COPY_RANGE, sizes[index])
+                channelDao.copyTitles(id, part.origin, part.offset, from, until)
+                done += until - from
+                onStep(done, total)
+            }
+        }
+        val adoptions = settleTitles(id, members)
+        for (part in parts) for (keys in opened.chunked(KEY_BATCH_SIZE)) channelDao.copyEpisodes(id, part.origin, part.offset, keys)
+
+        val keys = members.associateWith { member -> live.keys[member].orEmpty() + adoptions.associate { it.from to it.to } }
+        if (first) {
+            for (member in members) copyFavorites(from = member, to = id) { keys.getValue(member)[it] ?: it }
+            copyHiddenGroups(members, id)
+        }
+        AssembledPlaylist(entries = members.sumOf { sourceDao.get(it)?.channelCount ?: 0 }, keys = keys)
+    }
+
+    /**
+     * Films et séries de la liste réunie [listId] : une seule ligne affichée par titre ([CombinedPlaylists]), la meilleure copie de
+     * tous les fournisseurs. Écrit seulement ce qui change.
+     * @return films qui ont pris la clé du même film écrit autrement.
+     */
+    private suspend fun settleTitles(listId: Long, members: List<Long>): List<CombinedPlaylists.Adoption> {
+        val movies = CombinedPlaylists.MovieKeys()
+        eachKey(listId, ContentKind.MOVIE, movies::add)
+        movies.close()
+        val adoptions = (movies.adoptions + sameFilms(listId, members)).distinctBy { it.from }
+        for (adoption in adoptions) channelDao.adoptMovieKey(listId, adoption.from, adoption.to, adoption.year)
+        for (keys in (movies.shared + adoptions.map { it.to }).chunked(KEY_BATCH_SIZE)) {
+            CombinedPlaylists.movies(channelDao.movieCopies(listId, keys)).takeIf { it.isNotEmpty() }?.let { channelDao.updatePrimaries(it) }
+        }
+
+        val series = ArrayList<String>()
+        eachKey(listId, ContentKind.SERIES) { if (CombinedPlaylists.shared(it)) series += it.itemKey }
+        for (keys in series.chunked(KEY_BATCH_SIZE)) {
+            CombinedPlaylists.series(channelDao.seriesHeads(listId, keys)).takeIf { it.isNotEmpty() }?.let { channelDao.updatePrimaries(it) }
+        }
+        return adoptions
+    }
+
+    private suspend fun eachKey(sourceId: Long, kind: ContentKind, block: (KeySpanRow) -> Unit) {
+        var after = ""
+        while (true) {
+            val spans = channelDao.keySpans(sourceId, kind.name, after, KEY_PAGE_SIZE)
+            if (spans.isEmpty()) return
+            spans.forEach(block)
+            after = spans.last().itemKey
+        }
+    }
+
+    /**
+     * Films que deux playlists réunies écrivent sous deux titres (« Le Virtuose » et « The Virtuoso ») : la recherche TMDB de
+     * chacun a trouvé la même fiche. Même règle que [MovieCopies.mergeTitles], d'une playlist à l'autre ; la clé gardée est
+     * celle de la première playlist qui a le film.
+     */
+    private suspend fun sameFilms(listId: Long, members: List<Long>): List<CombinedPlaylists.Adoption> {
+        val kind = ContentKind.MOVIE.name
+        val adoptions = ArrayList<CombinedPlaylists.Adoption>()
+        for (titles in movieTitles().entries.groupBy { it.value.tmdbId }.values) {
+            if (titles.size < 2) continue
+            val present = titles.filter { (key, film) -> MovieCopies.isTitleOf(key, film) && channelDao.hasItem(listId, kind, key) }
+            if (present.size < 2) continue
+            val main = members.firstNotNullOf { member ->
+                present.filter { (key, _) -> channelDao.originHasItem(listId, member, kind, key) }.ifEmpty { null }
+            }
+            val target = main.maxBy { (key, film) -> MovieCopies.isLocalTitle(key, film) }.key
+            for ((key, _) in present) {
+                if (key != target) adoptions += CombinedPlaylists.Adoption(key, target, target.substringAfterLast(':').toIntOrNull())
+            }
+        }
+        return adoptions
+    }
+
+    /** Favoris de [from] ajoutés à ceux de [to], à leur suite, sous la clé que donne [key]. */
+    private suspend fun copyFavorites(from: Long, to: Long, key: (String) -> String) {
+        val dao = database.favoriteDao()
+        for ((kind, favorites) in dao.all(from).groupBy { it.kind }) {
+            var position = dao.maxPosition(to, kind) + 1
+            for (favorite in favorites.sortedBy { it.position }) {
+                if (dao.insert(favorite.copy(id = 0, sourceId = to, itemKey = key(favorite.itemKey), position = position)) > 0) position++
+            }
+        }
+    }
+
+    /**
+     * Catégories que la personne a masquées dans les playlists [members], masquées aussi dans leur liste réunie [listId] : sauf
+     * celles qu'une autre playlist a et montre. (Les filtres des réglages, rangés avec elles, sont recalculés pour chaque liste.)
+     */
+    private suspend fun copyHiddenGroups(members: List<Long>, listId: Long) {
+        val dao = database.hiddenGroupDao()
+        val hidden = members.associateWith { member ->
+            dao.all(member).filter { it.kind in KINDS }.mapTo(LinkedHashSet()) { it.kind to it.title }
+        }
+        for ((member, groups) in hidden) {
+            for (group in groups) {
+                val (kind, title) = group
+                val shownElsewhere = members.any { it != member && group !in hidden.getValue(it) && channelDao.hasGroup(it, kind, title) }
+                if (!shownElsewhere) dao.hide(HiddenGroupEntity(listId, kind, title))
+            }
         }
     }
 
@@ -234,6 +365,15 @@ class RoomPlaylistStore(
         private const val BATCH_SIZE = 500
         private const val ID_PAGE_SIZE = 5_000
 
+        /** Places copiées à la fois dans une liste réunie (la base garde en mémoire ce qu'elle copie). */
+        private const val COPY_RANGE = 5_000
+
+        /** Clés de films et de séries lues par page, et données à une requête (999 valeurs au plus sur un vieil Android). */
+        private const val KEY_PAGE_SIZE = 5_000
+        private const val KEY_BATCH_SIZE = 400
+
+        private val KINDS = ContentKind.entries.map { it.name }
+
         /** Empreinte FNV-1a 64 bits d'une URL. */
         fun urlKey(url: String): Long {
             var hash = -0x340d631b7bdddcdbL
@@ -244,6 +384,9 @@ class RoomPlaylistStore(
         }
         private const val KIND_REMOTE = "remote"
         private const val KIND_DOCUMENT = "document"
+
+        /** Playlists réunies : leurs identifiants, la principale d'abord (« 3,7 »). */
+        private const val KIND_COMBINED = "combined"
 
         fun toModel(entity: SourceEntity): PlaylistSource? {
             val type = SourceType.fromId(entity.type) ?: return null
@@ -358,12 +501,14 @@ class RoomPlaylistStore(
         private fun encode(location: SourceLocation): Triple<String, String, String?> = when (location) {
             is SourceLocation.Remote -> Triple(KIND_REMOTE, location.url, null)
             is SourceLocation.LocalDocument -> Triple(KIND_DOCUMENT, location.uri, location.displayName)
+            is SourceLocation.Combined -> Triple(KIND_COMBINED, location.members.joinToString(","), null)
         }
 
         private fun location(kind: String?, value: String?, name: String?): SourceLocation? = when {
             kind == null || value == null -> null
             kind == KIND_REMOTE -> SourceLocation.Remote(value)
             kind == KIND_DOCUMENT -> SourceLocation.LocalDocument(value, name)
+            kind == KIND_COMBINED -> SourceLocation.Combined(value.split(',').mapNotNull { it.toLongOrNull() })
             else -> null
         }
     }
@@ -411,7 +556,10 @@ internal object MovieCopies {
 
     /** Clé commune aux copies d'un film ; `null` pour un titre sans lettre ni chiffre (jamais regroupé). */
     fun groupKey(channel: Channel): String? =
-        ItemKeys.of(channel).takeUnless { it.startsWith(UNTITLED) }?.let { "\u0002$it" }
+        ItemKeys.of(channel).takeUnless(::isUntitled)?.let { "\u0002$it" }
+
+    /** Clé d'un film dont le titre n'a ni lettre ni chiffre : jamais une copie d'un autre. */
+    fun isUntitled(itemKey: String): Boolean = itemKey.startsWith(UNTITLED)
 
     /** Début de la clé d'un film dont le titre n'a ni lettre ni chiffre (« movie: », titre vide, « : », année). */
     private const val UNTITLED = "movie::"
@@ -420,13 +568,23 @@ internal object MovieCopies {
      * Copie affichée dans les listes : lisible d'abord, puis en version française (ou sans mention de langue),
      * de la meilleure qualité, la première de la playlist.
      */
-    fun best(copies: List<Channel>): Channel {
+    fun best(copies: List<Channel>): Channel = best(copies, Channel::position) { copy ->
+        score(copy.name, copy.title, readable = copy.stream.support != StreamSupport.UNSUPPORTED, StreamQuality.rankOf(copy.quality))
+    }
+
+    /** Même choix parmi des copies déjà enregistrées (films de playlists réunies, voir [CombinedPlaylists]). */
+    fun bestOf(copies: List<CopyRow>): CopyRow = best(copies, CopyRow::position) { copy ->
+        score(copy.name, copy.title, CombinedPlaylists.readable(copy), CombinedPlaylists.qualityRank(copy))
+    }
+
+    private inline fun <T> best(copies: List<T>, position: (T) -> Int, score: (T) -> Int): T {
         var best = copies.first()
+        if (copies.size == 1) return best
         var bestScore = score(best)
         for (index in 1 until copies.size) {
             val copy = copies[index]
             val score = score(copy)
-            if (score > bestScore || (score == bestScore && copy.position < best.position)) {
+            if (score > bestScore || (score == bestScore && position(copy) < position(best))) {
                 best = copy
                 bestScore = score
             }
@@ -435,13 +593,11 @@ internal object MovieCopies {
     }
 
     /** Préférence d'une copie, calculée une fois par copie (des milliers de films en ont plusieurs). */
-    private fun score(copy: Channel): Int {
+    private fun score(name: String, title: String, readable: Boolean, qualityRank: Int): Int {
         // Copie rangée sous le titre d'une autre ([mergeTitles]) : sa mention de version se lit dans son propre nom.
-        val own = ItemKeys.normalize(copy.name).contains(ItemKeys.normalize(copy.title))
-        val version = if (own) ContentClassifier.versionOf(copy.name, copy.title) else ContentClassifier.versionOf(copy.name)
-        return (if (copy.stream.support != StreamSupport.UNSUPPORTED) 1_000 else 0) +
-            version.rank * 10 +
-            StreamQuality.rankOf(copy.quality)
+        val own = ItemKeys.normalize(name).contains(ItemKeys.normalize(title))
+        val version = if (own) ContentClassifier.versionOf(name, title) else ContentClassifier.versionOf(name)
+        return (if (readable) 1_000 else 0) + version.rank * 10 + qualityRank
     }
 
     /**
@@ -498,8 +654,14 @@ internal object MovieCopies {
         return named && (year == null || film.year == null || kotlin.math.abs(year - film.year) <= 1)
     }
 
+    /** La fiche [film] désigne bien le film de la clé [key] (« movie:titre:année ») : son titre et son année. */
+    fun isTitleOf(key: String, film: CachedMovieTitle): Boolean {
+        val body = key.removePrefix(MOVIE_KEY_PREFIX)
+        return sameFilm(body.substringBeforeLast(':'), body.substringAfterLast(':', "").toIntOrNull(), film)
+    }
+
     /** Clé d'un titre qui est le titre de la fiche (en français : la langue des fiches). */
-    private fun isLocalTitle(key: String, film: CachedMovieTitle): Boolean =
+    fun isLocalTitle(key: String, film: CachedMovieTitle): Boolean =
         key.removePrefix(MOVIE_KEY_PREFIX).substringBeforeLast(':') == ItemKeys.normalize(film.title)
 
     private const val MOVIE_KEY_PREFIX = "movie:"

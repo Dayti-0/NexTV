@@ -92,6 +92,7 @@ fun Resources.describe(problem: ProxyProblem): String = getString(
 fun Resources.describe(location: SourceLocation, redactor: Redactor): String = when (location) {
     is SourceLocation.Remote -> redactor.redact(location.url)
     is SourceLocation.LocalDocument -> location.displayName ?: getString(R.string.location_local_file)
+    is SourceLocation.Combined -> getString(R.string.location_combined)
 }
 
 fun relativeTime(millis: Long, now: Long = System.currentTimeMillis()): String =

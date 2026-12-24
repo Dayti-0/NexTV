@@ -24,7 +24,13 @@ data class PlaylistSource(
      * Essayés quand le serveur de la playlist ne répond pas, pour la playlist comme pour les flux.
      */
     val mirrors: List<String> = emptyList(),
-)
+) {
+    /** Playlists réunies dans celle-ci, la principale d'abord ; vide : playlist ordinaire. */
+    val members: List<Long> get() = (location as? SourceLocation.Combined)?.members.orEmpty()
+
+    /** Playlist qui en réunit d'autres (« King + Atlas ») : ni adresse, ni compte à elle. */
+    val isCombined: Boolean get() = location is SourceLocation.Combined
+}
 
 /**
  * Configuration du guide des programmes.

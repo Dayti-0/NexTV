@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tv.nextv.app.AppContainer
 import tv.nextv.app.data.db.ChannelListRow
+import tv.nextv.app.data.db.providerId
 import tv.nextv.app.player.PlaybackRequest
 import tv.nextv.app.player.smallMemoryDevice
 import tv.nextv.app.player.toStream
@@ -280,11 +281,11 @@ class MultiViewViewModel(private val container: AppContainer, handle: SavedState
         val stream = channel.toStream()
         if (stream.support == StreamSupport.UNSUPPORTED || stream.format == StreamFormat.UDP) return next(tile)
         val sources = container.sourceRepository
-        val source = sources.getSource(channel.sourceId)
+        val source = sources.getSource(channel.providerId)
         val request = PlaybackRequest(
             stream = stream,
             userAgent = source?.userAgent,
-            credentials = sources.credentialsFor(channel.sourceId),
+            credentials = sources.credentialsFor(channel.providerId),
             credentialsOrigin = (source?.location as? SourceLocation.Remote)?.url,
         )
         val player = tile.player ?: createPlayer().also {

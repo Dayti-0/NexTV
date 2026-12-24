@@ -300,6 +300,7 @@ class DaoQueriesTest {
             execSQL("ALTER TABLE `channels` DROP COLUMN `niceTitle`")
             execSQL("ALTER TABLE `channels` DROP COLUMN `baseTitle`")
             execSQL("ALTER TABLE `channels` DROP COLUMN `french`")
+            execSQL("ALTER TABLE `channels` DROP COLUMN `originId`")
             execSQL("DROP TABLE `seen_titles`")
             version = 6
         }
@@ -308,7 +309,7 @@ class DaoQueriesTest {
             .addMigrations(
                 NexTvDatabase.MIGRATION_6_7, NexTvDatabase.MIGRATION_7_8, NexTvDatabase.MIGRATION_8_9, NexTvDatabase.MIGRATION_9_10,
                 NexTvDatabase.MIGRATION_10_11, NexTvDatabase.MIGRATION_11_12, NexTvDatabase.MIGRATION_12_13,
-                NexTvDatabase.MIGRATION_13_14, NexTvDatabase.MIGRATION_14_15,
+                NexTvDatabase.MIGRATION_13_14, NexTvDatabase.MIGRATION_14_15, NexTvDatabase.MIGRATION_15_16,
             )
             .allowMainThreadQueries()
             .build()

@@ -2,6 +2,7 @@ package tv.nextv.app.ui.sources
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,9 +12,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -47,6 +52,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -91,6 +98,7 @@ fun SourcesScreen(
     val resources = LocalContext.current.resources
     var pendingDelete by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingUnlock by rememberSaveable { mutableStateOf<Long?>(null) }
+    var combining by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(viewModel) {
         viewModel.unlockFailed.collect { snackbar.showSnackbar(resources.getString(R.string.trial_unlock_failed)) }
     }
@@ -127,7 +135,20 @@ fun SourcesScreen(
         onRefreshAll = viewModel::refreshAll,
         onEdit = onEdit,
         onDelete = { pendingDelete = it },
+        onCombine = { combining = true },
     )
+
+    if (combining) {
+        CombinePlaylistsDialog(
+            playlists = state.combinable.map { it.source },
+            activeId = state.activeId,
+            onConfirm = { ids ->
+                combining = false
+                viewModel.unite(ids)
+            },
+            onDismiss = { combining = false },
+        )
+    }
 
     pendingUnlock?.let { id ->
         UnlockPlaylistDialog(
@@ -141,8 +162,11 @@ fun SourcesScreen(
     }
 
     pendingDelete?.let { id ->
+        val item = state.items.firstOrNull { it.source.id == id }
         DeletePlaylistDialog(
-            name = viewModel.sourceName(id).orEmpty(),
+            name = item?.source?.name.orEmpty(),
+            parts = item?.parts.orEmpty(),
+            combined = state.combinedWith(id),
             onConfirm = {
                 viewModel.delete(id)
                 pendingDelete = null
@@ -172,15 +196,33 @@ internal fun UnlockPlaylistDialog(name: String, onConfirm: () -> Unit, onDismiss
     )
 }
 
-/** Suppression d'une playlist : « Annuler » sélectionné à l'ouverture (un OK de trop ne supprime rien). */
+/**
+ * Suppression d'une playlist : « Annuler » sélectionné à l'ouverture (un OK de trop ne supprime rien).
+ *
+ * @param parts playlists réunies par celle-ci : elles restent.
+ * @param combined réunions dont elle fait partie : refaites sans elle, ou supprimées aussi s'il n'en reste qu'une.
+ */
 @Composable
-internal fun DeletePlaylistDialog(name: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun DeletePlaylistDialog(
+    name: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    parts: List<String> = emptyList(),
+    combined: List<SourceItem> = emptyList(),
+) {
     val cancel = remember { FocusRequester() }
     LaunchedEffect(Unit) { cancel.requestFocusWhenReady() }
+    val lines = buildList {
+        if (parts.isEmpty()) add(stringResource(R.string.delete_message, name))
+        else add(stringResource(R.string.delete_combined_message, name, parts.joinToString(", ")))
+        for (item in combined) {
+            add(stringResource(if (item.source.members.size > 2) R.string.delete_member_rebuilt else R.string.delete_member_removed, item.source.name))
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.delete_title)) },
-        text = { Text(stringResource(R.string.delete_message, name)) },
+        text = { Text(lines.joinToString("\n\n")) },
         confirmButton = {
             TextButton(onClick = onConfirm) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
         },
@@ -193,7 +235,87 @@ internal fun DeletePlaylistDialog(name: String, onConfirm: () -> Unit, onDismiss
 }
 
 /**
- * Gestion des playlists : choix de la playlist active, ajout, modification, suppression, actualisation.
+ * Réunir des playlists en une nouvelle (« King + Atlas ») : elles sont choisies dans l'ordre, la première passe d'abord à
+ * qualité égale. Quand il n'y en a que deux, elles sont déjà choisies et « Réunir » est sélectionné.
+ */
+@Composable
+internal fun CombinePlaylistsDialog(playlists: List<PlaylistSource>, activeId: Long?, onConfirm: (List<Long>) -> Unit, onDismiss: () -> Unit) {
+    // La playlist affichée d'abord : c'est la principale tant que la personne n'en décide pas autrement.
+    val ordered = remember(playlists) { playlists.sortedBy { if (it.id == activeId) 0 else 1 } }
+    var chosen by remember { mutableStateOf(if (ordered.size <= 2) ordered.map { it.id } else ordered.take(1).map { it.id }) }
+    val opening = remember { FocusRequester() }
+    val ready = chosen.size >= 2
+    val confirmFirst = remember { ready }
+    LaunchedEffect(Unit) { opening.requestFocusWhenReady() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.combine_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.combine_message), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(4.dp))
+                ordered.forEachIndexed { index, playlist ->
+                    CombineRow(
+                        name = playlist.name,
+                        rank = chosen.indexOf(playlist.id) + 1,
+                        onClick = { chosen = if (playlist.id in chosen) chosen - playlist.id else chosen + playlist.id },
+                        modifier = if (index == 0 && !confirmFirst) Modifier.focusRequester(opening) else Modifier,
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.combine_order),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { if (ready) onConfirm(chosen) },
+                enabled = ready,
+                modifier = if (confirmFirst) Modifier.focusRequester(opening) else Modifier,
+            ) { Text(stringResource(R.string.combine_confirm)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.ignoreHeldOk(),
+    )
+}
+
+/** Playlist de « Réunir » : son rang (1 : la première) dans un rond, vide si elle n'est pas choisie. */
+@Composable
+private fun CombineRow(name: String, rank: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val chosen = rank > 0
+    FocusSurface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth().semantics { selected = chosen },
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        focusedColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        focusScale = 1f,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .background(if (chosen) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape)
+                    .border(1.5.dp, if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (chosen) Text("$rank", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
+            }
+            Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * Gestion des playlists : choix de la playlist active, ajout, modification, suppression, actualisation, réunion de plusieurs.
  * Sans dépendance au ViewModel (aperçus, captures d'écran).
  */
 @Composable
@@ -209,6 +331,7 @@ fun SourcesContent(
     onRefreshAll: () -> Unit,
     onEdit: (Long) -> Unit,
     onDelete: (Long) -> Unit,
+    onCombine: () -> Unit = {},
     now: Long = System.currentTimeMillis(),
 ) {
     val window = rememberWindowInfo()
@@ -228,6 +351,13 @@ fun SourcesContent(
                             PillButton(stringResource(R.string.action_refresh_all), onRefreshAll, icon = Icons.Filled.Refresh)
                         } else {
                             IconAction(Icons.Filled.Refresh, stringResource(R.string.action_refresh_all), onRefreshAll)
+                        }
+                    }
+                    if (state.combinable.size >= 2) {
+                        if (window.isWide) {
+                            PillButton(stringResource(R.string.combine_confirm), onCombine, icon = NexTvIcons.Link)
+                        } else {
+                            IconAction(NexTvIcons.Link, stringResource(R.string.combine_title), onCombine)
                         }
                     }
                     if (window.isWide) {
@@ -328,7 +458,7 @@ private fun PlaylistCard(
                             .background(Brush.linearGradient(listOf(start, end))),
                     ) {
                         Text(
-                            monogram(source.name),
+                            monogram(if (source.isCombined) item.parts.joinToString(" ") else source.name),
                             modifier = Modifier.align(Alignment.CenterEnd).padding(end = 20.dp),
                             color = Color.White.copy(alpha = 0.22f),
                             fontSize = 64.sp,
@@ -366,9 +496,14 @@ private fun PlaylistCard(
                             )
                         } else {
                             Text(
-                                stringResource(
-                                    if (source.location is SourceLocation.Remote) R.string.location_kind_remote else R.string.location_kind_local,
-                                ) + " · " + resources.describe(source.location, redactor),
+                                if (source.isCombined) {
+                                    // Playlists réunies : lesquelles, la principale d'abord.
+                                    stringResource(R.string.location_kind_combined) + " · " + item.parts.joinToString(", ")
+                                } else {
+                                    stringResource(
+                                        if (source.location is SourceLocation.Remote) R.string.location_kind_remote else R.string.location_kind_local,
+                                    ) + " · " + resources.describe(source.location, redactor)
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -388,8 +523,9 @@ private fun PlaylistCard(
             ) {
                 IconAction(Icons.Filled.Refresh, stringResource(R.string.action_refresh), onRefresh, enabled = !item.refreshing)
                 Spacer(Modifier.weight(1f))
-                // Playlist d'essai : rien à modifier (son adresse et ses identifiants restent cachés).
-                if (item.trialRemainingMillis == null) IconAction(Icons.Filled.Edit, stringResource(R.string.action_edit), onEdit)
+                // Playlist d'essai : rien à modifier (son adresse et ses identifiants restent cachés). Playlists réunies : tout vient
+                // des siennes.
+                if (item.trialRemainingMillis == null && !source.isCombined) IconAction(Icons.Filled.Edit, stringResource(R.string.action_edit), onEdit)
                 IconAction(Icons.Filled.Delete, stringResource(R.string.action_delete), onDelete)
             }
         }

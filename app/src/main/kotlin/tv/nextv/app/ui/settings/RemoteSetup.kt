@@ -247,7 +247,8 @@ class RemoteSendViewModel(private val container: AppContainer, private val link:
             val id = container.settings.activePlaylistId.first() ?: return@launch
             // Playlist d'essai : prêtée, son serveur ne se montre pas (ni ses serveurs de secours, ni son agent).
             if (container.trials.isTrial(id)) return@launch
-            val source = container.playlistStore.getSource(id) ?: return@launch
+            // Playlists réunies : la première, la principale.
+            val source = container.playlistStore.getSource(id)?.let { container.sourceRepository.providersOf(it).firstOrNull() } ?: return@launch
             own = source
             val url = (source.location as? SourceLocation.Remote)?.url
             // Même fournisseur que cette télé, en général : « king365 » si c'est un compte King 365, sinon son serveur.

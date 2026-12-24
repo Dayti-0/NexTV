@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import tv.nextv.app.data.db.ChannelEntity
 import tv.nextv.app.data.db.HeaderCodec
+import tv.nextv.app.data.db.providerId
 import tv.nextv.app.data.settings.SettingsRepository
 import tv.nextv.core.model.SourceLocation
 import tv.nextv.core.model.StreamDescriptor
@@ -119,11 +120,11 @@ class ChannelPreviewPlayer(
         stop()
         val stream = channel.toStream()
         if (stream.support == StreamSupport.UNSUPPORTED || stream.format == StreamFormat.UDP) return
-        val source = sources.getSource(channel.sourceId)
+        val source = sources.getSource(channel.providerId)
         val request = PlaybackRequest(
             stream = stream,
             userAgent = source?.userAgent,
-            credentials = sources.credentialsFor(channel.sourceId),
+            credentials = sources.credentialsFor(channel.providerId),
             credentialsOrigin = (source?.location as? SourceLocation.Remote)?.url,
         )
         // Son envoyé tel quel à l'ampli : le volume de l'aperçu ne s'y applique pas, le plein écran crée son lecteur

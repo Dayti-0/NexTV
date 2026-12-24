@@ -129,6 +129,29 @@ object SampleData {
         ),
     )
 
+    /** Deux playlists, et celle qui les réunit, affichée à l'accueil. */
+    val combinedSources = SourcesUiState(
+        loaded = true,
+        activeId = 5,
+        items = listOf(
+            SourceItem(
+                PlaylistSource(
+                    id = 5,
+                    name = "Bouquet Maison + Sport Live",
+                    location = SourceLocation.Combined(listOf(1, 2)),
+                    status = SourceStatus(
+                        lastAttemptAtMillis = NOW - 12 * MINUTE,
+                        lastSuccessAtMillis = NOW - 12 * MINUTE,
+                        channelCount = 290,
+                        epg = EpgStatus(lastAttemptAtMillis = NOW, lastSuccessAtMillis = NOW, programmeCount = 3_900, matchedChannelCount = 201),
+                    ),
+                ),
+                refreshing = false,
+                parts = listOf("Bouquet Maison", "Sport Live"),
+            ),
+        ) + sources.items.take(2),
+    )
+
     val groups = listOf(
         GroupRow("Information", 4),
         GroupRow("Sport", 3),

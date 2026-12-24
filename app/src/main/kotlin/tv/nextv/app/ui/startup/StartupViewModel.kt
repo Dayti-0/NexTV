@@ -25,6 +25,7 @@ import tv.nextv.core.io.LoadStep
 import tv.nextv.core.io.ProgressListener
 import tv.nextv.core.epg.EpgImporter
 import tv.nextv.core.model.ContentKind
+import tv.nextv.core.model.PlaylistSource
 import tv.nextv.core.repository.RefreshResult
 import tv.nextv.core.source.Mirrors
 
@@ -240,7 +241,12 @@ class StartupViewModel(
         // Fréquence choisie dans les réglages (« à chaque démarrage », 12 h… 7 jours).
         // Mise à jour qui change le regroupement des chaînes (« TF1 (Résolution 4K) » avec TF1) : playlist relue tout de suite.
         val regroup = container.settings.catalogImportVersion.first() < QualityParser.VERSION
-        val stale = regroup || source.id in moved || container.settings.playlistRefresh.first().dueAtStart(lastSuccess, System.currentTimeMillis())
+        // Playlists réunies : chacune des siennes a sa date et son serveur, seules celles dont c'est le moment sont relues.
+        val frequency = container.settings.playlistRefresh.first()
+        val startedAt = System.currentTimeMillis()
+        val due: (PlaylistSource) -> Boolean = { regroup || it.id in moved || frequency.dueAtStart(it.status.lastSuccessAtMillis, startedAt) }
+        val failed: (PlaylistSource) -> Boolean = { it.status.error != null }
+        val stale = container.sourceRepository.providersOf(source).any(due)
         // Mise à jour qui change les règles d'import du guide (chaînes des matchs…) : réimport tout de suite.
         val reimportGuide = container.settings.epgImportVersion.first() < EpgImporter.VERSION
         // Les nouvelles règles ne sont notées comme appliquées qu'une fois la relecture réussie : hors ligne à ce
@@ -257,13 +263,13 @@ class StartupViewModel(
             // Jamais pendant une lecture : lancée avant la fin de l'actualisation, celle-ci reprend après (un film
             // regardé en même temps s'arrêtait et reprenait toutes les quelques secondes).
             if (stale) {
-                container.refreshController.refresh(source.id, background = true) { result ->
+                container.refreshController.refresh(source.id, background = true, due = due) { result ->
                     recordVersions(result, true)
                     // King / Iron qui ne charge plus : nouveau serveur demandé au fournisseur, playlist relue dessus.
                     if (result is RefreshResult.Failure && Mirrors.isServerProblem(result.error) &&
                         hosts.followMoved(container.playlistStore, source.id)
                     ) {
-                        container.refreshController.refresh(source.id, background = true) { recordVersions(it, true) }
+                        container.refreshController.refresh(source.id, background = true, due = failed) { recordVersions(it, true) }
                     }
                 }
             } else {
@@ -275,19 +281,24 @@ class StartupViewModel(
         // Premier chargement, ou adresse modifiée : la playlist seule, avec la progression à l'écran, puis l'accueil. Le guide
         // suit en arrière-plan : avec lui, une grosse playlist reçue par un code d'essai a demandé 25 min d'attente chez un
         // ami (9/12/2026) ; ~280 Mo de guides XMLTV à lire, plus celui du fournisseur, sur une petite télé.
-        var result = container.sourceRepository.refresh(source.id, includeEpg = false, progress = listener)
+        var result = container.sourceRepository.refresh(source.id, includeEpg = false, due = due, progress = listener)
         // King / Iron qui ne charge plus : le fournisseur a peut-être changé de serveur ; nouveau serveur demandé, un essai.
         if (result is RefreshResult.Failure && Mirrors.isServerProblem(result.error) &&
             hosts.followMoved(container.playlistStore, source.id)
         ) {
-            result = container.sourceRepository.refresh(source.id, includeEpg = false, progress = listener)
+            result = container.sourceRepository.refresh(source.id, includeEpg = false, due = failed, progress = listener)
         }
         if (result is RefreshResult.Success && regroup) settings.setCatalogImportVersion(QualityParser.VERSION)
         if (result is RefreshResult.Failure) {
             waitTicker?.cancel()
             failedWith = result.error
-            val message = listOfNotNull(resources.describe(result.error), cutNote(result.error)).joinToString("\n")
-            mutableState.update { it.copy(error = StartupError(message, canContinue = hasData), waitingSeconds = null) }
+            // Playlists réunies : celle qui n'a pas chargé est nommée, et la liste s'ouvre avec ce que les autres ont.
+            val combined = container.playlistStore.getSource(source.id)?.takeIf { it.isCombined }
+            val names = combined?.let { container.sourceRepository.providersOf(it) }.orEmpty().filter(failed).joinToString(", ") { it.name }
+            val reason = resources.describe(result.error)
+            val message = listOfNotNull(if (names.isEmpty()) reason else "$names : $reason", cutNote(result.error)).joinToString("\n")
+            val canContinue = hasData || (combined?.status?.channelCount ?: 0) > 0
+            mutableState.update { it.copy(error = StartupError(message, canContinue), waitingSeconds = null) }
             return
         }
         // Guide des nouvelles chaînes : jamais pendant une lecture (repris après), comme les autres actualisations.

@@ -4,6 +4,12 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.74
+- Réunir deux playlists (King et Atlas, par exemple) : Playlists › « Réunir ». Une nouvelle playlist « King + Atlas » s'ajoute au menu, à côté de King et d'Atlas, qui restent là et s'ouvrent toujours seules
+- Dans la playlist réunie, une chaîne, un film ou une série présents chez les deux fournisseurs ne s'affichent qu'une fois, avec les versions des deux. L'ordre des chaînes est celui de la première playlist
+- Chaîne qui ne s'ouvre pas ou restée sur l'écran « momentanément indisponible » : NixTV essaie la même qualité chez l'autre fournisseur avant de baisser la qualité. Un film ou un épisode qui ne se lit pas continue chez l'autre, au même endroit. « Infos de lecture » dit chez quel fournisseur
+- Les favoris, les reprises et « Déjà vu » des deux playlists sont repris à la création. Ceux ajoutés ensuite dans la playlist réunie restent sur cette télé : ils ne sont pas encore dans la sauvegarde ni sur les télés reliées
+
 ## 3.0.73
 - Combat Paul – Doumbè (section MMA) : quand plusieurs chaînes l'annoncent dans leur nom, celle du combat s'ouvre, et non plus celle des combats préliminaires de l'après-midi (sur Atlas : « DAZN FR 10 » au lieu de « DAZN FR 01 »). Les chaînes qui annoncent un autre match, la pesée ou la conférence de presse ne sont plus proposées
 - Si aucune des chaînes qui annoncent le combat ne montre d'image (avant l'heure), NixTV revient sur celle du combat et la rouvre toutes les minutes, jusqu'à ce qu'elle commence. ▲ ▼ : les autres chaînes DAZN

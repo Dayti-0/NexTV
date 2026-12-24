@@ -21,14 +21,25 @@ data class SourceItem(
     val trialRemainingMillis: Long? = null,
     /** Prêtée par un code d'essai qui sert encore : verrouillée sur cette télé (la choisir propose de la déverrouiller). */
     val locked: Boolean = false,
-)
+    /** Playlists réunies : noms de celles qu'elle réunit, la principale d'abord ; vide pour une playlist ordinaire. */
+    val parts: List<String> = emptyList(),
+) {
+    /** Peut être réunie à d'autres : ni déjà une réunion, ni prêtée, ni reçue pour un essai. */
+    val combinable: Boolean get() = !source.isCombined && !locked && trialRemainingMillis == null
+}
 
 data class SourcesUiState(
     val loaded: Boolean = false,
     val items: List<SourceItem> = emptyList(),
     /** Playlist affichée à l'accueil. */
     val activeId: Long? = null,
-)
+) {
+    /** Playlists proposées à « Réunir » (il en faut au moins deux). */
+    val combinable: List<SourceItem> get() = items.filter { it.combinable }
+
+    /** Playlists réunies dont fait partie la playlist [id] : refaites sans elle, ou supprimées avec elle s'il n'en reste qu'une. */
+    fun combinedWith(id: Long): List<SourceItem> = items.filter { id in it.source.members }
+}
 
 class SourcesViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -44,7 +55,10 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
         val remaining = trials.received.associate { it.sourceId to it.remainingMillis }
         SourcesUiState(
             loaded = true,
-            items = sources.map { SourceItem(it, it.id in refreshing, remaining[it.id], locked = it.id in locked) },
+            items = sources.map { source ->
+                val parts = source.members.mapNotNull { member -> sources.firstOrNull { it.id == member }?.name }
+                SourceItem(source, source.id in refreshing, remaining[source.id], locked = source.id in locked, parts = parts)
+            },
             activeId = activeId,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SourcesUiState())
@@ -69,6 +83,11 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** Crée la playlist qui réunit les playlists [ids] (la principale d'abord), puis l'ouvre : son premier chargement la remplit. */
+    fun unite(ids: List<Long>) {
+        viewModelScope.launch { repository.combine(ids)?.let(::activate) }
+    }
+
     /** Échec du déverrouillage (sans réseau : l'essai continue chez l'ami, la playlist reste verrouillée). */
     private val mutableUnlockFailed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val unlockFailed: SharedFlow<Unit> = mutableUnlockFailed.asSharedFlow()
@@ -90,11 +109,14 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
 
     fun delete(id: Long) {
         container.applicationScope.launch {
-            val wasActive = container.settings.activePlaylistId.first() == id
+            val members = repository.getSource(id)?.members.orEmpty()
             // Playlist d'essai : l'essai s'arrête avec elle.
             if (!container.trials.leave(id)) repository.delete(id)
-            if (wasActive) {
-                container.settings.setActivePlaylist(null)
+            // La playlist affichée n'existe plus : elle-même, ou une réunion dont il ne restait qu'une playlist.
+            val active = container.settings.activePlaylistId.first()
+            if (active != null && repository.getSource(active) == null) {
+                // Réunion supprimée : la première de ses playlists, toujours là.
+                container.settings.setActivePlaylist(members.firstOrNull { active == id && repository.getSource(it) != null })
                 mutableReload.emit(Unit)
             }
         }

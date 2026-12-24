@@ -197,6 +197,30 @@ Commandes :
 
 ## Repères dans le code
 
+- Playlists réunies (3.0.74, demande du 24/12/2026 : « combiner les playlists crée une nouvelle playlist dans le menu, si je veux
+  aller juste sur une seule je peux », « une chaîne FHD ne fonctionne pas, ça teste l'autre fournisseur avant de descendre ») :
+  - `SourceLocation.Combined(members)` : une playlist comme une autre (`PlaylistSource.members`, jamais téléchargée), créée par
+    `SourceRepository.combine(ids)` (Playlists › « Réunir », `SourcesViewModel.unite`). `refresh` actualise d'abord ses playlists
+    (seulement celles qui le demandent), puis `PlaylistStore.assemble` ; elle est refaite quand l'une d'elles est relue
+    (`assembleIfNeeded`) ou supprimée (il en reste deux au moins, sinon elle disparaît).
+  - Base (version 16) : ses lignes sont des **copies** de celles de ses playlists, avec un numéro négatif
+    (`CombinedPlaylists.copyId`) et `ChannelEntity.originId` = le fournisseur (0 : ligne ordinaire). Listes, recherche, guide,
+    favoris n'ont rien à savoir de la réunion ; **tout ce qui s'adresse au fournisseur** (compte, serveurs, replay, API Xtream) prend
+    `ChannelEntity.providerId`, jamais `sourceId`. Une colonne ajoutée à `channels` doit être recopiée (`ChannelDao.copyTitles` ;
+    `CombinedPlaylistsStoreTest` compare toutes les colonnes). Épisodes copiés seulement à l'ouverture de la série
+    (`ChannelDao.loadEpisodes`, avant toute lecture d'épisodes d'une playlist réunie) : 100 000 lignes de moins par abonnement.
+  - Même chaîne chez les deux : `ChannelLineup.keysIn` (clé, identité, « TV » en plus, édition régionale, radio) et
+    `arrangeTogether` ; la première playlist garde son ordre et ses clés. Vraies listes King + Atlas : 4 785 et 12 623 chaînes,
+    15 830 réunies, 2 s de rangement sur PC. Deux abonnements entiers (2 × 138 910 entrées, films et séries compris) : réunis en
+    5,5 s sur PC, 41 Mo de plus dans la base (sur une télé : pas mesuré). Films écrits avec et sans année : `CombinedPlaylists.MovieKeys`.
+  - Lecteur : `QualityOption.provider` ; `QualitySwitcher` passe chez l'autre fournisseur à qualité égale avant de descendre
+    (erreur, coupures, écran d'attente), jamais pour des images perdues (c'est l'appareil). `ProviderTroubles` : fournisseur qui n'a
+    pas ouvert deux chaînes de suite, commencé par l'autre pendant 10 min. Film ou épisode : `PlayerViewModel.playElsewhere`.
+    Qualité choisie à la main ou automatique coupée : seul le fournisseur peut changer (`betweenProviders`).
+  - Pas encore fait : favoris, reprises et « Déjà vu » ajoutés dans la playlist réunie ne sont ni sauvegardés (`BackupManager`) ni
+    envoyés aux télés reliées (`RoomSyncLocal.localSources` ne prend que les playlists à une adresse).
+  - Essais : `CombinedPlaylistsRepositoryTest`, `CombinedPlaylistsStoreTest`, `CombinedPlaylistsFlowTest` (écran Playlists →
+    démarrage → accueil), `PlayerViewModelTest` (« Provider »), `ProviderTroublesTest`, `QualitySwitcherTest`, `ChannelLineupTest`.
 - Saccades de la Fire TV Stick Lite (28/11/2026, 0.2.241 → 0.2.246) : 67-85 % d'images en retard en défilant (liste des
   chaînes, Films), ~14 ms de puce graphique par image, fil principal léger. Retirer les fondus hors écran et l'ombre du
   focus (0.2.245) n'a rien changé (69,7 / 85,4 %) : retiré en 3.0.0.

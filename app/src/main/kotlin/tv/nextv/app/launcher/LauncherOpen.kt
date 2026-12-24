@@ -22,7 +22,8 @@ data class LauncherOpen(val kind: String, val id: Long) {
         fun parse(target: String): LauncherOpen? {
             val kind = target.substringBefore(':', "")
             val id = target.substringAfter(':', "").toLongOrNull() ?: return null
-            if (id <= 0 || kind !in KINDS) return null
+            // Numéro négatif : ligne de playlists réunies (CombinedPlaylists.copyId).
+            if (id == 0L || kind !in KINDS) return null
             return LauncherOpen(kind, id)
         }
 

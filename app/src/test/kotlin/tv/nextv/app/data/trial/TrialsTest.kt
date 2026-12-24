@@ -327,6 +327,23 @@ class TrialsTest {
         assertNull(friend.store.getSource(id))
     }
 
+    /** Playlists réunies : elles se servent du même abonnement, déjà pris par l'ami pendant l'essai. */
+    @Test
+    fun `playlists combined with the lent one are locked too and unlock it`() = runBlocking {
+        val owner = tv()
+        val lent = owner.subscription()
+        val other = owner.sources.add(SourceInput(name = "Atlas", location = SourceLocation.Remote("http://autre.exemple/liste.m3u")))
+        val list = checkNotNull(owner.sources.combine(listOf(other, lent)))
+        owner.trials.createCode(lent, 12 * HOUR)
+        assertEquals(setOf(lent, list), owner.trials.locked.value)
+        assertEquals(setOf(lent, list), owner.trials.lockedIds())
+
+        owner.trials.unlock(list)
+        assertEquals(emptySet<Long>(), owner.trials.locked.value)
+        // Réunie elle-même, elle ne se prête pas : elle n'a pas d'adresse.
+        assertTrue(runCatching { owner.trials.createCode(list, 12 * HOUR) }.isFailure)
+    }
+
     @Test
     fun `the lock ends by itself with the trial`() = runBlocking {
         val owner = tv()

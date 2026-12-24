@@ -123,6 +123,75 @@ class ChannelLineupTest {
         .sortedBy { it.lineup }
         .map { it.title.removePrefix("FR| ").removePrefix("LIGUE 1+| ").removePrefix("BE| ") }
 
+    /** Chaînes de [other] dans une liste réunie dont [main] est la playlist principale : ses clés, après ses places. */
+    private fun joined(main: List<Channel>, other: List<Channel>): List<Channel> {
+        val keys = ChannelLineup.keysIn(main, other)
+        return other.map { it.copy(position = it.position + 1_000, variantKey = keys[it.variantKey] ?: it.variantKey) }
+    }
+
+    /** Deux playlists réunies : noms des lignes de chaque chaîne. */
+    private fun versionsTogether(main: List<Channel>, other: List<Channel>): Collection<Set<String>> =
+        (main + joined(main, other)).filter { it.kind == ContentKind.LIVE }.groupBy { it.variantKey }.values.map { list -> list.map { it.name }.toSet() }
+
+    @Test
+    fun `two playlists together show each channel once, in the order of the first`() {
+        val king = load(
+            "FR TV FULL HD|4K" to "|FR| TF1 FHD", "FR TV HD" to "|FR| TF1 HD", "FR TV FULL HD|4K" to "|FR| M6 FHD",
+            "FR TV FULL HD|4K" to "|FR| BFM TV FHD", "FR SPORT FULL HD" to "|FR| DAZN 1 FHD", "BELGIQUE" to "|BE| LA UNE HD",
+        )
+        val atlas = load(
+            "FRANCE HD" to "M6 HD", "FRANCE HD" to "TF1 FHD", "FRANCE HD" to "FRANCE 2 FHD", "FRANCE HD" to "BFMTV HD",
+            "FRANCE FHD" to "FR | TF1 [H265]", "DAZN FRANCE" to "DAZN 1 HD", "DAZN FRANCE" to "DAZN EVENT 1",
+        )
+        // Aucune chaîne deux fois : les versions d'Atlas sont celles des chaînes de King.
+        assertEquals(
+            setOf(
+                setOf("|FR| TF1 FHD", "|FR| TF1 HD", "TF1 FHD", "FR | TF1 [H265]"), setOf("|FR| M6 FHD", "M6 HD"), setOf("|FR| BFM TV FHD", "BFMTV HD"),
+                setOf("|FR| DAZN 1 FHD", "DAZN 1 HD"), setOf("FRANCE 2 FHD"), setOf("DAZN EVENT 1"), setOf("|BE| LA UNE HD"),
+            ),
+            versionsTogether(king, atlas).toSet(),
+        )
+        // France 2, que King n'a pas, est à sa place habituelle ; les chaînes de King gardent leur ordre, leur nom et leur rubrique.
+        val together = ChannelLineup.arrangeTogether(listOf(king, joined(king, atlas)))
+        val order = (king + joined(king, atlas)).sortedBy { together.getValue(it.position).lineup }.map { it.variantKey }.distinct()
+        assertEquals(listOf("fr tf1", "france 2", "fr m6"), order.filter { it in setOf("fr tf1", "france 2", "fr m6") })
+        val alone = ChannelLineup.arrange(king)
+        assertEquals(king.map { it.position }.sortedBy { alone.getValue(it).lineup }, king.map { it.position }.sortedBy { together.getValue(it).lineup })
+        for (channel in king) {
+            val place = together.getValue(channel.position)
+            assertEquals(alone.getValue(channel.position), place.copy(lineup = alone.getValue(channel.position).lineup))
+        }
+    }
+
+    /** Éditions régionales sans pays chez Atlas, radios de l'appli et du fournisseur : elles s'affichaient deux fois (vraies listes, 24/12/2026). */
+    @Test
+    fun `a regional edition and a radio are the same in both playlists`() {
+        val king = load(
+            internetRadios = true,
+            "FR TV HD" to "|FR| TF1 HD", "FR REGIONAL" to "|FR| FRANCE 3 ALPES HD", "FR REGIONAL" to "|FR| FRANCE 3 ALSACE HD", "RADIO" to "|FR| SKYROCK FM",
+        )
+        val atlas = load(
+            internetRadios = true,
+            "FRANCE HD" to "TF1 HD", "FRANCE HD" to "M6 HD", "FRANCE 3 REGIONS" to "FRANCE 3 ALPES", "FRANCE HD" to "FRANCE INFO HD",
+            "FR RADIOS" to "FR | RTL2", "FR RADIOS" to "FR | Skyrock", "FR RADIOS" to "FR | France Info",
+        )
+        val versions = versionsTogether(king, atlas)
+        assertTrue(setOf("|FR| FRANCE 3 ALPES HD", "FRANCE 3 ALPES") in versions)
+        assertTrue(setOf("|FR| FRANCE 3 ALSACE HD") in versions)
+        assertTrue(setOf("|FR| SKYROCK FM", "FR | Skyrock") in versions)
+        assertTrue(versions.any { "FR | RTL2" in it && "RTL2" in it })
+        assertTrue(versions.any { "FR | France Info" in it && "franceinfo" in it && "FRANCE INFO HD" !in it })
+    }
+
+    @Test
+    fun `a radio of one playlist is never the television channel of the other`() {
+        val television = load("FR TV HD" to "|FR| RMC HD", "FR TV HD" to "|FR| TF1 HD")
+        val radio = load("RADIO" to "RMC", "RADIO" to "NRJ")
+        for ((main, other) in listOf(television to radio, radio to television)) {
+            assertTrue(versionsTogether(main, other).none { "|FR| RMC HD" in it && "RMC" in it })
+        }
+    }
+
     @Test
     fun `channels are listed like on a television`() {
         val channels = load(
