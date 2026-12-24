@@ -90,7 +90,8 @@ class PhoneSetupServerTest {
         val multi = PhoneSetupServer(
             object : PhoneForm {
                 override val single = false
-                override fun page(error: String?) = PhoneSetupPage.remoteForm(error, server = "king365")
+                override fun page(error: String?): String = page(error, emptyMap())
+                override fun page(error: String?, form: Map<String, String>): String = PhoneSetupPage.remoteForm(error, server = "king365", values = form)
                 override fun submit(form: Map<String, String>): PhoneFormReply =
                     if (form["code"].isNullOrEmpty()) PhoneFormReply.Retry("Code manquant") else PhoneFormReply.Done("C'est parti !", "").also { sent += form }
             },
@@ -105,7 +106,10 @@ class PhoneSetupServerTest {
                 connection.outputStream.use { it.write(body.toByteArray()) }
                 return connection.inputStream.bufferedReader().readText()
             }
-            assertTrue(post(mapOf("code" to "")).contains("Code manquant"))
+            // Erreur : la saisie revient dans les champs, écrite sans risque pour la page.
+            val refused = post(mapOf("code" to "", "server" to "http://s.example", "username" to "moi", "password" to "a\"<b"))
+            assertTrue(refused.contains("Code manquant"))
+            assertTrue(refused, refused.contains("value=\"http://s.example\"") && refused.contains("value=\"moi\"") && refused.contains("value=\"a&quot;&lt;b\""))
             assertTrue(post(mapOf("code" to "123456", "server" to "king365")).contains("C'est parti"))
             assertTrue(post(mapOf("code" to "654321", "server" to "king365")).contains("C'est parti"))
             assertEquals(listOf("123456", "654321"), sent.map { it["code"] })

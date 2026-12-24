@@ -449,10 +449,9 @@ fun RemoteSendScreen(onBack: () -> Unit) {
 private class RemotePhoneForm(private val viewModel: RemoteSendViewModel) : PhoneForm {
     override val single: Boolean = false
 
-    override fun page(error: String?): String {
-        val form = viewModel.form.value
-        return PhoneSetupPage.remoteForm(error, form.server)
-    }
+    override fun page(error: String?): String = page(error, emptyMap())
+
+    override fun page(error: String?, form: Map<String, String>): String = PhoneSetupPage.remoteForm(error, viewModel.form.value.server, form)
 
     override fun submit(form: Map<String, String>): PhoneFormReply = viewModel.fromPhone(form)?.let(PhoneFormReply::Retry)
         ?: PhoneFormReply.Done("C'est parti !", "Regardez la télé : l'envoi à l'autre télé est en cours. Revenez en arrière pour configurer une autre télé ensuite.")
