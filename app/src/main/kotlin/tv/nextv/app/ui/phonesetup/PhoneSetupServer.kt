@@ -14,8 +14,6 @@ import tv.nextv.app.PlaylistImport
 import tv.nextv.core.source.XtreamAccount
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
-import java.net.Inet4Address
-import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
@@ -184,17 +182,6 @@ class PhoneSetupServer(private val form: PhoneForm) {
             val random = SecureRandom()
             return (1..10).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
         }
-
-        /** Adresse de la télé sur le réseau local (Wi-Fi ou Ethernet), `null` sans réseau. */
-        fun localAddress(): String? = runCatching {
-            NetworkInterface.getNetworkInterfaces().toList()
-                .filter { it.isUp && !it.isLoopback && !it.isVirtual }
-                .flatMap { nif -> nif.inetAddresses.toList().map { nif to it } }
-                .filter { (_, address) -> address is Inet4Address && address.isSiteLocalAddress }
-                // Wi-Fi ou Ethernet d'abord (pas une interface de VPN).
-                .sortedBy { (nif, _) -> if (nif.name.startsWith("wlan") || nif.name.startsWith("eth")) 0 else 1 }
-                .firstOrNull()?.second?.hostAddress
-        }.getOrNull()
     }
 }
 

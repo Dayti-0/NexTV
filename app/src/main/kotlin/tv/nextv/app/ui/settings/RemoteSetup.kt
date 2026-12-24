@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import tv.nextv.app.AppContainer
+import tv.nextv.app.LocalNetwork
 import tv.nextv.app.R
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -425,7 +426,7 @@ fun RemoteSendScreen(onBack: () -> Unit) {
     var phoneAddress by remember { mutableStateOf<String?>(null) }
     DisposableEffect(viewModel) {
         val server = PhoneSetupServer(RemotePhoneForm(viewModel))
-        val ip = PhoneSetupServer.localAddress()
+        val ip = LocalNetwork.address()
         val port = ip?.let { runCatching { server.start(scope) }.getOrNull() }
         if (ip != null && port != null) phoneAddress = "http://$ip:$port/${server.token}"
         onDispose { server.stop() }

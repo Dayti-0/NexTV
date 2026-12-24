@@ -74,4 +74,29 @@ class AdMusicPlayerTest {
         val keys = AdRadios.all.map { it.key }
         assertEquals(keys.groupBy { it }.filterValues { it.size > 1 }.keys.toString(), keys.size, keys.toSet().size)
     }
+
+    /** Clé USB retirée, fichiers abîmés : un tour des morceaux, puis plus rien (ils étaient rouverts en boucle). */
+    @Test
+    fun `unreadable tracks are tried once each and again at the next break`() {
+        val music = AdMusicPlayer(context)
+        val files = listOf("b.mp3", "c.mp3").map { File(context.filesDir, it).apply { writeBytes(ByteArray(1_000)) } }
+        fun awaitStopped() {
+            val deadline = System.nanoTime() + 15_000_000_000L
+            while (!music.stopped && System.nanoTime() < deadline) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(20)
+            }
+            assertTrue("morceaux illisibles rouverts sans fin", music.stopped)
+        }
+        music.start(AdMusicPlayer.Source.Tracks(files))
+        assertFalse(music.stopped)
+        awaitStopped()
+        assertTrue(music.failed)
+        music.stop()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        // Pub suivante : nouvel essai.
+        music.start(AdMusicPlayer.Source.Tracks(files))
+        assertFalse(music.stopped)
+        music.release()
+    }
 }

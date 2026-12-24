@@ -55,4 +55,52 @@ class AdMusicShareTest {
         music.deleteUploads()
         assertEquals(0, music.count.value)
     }
+
+    @Test
+    fun `a badly written name is refused and the page keeps answering`() {
+        AdMusicShare.open(AdMusicLibrary(folder.newFolder("music")), host = "127.0.0.1")!!.use { share ->
+            val connection = URL(share.address + "musique/%zz.mp3").openConnection() as HttpURLConnection
+            connection.requestMethod = "PUT"
+            connection.doOutput = true
+            connection.setFixedLengthStreamingMode(0)
+            connection.outputStream.close()
+            assertEquals(400, connection.responseCode)
+            // Adresse recopiée sans la barre de la fin : la page envoie quand même au bon endroit.
+            val page = URL(share.address.dropLast(1)).openStream().use { it.readBytes().decodeToString() }
+            val code = share.address.dropLast(1).substringAfterLast('/')
+            assertTrue(page, page.contains("fetch('/$code/musique/'"))
+        }
+    }
+
+    @Test
+    fun `a transfer cut in the middle leaves nothing behind`() {
+        val uploads = folder.newFolder("music")
+        val music = AdMusicLibrary(uploads)
+        AdMusicShare.open(music, host = "127.0.0.1")!!.use { share ->
+            val url = URL(share.address)
+            java.net.Socket(url.host, url.port).use { phone ->
+                phone.soTimeout = 10_000
+                phone.getOutputStream().apply {
+                    write("PUT ${url.path}musique/coupe.mp3 HTTP/1.1\r\nContent-Length: 1000\r\n\r\n".toByteArray())
+                    write(ByteArray(10))
+                    flush()
+                }
+                phone.shutdownOutput()
+                assertTrue(phone.getInputStream().bufferedReader().readLine().contains("400"))
+            }
+            assertEquals(0, share.received)
+        }
+        assertEquals(emptyList<String>(), uploads.list().orEmpty().toList())
+    }
+
+    @Test
+    fun `a very long name is shortened but keeps its extension`() {
+        val music = AdMusicLibrary(folder.newFolder("music"))
+        for (letter in listOf("a", "é", "\uD83C\uDFB5")) {
+            val name = music.target(letter.repeat(300) + ".mp3")!!.name
+            assertTrue(name, name.endsWith("$letter.mp3"))
+            assertTrue(name, name.toByteArray().size <= 200)
+        }
+        assertEquals("Court.flac", music.target("Court.flac")!!.name)
+    }
 }

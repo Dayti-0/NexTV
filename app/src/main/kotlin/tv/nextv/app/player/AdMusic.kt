@@ -88,7 +88,18 @@ class AdMusicLibrary(private val internal: File, private val usbFolders: () -> L
     fun target(name: String): File? {
         val clean = name.substringAfterLast('/').substringAfterLast('\\').trim()
         if (clean.isEmpty() || clean.startsWith('.') || clean.substringAfterLast('.', "").lowercase() !in EXTENSIONS) return null
-        return File(uploads, clean.take(MAX_NAME))
+        return File(uploads, shortened(clean))
+    }
+
+    /** Nom ramené à [MAX_NAME_BYTES] octets (limite du système), l'extension gardée : sans elle, le morceau n'était plus listé. */
+    private fun shortened(name: String): String {
+        val extension = "." + name.substringAfterLast('.')
+        var base = name.substringBeforeLast('.')
+        while (base.toByteArray().size + extension.length > MAX_NAME_BYTES) {
+            // Un signe entier à la fois (un emoji tient sur deux caractères).
+            base = base.substring(0, base.offsetByCodePoints(base.length, -1))
+        }
+        return base + extension
     }
 
     /** Il reste de la place pour recevoir [bytes] octets de musique. */
@@ -102,7 +113,7 @@ class AdMusicLibrary(private val internal: File, private val usbFolders: () -> L
 
     companion object {
         val EXTENSIONS = setOf("mp3", "m4a", "aac", "ogg", "opus", "flac", "wav")
-        private const val MAX_NAME = 120
+        private const val MAX_NAME_BYTES = 200
         private const val MAX_TRACK_BYTES = 300L * 1024 * 1024
         private const val MIN_FREE_BYTES = 500L * 1024 * 1024
     }
@@ -148,19 +159,30 @@ class AdMusicPlayer(private val context: Context) {
     var failed: Boolean = false
         private set
 
+    /** Morceaux illisibles à la suite, sans qu'aucun ait joué. */
+    private var unreadable = 0
+
+    /** Lecteur arrêté : plus rien ne s'ouvre (erreur, ou musique jamais lancée). */
+    internal val stopped: Boolean get() = player.let { it == null || it.playbackState == Player.STATE_IDLE }
+
     private val listener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
             failed = true
-            // Morceau illisible : le suivant ; radio injoignable : rien de plus.
+            // Morceau illisible : le suivant ; radio injoignable : rien de plus. Aucun morceau lisible (clé USB retirée…) :
+            // on s'arrête après un tour, sinon ils étaient rouverts en boucle jusqu'à la fin de la pub.
             val current = player ?: return
-            if (source is Source.Tracks && current.mediaItemCount > 1) {
+            unreadable++
+            if (source is Source.Tracks && unreadable < current.mediaItemCount) {
                 current.seekToNextMediaItem()
                 current.prepare()
             }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (isPlaying) failed = false
+            if (isPlaying) {
+                failed = false
+                unreadable = 0
+            }
         }
     }
 
@@ -204,6 +226,7 @@ class AdMusicPlayer(private val context: Context) {
         if (wanted != source || wanted is Source.Radio) {
             source = wanted
             failed = false
+            unreadable = 0
             when (wanted) {
                 is Source.Radio -> player.setMediaItem(MediaItem.fromUri(wanted.radio.url))
                 is Source.Tracks -> {
@@ -215,6 +238,10 @@ class AdMusicPlayer(private val context: Context) {
                     player.seekTo((0 until wanted.files.size).random(), 0)
                 }
             }
+            player.prepare()
+        } else if (player.playbackState == Player.STATE_IDLE) {
+            // Arrêtés sur une erreur à la pub d'avant : nouvel essai, sinon la musique ne revenait plus.
+            unreadable = 0
             player.prepare()
         }
         playing = true

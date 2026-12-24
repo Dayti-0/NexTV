@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import tv.nextv.app.AtlasActivation
+import tv.nextv.app.LocalNetwork
 import tv.nextv.app.R
 import tv.nextv.app.ui.common.appContainer
 import tv.nextv.app.ui.components.PillButton
@@ -63,7 +64,7 @@ fun PhoneSetupScreen(onBack: () -> Unit) {
                 AtlasActivation.activate(container.httpClients.client(RequestPurpose.PLAYLIST), code, deviceId)
             },
         )
-        val ip = PhoneSetupServer.localAddress()
+        val ip = LocalNetwork.address()
         if (ip == null) {
             noNetwork = true
         } else {

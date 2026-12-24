@@ -1,17 +1,15 @@
 package tv.nextv.app.player
 
+import tv.nextv.app.LocalNetwork
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.net.Inet4Address
 import java.net.InetSocketAddress
-import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
-import java.net.SocketException
 import java.net.URLDecoder
-import kotlin.random.Random
+import java.security.SecureRandom
 
 /**
  * Page du réseau de la maison pour envoyer de la musique du téléphone vers l'appareil (musique jouée pendant les pubs,
@@ -65,30 +63,17 @@ class AdMusicShare private constructor(
                 val prefix = "/$code/"
                 when {
                     method == "PUT" && path.startsWith(prefix + MUSIC_PATH) -> {
-                        val name = URLDecoder.decode(path.removePrefix(prefix + MUSIC_PATH), "UTF-8")
+                        val name = decoded(path.removePrefix(prefix + MUSIC_PATH))
                         val length = headers["content-length"]?.toLongOrNull() ?: -1L
-                        val target = music.target(name)
+                        val target = name?.let(music::target)
                         if (target == null || !music.hasRoom(length)) {
                             out.write(EMPTY_400)
                         } else {
-                            // Reçu dans un fichier à part, renommé une fois complet (envoi coupé : rien de gardé).
-                            val partial = File(target.parentFile, ".${target.name}.part")
-                            var left = length
-                            partial.outputStream().use { file ->
-                                val buffer = ByteArray(64 * 1024)
-                                while (left > 0) {
-                                    val read = input.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
-                                    if (read < 0) break
-                                    file.write(buffer, 0, read)
-                                    left -= read
-                                }
-                            }
-                            if (left == 0L && partial.renameTo(target)) {
-                                received++
+                            if (receive(input, length, target)) {
+                                synchronized(this) { received++ }
                                 music.refresh()
                                 out.write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
                             } else {
-                                partial.delete()
                                 out.write(EMPTY_400)
                             }
                         }
@@ -104,6 +89,37 @@ class AdMusicShare private constructor(
             } catch (e: IOException) {
                 // Téléphone parti en cours de route.
             }
+        }
+    }
+
+    /** Nom envoyé dans l'adresse (« %20 »…), `null` s'il est mal écrit. */
+    private fun decoded(name: String): String? = try {
+        URLDecoder.decode(name, "UTF-8")
+    } catch (e: IllegalArgumentException) {
+        null
+    }
+
+    /**
+     * Reçoit [length] octets dans [target] : écrits dans un fichier à part, renommé une fois complet. Envoi coupé ou
+     * appareil plein : rien n'est gardé (`false`, ou l'erreur elle-même).
+     */
+    private fun receive(input: InputStream, length: Long, target: File): Boolean {
+        val partial = File(target.parentFile, ".${target.name}.part")
+        try {
+            var left = length
+            partial.outputStream().use { file ->
+                val buffer = ByteArray(64 * 1024)
+                while (left > 0) {
+                    val read = input.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
+                    if (read < 0) break
+                    file.write(buffer, 0, read)
+                    left -= read
+                }
+            }
+            return left == 0L && partial.renameTo(target)
+        } finally {
+            // Renommé : il n'existe plus sous ce nom.
+            partial.delete()
         }
     }
 
@@ -128,7 +144,7 @@ class AdMusicShare private constructor(
             "<p id=\"state\"></p>" +
             "<script>async function send(){const f=document.getElementById('files').files;const s=document.getElementById('state');" +
             "let ok=0;for(let i=0;i<f.length;i++){s.textContent='Envoi '+(i+1)+' sur '+f.length+' : '+f[i].name;" +
-            "try{const r=await fetch('$MUSIC_PATH'+encodeURIComponent(f[i].name),{method:'PUT',body:f[i]});if(r.ok)ok++;}catch(e){}}" +
+            "try{const r=await fetch('/$code/$MUSIC_PATH'+encodeURIComponent(f[i].name),{method:'PUT',body:f[i]});if(r.ok)ok++;}catch(e){}}" +
             "s.textContent=ok+' morceau(x) envoyé(s) sur '+f.length+'.';}</script>" +
             "</body></html>"
     }
@@ -145,11 +161,12 @@ class AdMusicShare private constructor(
         const val PORT = 8090
         const val MUSIC_PATH = "musique/"
         private const val MAX_HEADER = 8 * 1024
+        private const val CODE_LENGTH = 6
         private const val CODE_LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
         private val EMPTY_400 = "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()
 
         /** Ouvre la page pour [music] ; `null` sans réseau local. */
-        fun open(music: AdMusicLibrary, host: String? = localAddress()): AdMusicShare? {
+        fun open(music: AdMusicLibrary, host: String? = LocalNetwork.address()): AdMusicShare? {
             if (host == null) return null
             val socket = try {
                 ServerSocket().apply {
@@ -163,20 +180,9 @@ class AdMusicShare private constructor(
             } catch (e: IOException) {
                 return null
             }
-            val code = (1..6).map { CODE_LETTERS[Random.nextInt(CODE_LETTERS.length)] }.joinToString("")
+            val random = SecureRandom()
+            val code = (1..CODE_LENGTH).map { CODE_LETTERS[random.nextInt(CODE_LETTERS.length)] }.joinToString("")
             return AdMusicShare(socket, code, "http://$host:${socket.localPort}/$code/", music)
-        }
-
-        /** Adresse de l'appareil sur le réseau de la maison (Wi-Fi ou câble). */
-        fun localAddress(): String? = try {
-            NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
-                .filter { it.isUp && !it.isLoopback }
-                .flatMap { it.inetAddresses.toList() }
-                .filterIsInstance<Inet4Address>()
-                .firstOrNull { it.isSiteLocalAddress }
-                ?.hostAddress
-        } catch (e: SocketException) {
-            null
         }
     }
 }
