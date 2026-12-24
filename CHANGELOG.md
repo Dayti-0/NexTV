@@ -4,6 +4,18 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.71
+- Options du lecteur : « Arrêt après ce programme », avec l'heure de fin donnée par le guide (5 minutes de marge, les programmes finissent souvent en retard)
+- Arrêt programmé : il vaut aussi pour le multi-écran, et une heure passée pendant que le guide ou les films étaient ouverts ne referme plus la chaîne ouverte ensuite
+- Multi-écran : « Récentes » (les dernières chaînes regardées) dans le choix d'une chaîne, après les favoris
+- Multi-écran : un direct coupé par le serveur est rouvert au lieu de rester figé, un rond s'affiche pendant l'ouverture, un écran retiré ne garde plus de connexion, et OK réessaie aussi en plein écran. Quand une chaîne ne s'ouvre pas à côté d'une autre, l'écran rappelle que l'abonnement limite peut-être le nombre de chaînes
+- « Configurer une autre télé » depuis le téléphone : ce qui a été tapé reste dans les champs après une erreur
+- Codes d'essai : quitter l'écran pendant la saisie ne fait plus perdre le code
+- Télés reliées : les réglages ne restent plus sur « Synchronisation… » après une erreur
+- Musique pendant les pubs : un nom de fichier mal écrit ne ferme plus NixTV, un envoi coupé ne laisse plus de fichier incomplet, des morceaux illisibles ne sont plus rouverts en boucle
+- Pages du téléphone (QR code) : la bonne adresse est donnée quand un VPN est connecté sur la télé
+- Mise à jour : la place des anciennes copies jamais installées est rendue avant le téléchargement
+
 ## 3.0.70
 - Section MMA : le combat de Cédric Doumbè contre Jake Paul (boxe, jeudi 24 décembre à Dubaï) est affiché, avec les cinq combats de la carte principale. Soirée à 20:00, entrée de Doumbè sur le ring vers 23:00
 - Ce combat est vendu par DAZN en paiement à la séance et n'est annoncé par aucune chaîne du guide : la section l'indique, et OK ouvre la fiche du combat

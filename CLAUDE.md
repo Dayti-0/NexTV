@@ -529,6 +529,13 @@ Commandes :
   lignes centrées, 5 % de marge sur le tour : la Tokai coupait les bords), flèches par la géométrie (`moveFocus(current, rects,
   key)`), plus de case « Ajouter » (touche Menu seulement), choix d'une deuxième chaîne ouvert à l'entrée. Vu sur la Tokai :
   2 directs en même temps. Nombre de flux décodés selon les autres appareils inconnu. Essais : `MultiViewTest`.
+  3.0.71 : une seule opération par écran (`launchFor`, la précédente est annulée), `STATE_ENDED` = coupure du serveur (`interrupted`),
+  nouveaux essais remis à zéro seulement après 15 s de lecture (`STABLE_MILLIS`), `MultiTile.loading`, catégorie « Récentes »
+  (`PickerCategory.recent`).
+- Arrêt programmé (`ui/player/SleepTimer.kt`, `AppContainer.sleepAt`) : `rememberSleepTimer` sert au lecteur et au multi-écran ; une
+  heure déjà passée à l'ouverture d'un lecteur est oubliée. « Arrêt après ce programme » : `programmeEndOf` (guide, retard du
+  différé compris) + `PROGRAMME_END_MARGIN_MILLIS` (5 min).
+- Adresse donnée au téléphone (QR codes : playlist, autre télé, musique des pubs) : `LocalNetwork.address`, Wi-Fi ou câble avant un VPN.
 - Marges de l'écran (3.0.64, télé Tokai qui coupe le bord gauche) : réglage `screenMargin` (0 à 6 %, Réglages › Affichage,
   propre à l'appareil : `DEVICE_ONLY`), appliqué autour de tout le `NavHost` (`AppNavHost`) sauf sur le lecteur et le
   multi-écran (vidéo en plein écran ; le multi-écran garde ses 5 %). Les fenêtres (`Dialog`) ne sont pas rentrées.
