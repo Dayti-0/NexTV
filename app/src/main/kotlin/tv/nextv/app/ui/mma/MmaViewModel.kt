@@ -22,8 +22,11 @@ import tv.nextv.app.data.db.EpgChannelRow
 import tv.nextv.app.ui.football.BroadcastRow
 import tv.nextv.app.ui.guide.GuideChannel
 import tv.nextv.app.ui.guide.GuideProgramme
+import tv.nextv.app.ui.home.Category
+import tv.nextv.app.ui.player.MenuMatch
 import tv.nextv.core.football.BroadcastLanguage
 import tv.nextv.core.model.ContentKind
+import tv.nextv.core.mma.BroadcasterChannels
 import tv.nextv.core.mma.MmaEvent
 import tv.nextv.core.mma.MmaEventsCodec
 import tv.nextv.core.mma.MmaExtraEvents
@@ -54,6 +57,13 @@ data class MmaCard(
      * la date du gala, ou ne l'annonce pas.
      */
     val usualChannel: Boolean = false,
+    /**
+     * [channels] : les chaînes françaises du diffuseur trouvées par leur nom (« DAZN PPV 1 », « DAZN EVENT 1 »…), la plus
+     * probable d'abord, pour une soirée que le guide n'annonce pas.
+     */
+    val broadcasterChannels: Boolean = false,
+    /** Le nom de la première de ces chaînes annonce le combat : c'est elle qui le diffuse. */
+    val announced: Boolean = false,
     /** Diffusions trouvées dans le guide (chaîne, horaires, titre), dans l'ordre des chaînes proposées puis des horaires. */
     val airings: List<MmaAiring> = emptyList(),
     /** Heure connue (calendrier ou guide) ; faux : seul le jour est connu (« Heure à venir »). */
@@ -62,6 +72,9 @@ data class MmaCard(
     val channel: GuideChannel? get() = channels.firstOrNull()
 
     val key: String get() = "${promotion.name}-$startMillis-$name"
+
+    /** Rien ne dit laquelle des chaînes du diffuseur montre la soirée : à essayer dans l'ordre, depuis la fiche. */
+    val channelsToTry: Boolean get() = broadcasterChannels && !announced
 
     fun isLive(now: Long): Boolean = when {
         !timeKnown -> false
@@ -72,6 +85,10 @@ data class MmaCard(
     /** Gala terminé (résultats connus), la diffusion pouvant continuer. */
     val finished: Boolean get() = event?.finished == true
 }
+
+/** Chaînes françaises du diffuseur d'une soirée dans la playlist ([MmaCard.broadcasterChannels], [MmaCard.announced]). */
+@Immutable
+data class BroadcasterFound(val channels: List<GuideChannel>, val announced: Boolean)
 
 /** Une diffusion d'un gala dans le guide : « Canal+ Sport 360 · 20:30 – 22:15 · ARES 45. 1re partie ». */
 @Immutable
@@ -99,8 +116,11 @@ class MmaViewModel(
     /** `null` : toutes les organisations. */
     val promotion = MutableStateFlow<MmaPromotion?>(null)
 
-    /** Programmes MMA du guide, et chaînes de la playlist par identifiant du guide (chaînes habituelles). */
-    private class GuideData(val rows: List<BroadcastRow>, val usual: Map<String, GuideChannel>)
+    /**
+     * Programmes MMA du guide, chaînes de la playlist par identifiant du guide (chaînes habituelles), et chaînes du
+     * diffuseur des soirées ajoutées à la main (par identifiant de la soirée).
+     */
+    private class GuideData(val rows: List<BroadcastRow>, val usual: Map<String, GuideChannel>, val broadcasters: Map<String, BroadcasterFound>)
 
     private var cachedGuide: Pair<Any, GuideData>? = null
 
@@ -147,7 +167,7 @@ class MmaViewModel(
             loading = false,
             now = now,
             // Galas ajoutés à la main (boxe) : affichés même quand le calendrier est injoignable.
-            cards = mmaCards(events.orEmpty() + MmaExtraEvents.at(now), guide.rows, now, guide.usual),
+            cards = mmaCards(events.orEmpty() + MmaExtraEvents.at(now), guide.rows, now, guide.usual, guide.broadcasters),
             scheduleUnavailable = events == null,
         )
     }
@@ -170,7 +190,37 @@ class MmaViewModel(
         val usualIds = MmaPromotion.entries.flatMap { it.usualGuideIds }.toSet()
         val usual = channels.filterKeys { it in usualIds }
             .mapValues { (_, channel) -> GuideChannel(channel.id, channel.title.ifBlank { channel.name }, null, channel.logoUrl, emptyList()) }
-        return GuideData(rows, usual)
+        val broadcasters = MmaExtraEvents.at(now).associate { it.id to broadcasterChannels(it) }.filterValues { it.channels.isNotEmpty() }
+        return GuideData(rows, usual, broadcasters)
+    }
+
+    /** Chaînes françaises du diffuseur de [event] dans la playlist, la plus probable d'abord. */
+    private suspend fun broadcasterChannels(event: MmaEvent): BroadcasterFound {
+        val broadcaster = event.broadcasterName ?: return BroadcasterFound(emptyList(), announced = false)
+        val candidates = container.channelDao.broadcasterCandidates(sourceId, broadcaster, BroadcasterChannels.searchPattern(event) ?: broadcaster)
+        val ordered = BroadcasterChannels.order(candidates, event, { it.name }, { it.groupTitle }, { it.french })
+        return BroadcasterFound(
+            channels = ordered.map { GuideChannel(it.id, it.title.ifBlank { it.name }, null, it.logoUrl, emptyList()) },
+            announced = ordered.firstOrNull()?.let { BroadcasterChannels.announces(event, it.name) } == true,
+        )
+    }
+
+    /**
+     * Une chaîne de [card] va être lancée : le lecteur reçoit toutes les chaînes du diffuseur, comme celles d'un match de la
+     * section Foot (▲ ▼ de l'une à l'autre, menu des chaînes ouvert sur le combat, et la suivante d'elle-même quand l'une ne
+     * montre rien), s'il y en a plusieurs.
+     */
+    fun prepareChannels(card: MmaCard) {
+        val fighters = card.event?.mainEvent?.fighters.orEmpty()
+        container.pendingMatch.value = if (card.broadcasterChannels && card.channels.size > 1) {
+            MenuMatch(
+                category = Category.Match(card.key, fighters.joinToString(" – ") { it.name }.ifBlank { card.name }),
+                channelIds = card.channels.map { it.id },
+                icon = if (card.promotion == MmaPromotion.BOXING) "🥊" else "🥋",
+            )
+        } else {
+            null
+        }
     }
 
     companion object {
@@ -212,6 +262,8 @@ internal fun mmaCards(
     now: Long,
     /** Chaînes de la playlist par identifiant du guide, pour la chaîne habituelle d'une organisation. */
     usual: Map<String, GuideChannel> = emptyMap(),
+    /** Chaînes du diffuseur d'une soirée absente du guide, par identifiant de la soirée. */
+    broadcasters: Map<String, BroadcasterFound> = emptyMap(),
 ): List<MmaCard> {
     val classified = rows.mapNotNull { row -> MmaGuide.promotionOf(row.title, row.subtitle, row.category)?.let { row to it } }
     val used = HashSet<BroadcastRow>()
@@ -254,10 +306,16 @@ internal fun mmaCards(
         .groupBy { (_, promotion) -> promotion }
         .values.flatMap { group -> mergeParts(group) }
     cards += guideOnly
-    // Rien dans le guide (gala trop lointain, ou non annoncé) : la chaîne habituelle de l'organisation.
+    // Rien dans le guide (gala trop lointain, ou non annoncé) : les chaînes de son diffuseur, sinon la chaîne habituelle de
+    // l'organisation.
     for (index in cards.indices) {
         val card = cards[index]
         if (card.channels.isNotEmpty()) continue
+        val found = card.event?.let { broadcasters[it.id] }
+        if (found != null) {
+            cards[index] = card.copy(channels = found.channels, guideChannel = null, broadcasterChannels = true, announced = found.announced)
+            continue
+        }
         val channel = card.promotion.usualGuideIds.firstNotNullOfOrNull { usual[it] } ?: continue
         cards[index] = card.copy(channels = listOf(channel), guideChannel = null, usualChannel = true)
     }

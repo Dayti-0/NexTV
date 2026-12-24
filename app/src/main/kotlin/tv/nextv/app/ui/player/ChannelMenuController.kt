@@ -256,8 +256,17 @@ internal class ChannelMenuController(
     }
 }
 
-/** Match en direct du menu des chaînes : sa catégorie, ses chaînes (la préférée d'abord), son score et sa minute. */
-data class MenuMatch(val category: Category.Match, val channelIds: List<Long>, val score: String? = null, val minute: String? = null)
+/**
+ * Match en direct du menu des chaînes : sa catégorie, ses chaînes (la préférée d'abord), son score et sa minute. [icon] :
+ * signe devant son nom (🥊 pour un combat de la section MMA).
+ */
+data class MenuMatch(
+    val category: Category.Match,
+    val channelIds: List<Long>,
+    val score: String? = null,
+    val minute: String? = null,
+    val icon: String = "⚽",
+)
 
 /** Chaînes du match [category], dans son ordre. */
 data class MatchRows(val category: Category.Match, val rows: List<ChannelListRow>)

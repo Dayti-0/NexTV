@@ -466,6 +466,16 @@ data class LineupRow(
 /** Chaîne visible associée au guide (section Foot). */
 data class EpgChannelRow(val epgChannelId: String?, val id: Long, val name: String, val title: String, val logoUrl: String?)
 
+/** Chaîne qui peut être au diffuseur d'une soirée (section MMA) : son nom et sa catégorie disent laquelle, et de quel pays. */
+data class BroadcasterChannelRow(
+    val id: Long,
+    val name: String,
+    val title: String,
+    val logoUrl: String?,
+    val groupTitle: String?,
+    val french: Boolean,
+)
+
 /** Chaîne qui peut être une chaîne « événement » (section Foot) ; [hasGuide] : elle a des programmes dans le guide. */
 data class EventChannelRow(
     val id: Long,
@@ -1180,6 +1190,22 @@ interface ChannelDao {
         """,
     )
     suspend fun eventChannelCandidates(sourceId: Long, from: Long, to: Long): List<EventChannelRow>
+
+    /**
+     * Chaînes dont le nom ou la catégorie cite [broadcaster] (« DAZN »), ou dont le nom cite [fighter] : celles qui peuvent
+     * montrer une soirée de la section MMA absente du guide, triées ensuite par [tv.nextv.core.mma.BroadcasterChannels].
+     * Une ligne par chaîne (sa version affichée), celles des catégories masquées en dernier, sans les séparateurs.
+     */
+    @Query(
+        """
+        SELECT c.id, c.name, c.title, c.logoUrl, c.groupTitle, c.french FROM channels c
+        WHERE c.sourceId = :sourceId AND c.kind = 'LIVE'
+          AND (c.name LIKE '%' || :broadcaster || '%' OR c.groupTitle LIKE '%' || :broadcaster || '%' OR c.name LIKE '%' || :fighter || '%')
+          AND c.variantKey NOT LIKE '${LiveVariants.SEPARATOR_PREFIX}%' AND $SHOWN_VERSION
+        ORDER BY NOT ($NOT_HIDDEN), c.listOrder
+        """,
+    )
+    suspend fun broadcasterCandidates(sourceId: Long, broadcaster: String, fighter: String): List<BroadcasterChannelRow>
 
     /** Chaînes associées au guide, pour la grille des programmes (hors catégories masquées). */
     @Query(

@@ -93,6 +93,9 @@ data class MmaEvent(
     /** Combat principal (le dernier de la soirée). */
     val mainEvent: MmaFight? get() = fights.firstOrNull()
 
+    /** Nom du diffuseur seul (« DAZN »), celui que portent ses chaînes dans les playlists ([BroadcasterChannels]). */
+    val broadcasterName: String? get() = broadcaster?.substringBefore(',')?.trim()?.takeIf { it.isNotEmpty() }
+
     /** Heure prévue du combat principal quand elle est annoncée à part, après le début de sa carte ; sinon `null`. */
     val mainEventMillis: Long? get() = mainEvent?.startMillis?.takeIf { it > (mainCardMillis ?: startMillis) }
 

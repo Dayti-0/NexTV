@@ -4,6 +4,9 @@ import android.app.Application
 import android.os.Looper
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -16,6 +19,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import kotlinx.coroutines.runBlocking
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -29,6 +36,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import tv.nextv.app.AppContainer
+import tv.nextv.app.ui.home.rememberHomeVisit
 import tv.nextv.app.ui.theme.NexTvTheme
 import tv.nextv.app.ui.theme.ThemeStyle
 import tv.nextv.core.mma.MmaPromotion
@@ -39,7 +47,8 @@ import java.util.TimeZone
 
 /**
  * Soirée de boxe ajoutée à la main (Paul – Doumbè) : présente dans la section MMA même sans calendrier ni guide, avec
- * l'heure du combat principal et le diffuseur ; OK ouvre sa fiche (aucune chaîne), parcourue combat par combat.
+ * l'heure du combat principal et le diffuseur. OK ouvre sa fiche, avec toutes les chaînes françaises du diffuseur que
+ * contient la playlist (aucune : la fiche seule), ou directement celle dont le nom annonce le combat.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -61,19 +70,58 @@ class MmaExtraEventsScreenTest {
     @After
     fun deviceTime() = TimeZone.setDefault(zone)
 
-    /** Vrai modèle de la section, à l'heure [now], réseau coupé (calendriers injoignables). */
-    private fun viewModel(now: Long): MmaViewModel {
-        val container = AppContainer(RuntimeEnvironment.getApplication())
+    private val container by lazy { AppContainer(RuntimeEnvironment.getApplication()) }
+
+    /** Chaînes ouvertes ; l'accueil est alors caché par le lecteur, comme dans l'appli. */
+    private val played = mutableListOf<Long>()
+    private var showHome by mutableStateOf(true)
+
+    /**
+     * Vrai modèle de la section, à l'heure [now], réseau coupé (calendriers injoignables). [channels] : noms et catégories
+     * d'une playlist lue et rangée par l'appli, servie en local.
+     */
+    private fun viewModel(now: Long, channels: List<Pair<String, String>> = emptyList()): MmaViewModel {
+        val playlist = "#EXTM3U\n" + channels.withIndex().joinToString("") { (index, channel) ->
+            "#EXTINF:-1 group-title=\"${channel.second}\",${channel.first}\nhttp://iptv.invalid/live/u/p/${index + 1}.ts\n"
+        }
+        val server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = MockResponse(body = playlist)
+        }
+        server.start()
+        val sourceId = runBlocking {
+            val id = container.sourceRepository.add(SourceInput("P", SourceLocation.Remote(server.url("/p.m3u").toString())))
+            if (channels.isNotEmpty()) {
+                container.sourceRepository.refresh(id, includeEpg = false)
+                container.channelFilters.apply(id, hideUhd = false, france3Region = null, mergeChannels = true, frenchOnly = false)
+            }
+            id
+        }
+        server.close()
         container.httpClients.update(proxySettings = ProxySettings(enabled = true, host = "127.0.0.1", port = 9))
-        val sourceId = runBlocking { container.sourceRepository.add(SourceInput("P", SourceLocation.Remote("http://127.0.0.1:9/p.m3u"))) }
         return MmaViewModel(container, sourceId, time = { now })
     }
 
     private fun show(viewModel: MmaViewModel) {
         compose.setContent {
             val state by viewModel.state.collectAsState()
+            val saved = rememberSaveableStateHolder()
             NexTvTheme(ThemeStyle.NIGHT) {
-                MmaContent(state, promotion = null, onPromotion = {}, onPlay = { throw AssertionError("aucune chaîne à ouvrir") })
+                if (showHome) {
+                    saved.SaveableStateProvider("home") {
+                        rememberHomeVisit()
+                        MmaContent(
+                            state,
+                            promotion = null,
+                            onPromotion = {},
+                            onPlay = {
+                                played += it
+                                showHome = false
+                            },
+                            onCardChosen = viewModel::prepareChannels,
+                        )
+                    }
+                }
             }
         }
         repeat(500) {
@@ -90,6 +138,22 @@ class MmaExtraEventsScreenTest {
         compose.onAllNodes(isRoot()).onLast().performKeyInput { pressKey(key) }
         compose.mainClock.advanceTimeBy(300)
         compose.waitForIdle()
+    }
+
+    /** Le combat a la sélection dans la liste. */
+    private fun selectTheFight() {
+        if (focused().isEmpty()) press(Key.DirectionDown)
+        repeat(3) { if ("Doumbè" !in focused()) press(Key.DirectionRight) }
+        assertTrue("combat non sélectionné : ${focused()}", "Doumbè" in focused())
+    }
+
+    /** Retour du lecteur à l'accueil. */
+    private fun comeBack() {
+        showHome = true
+        repeat(10) {
+            compose.mainClock.advanceTimeBy(150)
+            compose.waitForIdle()
+        }
     }
 
     private fun focused(): String = compose.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString { it.config.toString() }
@@ -113,9 +177,7 @@ class MmaExtraEventsScreenTest {
         compose.onAllNodesWithText("En cours").assertCountEquals(0)
 
         // Entrée dans la liste, puis OK : pas de chaîne, la fiche s'ouvre avec « Fermer » sélectionné.
-        if (focused().isEmpty()) press(Key.DirectionDown)
-        repeat(3) { if ("Doumbè" !in focused()) press(Key.DirectionRight) }
-        assertTrue("combat non sélectionné : ${focused()}", "Doumbè" in focused())
+        selectTheFight()
         press(Key.DirectionCenter)
         compose.onNodeWithText("combat principal vers 23:00".replace(' ', '\u00A0'), substring = true).assertExists()
         compose.onNodeWithText("Coca-Cola Arena, Dubaï".replace(' ', '\u00A0'), substring = true).assertExists()
@@ -128,6 +190,91 @@ class MmaExtraEventsScreenTest {
         }
         press(Key.Back)
         assertTrue("sélection perdue après la fiche : ${focused()}", "Doumbè" in focused())
+        assertEquals(emptyList<Long>(), played)
+    }
+
+    @Test
+    fun allFrenchDaznChannelsAreOfferedInTheSheet() {
+        // Noms des playlists King et Iron (24/12/2026), dans le désordre, avec un séparateur, des versions et l'étranger.
+        val france = "LIGUE 1+ FRANCE | DAZN| MAGNUS TV | FANSEAT FRANCE"
+        val viewModel = viewModel(
+            now = start - 2 * hour,
+            channels = listOf(
+                "|FR| TF1 FHD" to "FR TV",
+                "▀▄ FR ▀▄ DAZN ▄▀▄" to france,
+                "|LIGUE 1| DAZN LE MAG DIMANCHE SOIR HD (PAS DE MATCH)" to france,
+                "|FR| DAZN PPV 10 FHD" to france,
+                "|FR| DAZN PPV 1 FHD" to france,
+                "|FR| DAZN PPV 2 FHD" to france,
+                "|FR| DAZN LALIGA 1 HD (LIVE MATCH ONLY)" to "FR LALIGA | SERIE A (DAZN | DISNEY+)",
+                "|FR| DAZN LALIGA 1 FHD (LIVE MATCH ONLY)" to "FR LALIGA | SERIE A (DAZN | DISNEY+)",
+                "|UK| DAZN 1 FHD (LIVE ONLY)" to "UK PREMIER LEAGUE+ | DAZN | PREMIERSHIP | OTHERS|",
+                "|BE| DAZN PROLEAGUE EVENT 5 FHD (LIVE EVENT ONLY)" to "DAZN BELGIQUE ( UNIQUEMENT LIVE )",
+                "FR:DAZN3.HD" to "DAZN DISNEY+",
+                "FR:Disny+1.HD" to "DAZN DISNEY+",
+                "FR:DAZN.Events3.HD" to "SPORTS LIVE FR",
+                "DE:DAZN1" to "GERMANY",
+            ),
+        )
+        show(viewModel)
+        val card = viewModel.state.value.cards.single { it.promotion == MmaPromotion.BOXING }
+        val names = card.channels.map { it.name }
+        assertEquals(
+            listOf(
+                "DAZN PPV 1", "DAZN PPV 2", "DAZN Events 3", "DAZN PPV 10", "DAZN 3", "DAZN LALIGA 1 (LIVE MATCH ONLY)",
+                "LIGUE 1 DAZN LE MAG DIMANCHE SOIR (PAS DE MATCH)",
+            ),
+            names,
+        )
+        compose.onNodeWithText("Sur DAZN, en paiement à la séance").assertExists()
+        compose.onNodeWithText("7 chaînes DAZN à essayer").assertExists()
+
+        // OK : rien n'est lancé au hasard, la fiche s'ouvre sur la première chaîne ; ▶ passe à chacune des autres.
+        selectTheFight()
+        press(Key.DirectionCenter)
+        assertEquals(emptyList<Long>(), played)
+        compose.onNodeWithText("Chaînes DAZN à essayer", substring = true).assertExists()
+        for ((index, name) in names.withIndex()) {
+            if (index > 0) press(Key.DirectionRight)
+            assertTrue("$name attendu : ${focused()}", "[$name]" in focused())
+        }
+        press(Key.DirectionDown)
+        assertTrue("combats sous les chaînes : ${focused()}", "Doumbè" in focused())
+        press(Key.DirectionUp)
+        repeat(names.size) { if ("[${names[2]}]" !in focused()) press(Key.DirectionLeft) }
+        press(Key.DirectionCenter)
+
+        // La chaîne choisie est lancée, le lecteur a reçu toutes les autres (▲ ▼) ; au retour, le combat a la sélection.
+        assertEquals(listOf(card.channels[2].id), played)
+        val match = checkNotNull(container.pendingMatch.value)
+        assertEquals(card.channels.map { it.id }, match.channelIds)
+        assertEquals("Jake Paul – Cédric Doumbè", match.category.label)
+        comeBack()
+        assertTrue("sélection perdue au retour du lecteur : ${focused()}", "Doumbè" in focused())
+    }
+
+    @Test
+    fun theChannelNamingTheFightOpensWithOk() {
+        val viewModel = viewModel(
+            now = start,
+            channels = listOf(
+                "DAZN FR 03| No Event" to "DAZN FRANCE",
+                "DAZN FR 07| Jake Paul vs. Cédric Doumbè | Boxing (2026-12-24 20:00:00)" to "DAZN FRANCE",
+                "DAZN FR 14|  Venise vs. Sassuolo | Serie A Enilive (2026-12-24 18:30:00)" to "DAZN FRANCE",
+            ),
+        )
+        show(viewModel)
+        val card = viewModel.state.value.cards.single { it.promotion == MmaPromotion.BOXING }
+        assertEquals(3, card.channels.size)
+        assertEquals(true, card.announced)
+        compose.onAllNodesWithText("à essayer", substring = true).assertCountEquals(0)
+        selectTheFight()
+        press(Key.DirectionCenter)
+        assertEquals(listOf(card.channels.first().id), played)
+        val name = runBlocking { container.channelDao.get(played.single())?.name.orEmpty() }
+        assertTrue(name, "Doumbè" in name)
+        comeBack()
+        assertTrue("sélection perdue au retour du lecteur : ${focused()}", "Doumbè" in focused())
     }
 
     @Test

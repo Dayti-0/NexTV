@@ -45,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -69,10 +71,11 @@ import kotlinx.coroutines.delay
 import tv.nextv.app.R
 import tv.nextv.app.ui.common.appViewModel
 import tv.nextv.app.ui.common.frenchText
-import tv.nextv.app.ui.components.requestFocusWhenReady
+import tv.nextv.app.ui.components.holdInitialFocus
 import tv.nextv.app.ui.components.ChannelLogo
 import tv.nextv.app.ui.components.EmptyState
 import tv.nextv.app.ui.components.FadingBottom
+import tv.nextv.app.ui.components.FadingRow
 import tv.nextv.app.ui.components.FocusSurface
 import tv.nextv.app.ui.components.LiveProgress
 import tv.nextv.app.ui.components.PillButton
@@ -99,12 +102,20 @@ fun MmaScreen(sourceId: Long, onPlay: (Long) -> Unit, modifier: Modifier = Modif
     val viewModel = appViewModel(key = "mma-$sourceId") { container, _ -> MmaViewModel(container, sourceId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val promotion by viewModel.promotion.collectAsStateWithLifecycle()
-    MmaContent(state, promotion, onPromotion = { viewModel.promotion.value = it }, onPlay = onPlay, modifier = modifier)
+    MmaContent(
+        state,
+        promotion,
+        onPromotion = { viewModel.promotion.value = it },
+        onPlay = onPlay,
+        modifier = modifier,
+        onCardChosen = viewModel::prepareChannels,
+    )
 }
 
 /**
  * Organisations à gauche (en haut sur écran étroit), galas par jour à droite. OK : regarder la chaîne qui diffuse le
- * gala (sinon sa fiche) ; appui long : fiche du gala (carte des combats, résultats, chaînes).
+ * gala (sinon sa fiche, aussi quand il faut choisir parmi les chaînes du diffuseur) ; appui long : fiche du gala (carte
+ * des combats, résultats, chaînes).
  */
 @Composable
 fun MmaContent(
@@ -115,9 +126,19 @@ fun MmaContent(
     modifier: Modifier = Modifier,
     /** Fiche ouverte d'emblée (captures). */
     initialDetails: MmaCard? = null,
+    /** Une chaîne du gala va être lancée (avant [onPlay]). */
+    onCardChosen: (MmaCard) -> Unit = {},
 ) {
     val window = rememberWindowInfo()
     var details by remember { mutableStateOf(initialDetails) }
+    // Gala dont une chaîne a été ouverte (liste ou fiche) : il reprend la sélection au retour sur l'accueil.
+    val opened = rememberSaveable { mutableStateOf<List<String>?>(null) }
+    val visit = HomeVisit.current
+    fun play(card: MmaCard, channelId: Long) {
+        opened.value = listOf(card.key, visit.toString())
+        onCardChosen(card)
+        onPlay(channelId)
+    }
     val shown = state.cards.filter { promotion == null || it.promotion == promotion }
     fun count(choice: MmaPromotion?) = state.cards.count { choice == null || it.promotion == choice }
     // Organisations sans gala à venir cachées (sauf celle choisie) : la liste reste courte.
@@ -144,7 +165,7 @@ fun MmaContent(
                 ).joinToString("\n\n"),
                 modifier = body,
             )
-            else -> EventList(shown, state.now, state.scheduleUnavailable, window.horizontalPadding, !window.isWide, onPlay, { details = it }, body)
+            else -> EventList(shown, state.now, state.scheduleUnavailable, window.horizontalPadding, !window.isWide, opened, ::play, { details = it }, body)
         }
     }
 
@@ -190,7 +211,7 @@ fun MmaContent(
             now = state.now,
             onWatch = { channelId ->
                 details = null
-                onPlay(channelId)
+                play(card, channelId)
             },
             onDismiss = { details = null },
         )
@@ -204,13 +225,14 @@ private fun EventList(
     scheduleUnavailable: Boolean,
     horizontalPadding: Dp,
     compact: Boolean,
-    onPlay: (Long) -> Unit,
+    openedState: MutableState<List<String>?>,
+    onPlay: (MmaCard, Long) -> Unit,
     onDetails: (MmaCard) -> Unit,
     modifier: Modifier,
 ) {
     val days = remember(cards) { cards.groupBy { dayStart(it.startMillis) } }
     // Gala ouvert (lecture) : il reprend la sélection au retour sur l'accueil.
-    var opened by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    var opened by openedState
     val visit = HomeVisit.current
     val backKey = opened?.takeIf { it.size == 2 && it[1] != visit.toString() }?.get(0)
     val backFocus = remember { FocusRequester() }
@@ -257,9 +279,8 @@ private fun EventList(
                     val channel = card.channel
                     FocusSurface(
                         onClick = {
-                            if (channel != null) {
-                                opened = listOf(card.key, visit.toString())
-                                onPlay(channel.id)
+                            if (channel != null && !card.channelsToTry) {
+                                onPlay(card, channel.id)
                             } else {
                                 onDetails(card)
                             }
@@ -408,8 +429,9 @@ private fun WinnerMark() {
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.ChannelLine(card: MmaCard) {
     val channel = card.channel
-    if (channel == null) {
+    if (channel == null || card.channelsToTry) {
         NoChannelText(card)
+        ChannelsToTryText(card)
         return
     }
     ChannelLogo(channel.logoUrl, channel.name, Modifier.size(width = 48.dp, height = 32.dp), monogramSize = 12.dp)
@@ -454,6 +476,55 @@ private fun NoChannelText(card: MmaCard) {
     Text(text, style = MaterialTheme.typography.labelLarge, color = color, maxLines = 2)
 }
 
+/** « 23 chaînes DAZN à essayer » : soirée absente du guide, que l'une des chaînes du diffuseur montre. */
+@Composable
+private fun ChannelsToTryText(card: MmaCard) {
+    if (!card.channelsToTry) return
+    val count = card.channels.size
+    Text(
+        LocalContext.current.resources.getQuantityString(R.plurals.mma_channels_to_try, count, count, card.event?.broadcasterName.orEmpty()),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        maxLines = 1,
+    )
+}
+
+/**
+ * Chaînes du diffuseur d'une soirée absente du guide, toutes, sur une rangée qui défile : la plus probable est
+ * sélectionnée à l'ouverture de la fiche, ◀ ▶ passe aux autres.
+ */
+@Composable
+private fun BroadcasterRow(card: MmaCard, onWatch: (Long) -> Unit, first: Modifier) {
+    val broadcaster = card.event?.broadcasterName.orEmpty()
+    val rowState = rememberLazyListState()
+    Column {
+        Text(
+            stringResource(if (card.announced) R.string.mma_broadcaster_channels else R.string.mma_broadcaster_channels_to_try, broadcaster),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        FadingRow(rowState) { fade ->
+            LazyRow(
+                state = rowState,
+                modifier = Modifier.fillMaxWidth().then(fade),
+                // Place autour des boutons pour le zoom de celui qui est sélectionné (le fondu ne le coupe pas).
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                itemsIndexed(card.channels, key = { _, channel -> channel.id }) { index, channel ->
+                    PillButton(
+                        channelLabel(channel.name),
+                        { onWatch(channel.id) },
+                        icon = Icons.Filled.PlayArrow,
+                        style = if (index == 0) PillStyle.Primary else PillStyle.Secondary,
+                        modifier = if (index == 0) first else Modifier,
+                    )
+                }
+            }
+        }
+    }
+}
+
 /**
  * Fiche d'un gala, presque plein écran : en haut le logo, le nom, la date, le lieu, les horaires et les chaînes
  * (« Regarder ») ; dessous toute la carte des combats, carte principale et préliminaires côte à côte, un combat par ligne
@@ -463,11 +534,15 @@ private fun NoChannelText(card: MmaCard) {
 @Composable
 private fun EventSheet(card: MmaCard, now: Long, onWatch: (Long) -> Unit, onDismiss: () -> Unit) {
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { firstFocus.requestFocusWhenReady() }
+    var firstFocused by remember { mutableStateOf(false) }
     val window = rememberWindowInfo()
     // Gala du guide seul (pas de carte des combats) : fiche à la hauteur de son contenu.
     val hasFights = card.event?.fights.orEmpty().isNotEmpty()
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        // Demandé depuis la fenêtre, jusqu'à ce que ce soit fait : la rangée des chaînes n'existe qu'une fois la fenêtre
+        // mesurée, et la sélection restait sur « Fermer », placé avant elle.
+        LaunchedEffect(Unit) { holdInitialFocus({ firstFocused }) { runCatching { firstFocus.requestFocus() } } }
+        val first = Modifier.focusRequester(firstFocus).onFocusChanged { if (it.isFocused) firstFocused = true }
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -478,7 +553,7 @@ private fun EventSheet(card: MmaCard, now: Long, onWatch: (Long) -> Unit, onDism
                 .ignoreHeldOk(),
         ) {
             Column(Modifier.padding(horizontal = 24.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SheetHeader(card, now, onWatch, onDismiss, firstFocus, wide = window.isWide)
+                SheetHeader(card, now, onWatch, onDismiss, first, wide = window.isWide)
                 val hide = resultsHidden(card, now)
                 val fights = card.event?.fights.orEmpty().map { it.withoutResult(hide) }
                 if (fights.isEmpty()) {
@@ -520,10 +595,13 @@ private fun SheetHeading(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
 }
 
-/** En-tête de la fiche : logo, nom du gala, date · lieu · horaires, puis les chaînes et « Fermer ». */
+/**
+ * En-tête de la fiche : logo, nom du gala, date · lieu · horaires, puis les chaînes et « Fermer ». [first] : posé sur le
+ * bouton sélectionné à l'ouverture.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SheetHeader(card: MmaCard, now: Long, onWatch: (Long) -> Unit, onDismiss: () -> Unit, firstFocus: FocusRequester, wide: Boolean) {
+private fun SheetHeader(card: MmaCard, now: Long, onWatch: (Long) -> Unit, onDismiss: () -> Unit, first: Modifier, wide: Boolean) {
     val mainCard = card.mainCardMillis
     val times = if (!card.timeKnown) {
         stringResource(R.string.mma_time_unknown)
@@ -535,13 +613,14 @@ private fun SheetHeader(card: MmaCard, now: Long, onWatch: (Long) -> Unit, onDis
     val mainEventTime = card.event?.mainEventMillis?.let { stringResource(R.string.mma_main_event_time, timeOf(it)) }
     val buttons: @Composable () -> Unit = {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-            card.channels.take(MAX_SHEET_CHANNELS).forEachIndexed { index, channel ->
+            // Chaînes du diffuseur : sur leur propre rangée ([BroadcasterRow]).
+            card.channels.take(if (card.broadcasterChannels) 0 else MAX_SHEET_CHANNELS).forEachIndexed { index, channel ->
                 PillButton(
                     channelLabel(channel.name),
                     { onWatch(channel.id) },
                     icon = Icons.Filled.PlayArrow,
                     style = if (index == 0) PillStyle.Primary else PillStyle.Secondary,
-                    modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier,
+                    modifier = if (index == 0) first else Modifier,
                 )
             }
             if (card.usualChannel) {
@@ -553,7 +632,7 @@ private fun SheetHeader(card: MmaCard, now: Long, onWatch: (Long) -> Unit, onDis
                 stringResource(R.string.action_close),
                 onDismiss,
                 style = PillStyle.Ghost,
-                modifier = if (card.channels.isEmpty()) Modifier.focusRequester(firstFocus) else Modifier,
+                modifier = if (card.channels.isEmpty()) first else Modifier,
             )
         }
     }
@@ -583,8 +662,10 @@ private fun SheetHeader(card: MmaCard, now: Long, onWatch: (Long) -> Unit, onDis
             info(Modifier.weight(1f))
             Box(Modifier.widthIn(max = 600.dp)) { buttons() }
         }
+        if (card.broadcasterChannels) BroadcasterRow(card, onWatch, first)
     } else {
         info(Modifier.fillMaxWidth())
+        if (card.broadcasterChannels) BroadcasterRow(card, onWatch, first)
         buttons()
     }
 }
