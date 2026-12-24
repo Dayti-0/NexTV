@@ -1,5 +1,9 @@
 package tv.nextv.core.sync
 
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import okio.ByteString.Companion.encodeUtf8
 import org.json.JSONArray
 import org.json.JSONException
@@ -184,7 +188,8 @@ class TrialCodes(
 
     /**
      * Saisie d'un code sur la télé de l'ami : l'essai accordé, ou pourquoi il ne l'est pas. Le code est aussitôt marqué
-     * comme utilisé et l'offre retirée de la page.
+     * comme utilisé et l'offre retirée de la page. Annulée avant (écran quitté), la saisie laisse le code intact ; à
+     * partir de là, elle va jusqu'au bout : le code ne sert qu'une fois, il ne doit pas être pris pour rien.
      */
     suspend fun redeem(input: String): TrialRedeem {
         val code = SyncPairing.normalize(input, DIGITS) ?: return TrialRedeem.UnknownCode
@@ -202,17 +207,20 @@ class TrialCodes(
                     if (now > offer.redeemBefore) return TrialRedeem.Expired
                     // Liste jointe : lue avant de prendre le code. Illisible ou coupée : l'ami la demandera au serveur.
                     val list = if (LIST_FILE in files) readList(bin, code) else null
-                    relay.write(bin, TAKEN_FILE, encode(JSONObject().put("v", 1).put("start", now).put("end", now + offer.durationMillis), code))
-                    // Offre retirée : la playlist (chiffrée) ne reste pas en ligne. La saisie notée suffit à refuser le code
-                    // à une autre télé si le retrait échoue.
-                    for (name in listOfNotNull(OFFER_FILE, LIST_FILE.takeIf { it in files })) {
-                        try {
-                            relay.deleteFile(bin, name)
-                        } catch (e: IOException) {
-                            // Retirée à l'arrêt de l'essai, ou effacée par filebin.
+                    currentCoroutineContext().ensureActive()
+                    withContext(NonCancellable) {
+                        relay.write(bin, TAKEN_FILE, encode(JSONObject().put("v", 1).put("start", now).put("end", now + offer.durationMillis), code))
+                        // Offre retirée : la playlist (chiffrée) ne reste pas en ligne. La saisie notée suffit à refuser le
+                        // code à une autre télé si le retrait échoue.
+                        for (name in listOfNotNull(OFFER_FILE, LIST_FILE.takeIf { it in files })) {
+                            try {
+                                relay.deleteFile(bin, name)
+                            } catch (e: IOException) {
+                                // Retirée à l'arrêt de l'essai, ou effacée par filebin.
+                            }
                         }
+                        TrialRedeem.Granted(code, offer.playlist, offer.durationMillis, now, list)
                     }
-                    TrialRedeem.Granted(code, offer.playlist, offer.durationMillis, now, list)
                 }
             }
         } catch (e: SyncBinClosedException) {

@@ -3,7 +3,10 @@ package tv.nextv.app.data.trial
 import android.app.Application
 import androidx.room.Room
 import androidx.room.withTransaction
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -68,6 +71,9 @@ class TrialsTest {
         /** Plus de réseau : chaque demande échoue. */
         var offline = false
 
+        /** Appelé une fois chaque fichier écrit (réponse lente). */
+        var afterWrite: (suspend (String) -> Unit)? = null
+
         override suspend fun list(bin: String) = synchronized(this) {
             if (offline) throw java.io.IOException("hors ligne")
             bins[bin].orEmpty().mapValues { it.value.contentHashCode().toString() }
@@ -75,10 +81,13 @@ class TrialsTest {
 
         override suspend fun read(bin: String, name: String) = synchronized(this) { bins[bin]?.get(name) }
 
-        override suspend fun write(bin: String, name: String, bytes: ByteArray) = synchronized(this) {
-            if (offline) throw java.io.IOException("hors ligne")
-            if (bin in closed) throw SyncBinClosedException()
-            bins.getOrPut(bin) { HashMap() }[name] = bytes
+        override suspend fun write(bin: String, name: String, bytes: ByteArray) {
+            synchronized(this) {
+                if (offline) throw java.io.IOException("hors ligne")
+                if (bin in closed) throw SyncBinClosedException()
+                bins.getOrPut(bin) { HashMap() }[name] = bytes
+            }
+            afterWrite?.invoke(name)
         }
 
         override suspend fun deleteFile(bin: String, name: String) {
@@ -230,6 +239,30 @@ class TrialsTest {
         owner.later(25 * HOUR)
         owner.trials.refreshCodes()
         assertTrue(owner.trials.state.value.given.single().state is TrialCodeState.Finished)
+    }
+
+    /** Écran quitté pendant que le code est pris : il ne sert qu'une fois, la playlist est ajoutée quand même. */
+    @Test
+    fun `leaving the screen while the code is being taken still installs the playlist`() = runBlocking {
+        val owner = tv()
+        val friend = tv()
+        val code = owner.trials.createCode(owner.subscription(), TrialCodes.DEFAULT_DURATION)
+        val taken = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        relay.afterWrite = { name ->
+            if (name == TrialCodes.TAKEN_FILE) {
+                taken.complete(Unit)
+                answer.await()
+            }
+        }
+        val screen = launch(Dispatchers.Default) { friend.trials.redeem(code.code) }
+        taken.await()
+        screen.cancel()
+        answer.complete(Unit)
+        screen.join()
+        val trial = friend.trials.state.value.received.single()
+        assertNotNull(friend.store.getSource(trial.sourceId))
+        assertEquals(trial.sourceId, settings.activePlaylistId.first())
     }
 
     /** La playlist jointe au code est gardée sur l'appareil de l'ami pour le premier chargement, sans le serveur. */

@@ -3,6 +3,7 @@ package tv.nextv.app.data.trial
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -174,6 +175,12 @@ class Trials(
             TrialRedeem.Expired -> return RedeemOutcome.Expired
             TrialRedeem.Offline -> return RedeemOutcome.Offline
         }
+        // Le code est pris, et ne sert qu'une fois : la playlist est ajoutée même si l'écran vient d'être quitté.
+        return withContext(NonCancellable) { install(granted) }
+    }
+
+    /** Ajoute et choisit la playlist d'un code accepté. */
+    private suspend fun install(granted: TrialRedeem.Granted): RedeemOutcome {
         val playlist = granted.playlist
         val input = SourceInput(
             name = playlist.name.ifBlank { TRIAL_PLAYLIST_NAME },

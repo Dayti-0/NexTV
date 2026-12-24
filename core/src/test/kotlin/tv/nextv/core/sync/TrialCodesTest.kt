@@ -1,6 +1,9 @@
 package tv.nextv.core.sync
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -17,6 +20,9 @@ class TrialCodesTest {
         val closed = HashSet<String>()
         var offline = false
 
+        /** Appelé avant de lire ou d'écrire un fichier (son nom) : réseau lent. */
+        var slow: suspend (String) -> Unit = {}
+
         private fun check() {
             if (offline) throw IOException("hors ligne")
         }
@@ -27,11 +33,13 @@ class TrialCodesTest {
         }
 
         override suspend fun read(bin: String, name: String): ByteArray? {
+            slow(name)
             check()
             return bins[bin]?.get(name)
         }
 
         override suspend fun write(bin: String, name: String, bytes: ByteArray) {
+            slow(name)
             check()
             if (bin in closed) throw SyncBinClosedException()
             bins.getOrPut(bin) { HashMap() }[name] = bytes
@@ -82,6 +90,38 @@ class TrialCodesTest {
         // Une seule fois : ni une autre télé, ni la même ne peuvent le reprendre.
         assertEquals(TrialRedeem.AlreadyUsed, TrialCodes(relay).redeem(code.code))
         assertEquals(false, friend.stopped(code.code))
+    }
+
+    /** Écran quitté pendant la vérification : le code ne sert qu'une fois, il n'est jamais pris pour rien. */
+    @Test
+    fun `leaving in the middle either gives the playlist or leaves the code unused`() = runBlocking {
+        suspend fun redeemLeftDuring(file: String): Pair<TrialRedeem?, Map<String, ByteArray>> {
+            val relay = FakeRelay()
+            val code = TrialCodes(relay).create(playlist, day)
+            val reached = CompletableDeferred<Unit>()
+            relay.slow = { name ->
+                if (name == file) {
+                    reached.complete(Unit)
+                    repeat(3) { yield() }
+                }
+            }
+            var result: TrialRedeem? = null
+            val redeeming = launch { result = TrialCodes(relay).redeem(code.code) }
+            reached.await()
+            redeeming.cancel()
+            redeeming.join()
+            return result to relay.bins.getValue(TrialCodes.binOf(code.code))
+        }
+
+        // Quitté pendant la lecture de l'offre : code intact.
+        val (nothing, untouched) = redeemLeftDuring(TrialCodes.OFFER_FILE)
+        assertNull(nothing)
+        assertEquals(setOf(TrialCodes.OFFER_FILE), untouched.keys)
+
+        // Quitté pendant que la saisie s'enregistre : la playlist est bien rendue.
+        val (granted, taken) = redeemLeftDuring(TrialCodes.TAKEN_FILE)
+        assertEquals(playlist, (granted as TrialRedeem.Granted).playlist)
+        assertEquals(setOf(TrialCodes.TAKEN_FILE), taken.keys)
     }
 
     /** Playlist jointe au code par la télé qui prête : chiffrée, rendue à l'ami, retirée de la page à la saisie. */
