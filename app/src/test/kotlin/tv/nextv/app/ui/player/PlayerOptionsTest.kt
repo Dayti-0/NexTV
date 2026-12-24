@@ -207,4 +207,40 @@ class PlayerOptionsTest {
         // Le focus va toujours au format de l'image.
         assertEquals("Adapté à l’écran", focusedText())
     }
+
+    /** Programme en cours connu : l'arrêt après lui se choisit et se retire d'un appui. */
+    @Test
+    fun `the player can stop after the current programme`() {
+        var chosen by mutableStateOf(false)
+        compose.setContent {
+            NexTvTheme(ThemeStyle.NIGHT) {
+                PlayerOptionsPanel(
+                    visible = true,
+                    tracks = PlayerTracks(),
+                    aspect = AspectMode.FIT,
+                    isLive = true,
+                    infoVisible = false,
+                    onAudio = {},
+                    onSubtitles = {},
+                    onAspect = {},
+                    onPreviousChannel = {},
+                    onToggleInfo = {},
+                    onDismiss = {},
+                    onSleep = {},
+                    programmeEnd = "22:45",
+                    sleepAtProgrammeEnd = chosen,
+                    onSleepAtProgrammeEnd = { chosen = it },
+                )
+            }
+        }
+        compose.mainClock.advanceTimeBy(500)
+        compose.waitForIdle()
+        val row = "Arrêt après ce programme (fin à 22:45)"
+        repeat(15) { if (focusedText() != row) press(Key.DirectionDown) }
+        assertEquals(row, focusedText())
+        press(Key.DirectionCenter)
+        assertEquals(true, chosen)
+        press(Key.DirectionCenter)
+        assertEquals(false, chosen)
+    }
 }

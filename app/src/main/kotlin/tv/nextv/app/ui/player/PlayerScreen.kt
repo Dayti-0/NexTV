@@ -190,28 +190,11 @@ fun PlayerScreen(
     var optionsVisible by rememberSaveable { mutableStateOf(false) }
     // Arrêt programmé (options) : une minute avant, un message (OK continue) ; à l'heure, le lecteur se ferme et l'appli
     // passe derrière l'écran d'accueil de la télé, qui peut se mettre en veille.
-    val sleepStore = (androidx.compose.ui.platform.LocalContext.current.applicationContext as? tv.nextv.app.NexTvApplication)?.container?.sleepAt
-    val sleepAt by (sleepStore ?: remember { kotlinx.coroutines.flow.MutableStateFlow<Long?>(null) }).collectAsState()
-    var sleepLeft by remember { mutableStateOf<Long?>(null) }
-    val currentOnBack by rememberUpdatedState(onBack)
-    LaunchedEffect(sleepAt) {
-        val at = sleepAt
-        if (at == null) {
-            sleepLeft = null
-            return@LaunchedEffect
-        }
-        while (true) {
-            val left = at - System.currentTimeMillis()
-            if (left <= 0) {
-                sleepLeft = null
-                sleepStore?.value = null
-                activity?.moveTaskToBack(true)
-                currentOnBack()
-                break
-            }
-            sleepLeft = left.takeIf { it <= SLEEP_WARNING_MILLIS }
-            delay(1_000)
-        }
+    val sleepStore = viewModel.sleepAt
+    val sleepAt by sleepStore.collectAsState()
+    val sleepLeft = rememberSleepTimer(sleepStore) {
+        activity?.moveTaskToBack(true)
+        onBack()
     }
     // Moteur VLC (son ou vidéo que le lecteur de l'appli ne sait pas lire) : même écran, même commandes.
     val vlc by viewModel.vlcPlayback.collectAsStateWithLifecycle()
@@ -324,7 +307,7 @@ fun PlayerScreen(
             .onPreviewKeyEvent { event ->
                 // Arrêt programmé imminent : OK (ou toute touche de la croix) le retire, on continue à regarder.
                 if (sleepLeft != null && event.type == KeyEventType.KeyDown) {
-                    sleepStore?.value = null
+                    sleepStore.value = null
                     return@onPreviewKeyEvent true
                 }
                 if (menu.open || optionsVisible || state.resumePrompt != null || state.upNext != null) {
@@ -681,20 +664,7 @@ fun PlayerScreen(
             )
         }
 
-        sleepLeft?.let { left ->
-            Surface(
-                color = Color.Black.copy(alpha = 0.85f),
-                contentColor = Color.White,
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 32.dp),
-            ) {
-                Text(
-                    stringResource(R.string.player_sleep_warning, ((left + 999) / 1_000).toInt()),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
-                )
-            }
-        }
+        sleepLeft?.let { left -> SleepWarning(left, Modifier.align(Alignment.TopCenter)) }
 
         PlaybackInfoPanel(
             state = state,
@@ -702,9 +672,14 @@ fun PlayerScreen(
             modifier = Modifier.align(Alignment.TopEnd),
         )
 
+        val programmeEnd = programmeEndOf(state, now)
+        val programmeSleepAt = programmeEnd?.plus(PROGRAMME_END_MARGIN_MILLIS)
         PlayerOptionsPanel(
             sleepMinutes = sleepAt?.let { ((it - System.currentTimeMillis() + 59_999) / 60_000).toInt().coerceAtLeast(1) },
-            onSleep = sleepStore?.let { store -> { minutes: Int? -> store.value = minutes?.let { System.currentTimeMillis() + it * 60_000L } } },
+            onSleep = { minutes -> sleepStore.value = minutes?.let { System.currentTimeMillis() + it * 60_000L } },
+            programmeEnd = programmeEnd?.let(::timeOf),
+            sleepAtProgrammeEnd = isSleepAt(sleepAt, programmeSleepAt),
+            onSleepAtProgrammeEnd = { chosen -> sleepStore.value = programmeSleepAt.takeIf { chosen } },
             visible = optionsVisible && !menu.open,
             tracks = state.tracks,
             aspect = aspect,
@@ -902,6 +877,10 @@ fun PlayerOptionsPanel(
     sleepMinutes: Int? = null,
     /** Choix de l'arrêt programmé (minutes, `null` : désactivé) ; `null` : pas proposé. */
     onSleep: ((Int?) -> Unit)? = null,
+    /** Fin du programme en cours (« 22:45 »), proposée pour l'arrêt programmé ; `null` : inconnue. */
+    programmeEnd: String? = null,
+    sleepAtProgrammeEnd: Boolean = false,
+    onSleepAtProgrammeEnd: (Boolean) -> Unit = {},
     /** « Multi-écran » (direct) ; `null` : pas proposé. */
     onMultiView: (() -> Unit)? = null,
 ) {
@@ -1036,9 +1015,11 @@ fun PlayerOptionsPanel(
                             stringResource(R.string.player_sleep_in, formatDuration(sleepMinutes * 60_000L))
                         },
                         selected = sleepMinutes != null,
-                    ) {
-                        val next = SLEEP_CHOICES.firstOrNull { it > (sleepMinutes ?: 0) + 1 }
-                        choose(next)
+                    ) { choose(nextSleepMinutes(sleepMinutes)) }
+                    programmeEnd?.let { time ->
+                        OptionRow(stringResource(R.string.player_sleep_programme, time), selected = sleepAtProgrammeEnd) {
+                            onSleepAtProgrammeEnd(!sleepAtProgrammeEnd)
+                        }
                     }
                 }
                 OptionRow(stringResource(R.string.player_info_title), selected = infoVisible, onClick = onToggleInfo)
@@ -2123,9 +2104,3 @@ private fun adOpeningText(opening: AdOpening): String? = when (opening) {
     AdOpening.LOGO_AGAIN -> stringResource(R.string.player_info_ads_by_logo_again)
     AdOpening.SPOTS -> stringResource(R.string.player_info_ads_by_spots)
 }
-
-/** Arrêt programmé : message une minute avant. */
-private const val SLEEP_WARNING_MILLIS = 60_000L
-
-/** Durées proposées pour l'arrêt programmé, en minutes. */
-private val SLEEP_CHOICES = listOf(30, 60, 90, 120)

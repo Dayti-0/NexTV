@@ -215,6 +215,8 @@ class PlayerViewModel(
     /** Direct fermé en quittant l'écran (veille, autre application) : à rouvrir au retour. */
     private var reopenLiveOnStart = false
 
+    /** Arrêt programmé (options) : heure de l'arrêt, gardée d'une chaîne à l'autre. */
+    val sleepAt: MutableStateFlow<Long?> = container.sleepAt
 
     /** Qualité visée (réglage commun à toutes les chaînes), modifiable depuis les options. */
     val qualityTarget: StateFlow<QualityTarget> = container.settings.qualityTarget
