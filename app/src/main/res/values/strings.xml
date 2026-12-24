@@ -224,6 +224,8 @@
     <string name="mma_main_event_at">Combat principal vers %1$s · %2$s</string>
     <string name="mma_main_event_time">combat principal vers %1$s</string>
     <string name="mma_broadcaster">Sur %1$s</string>
+    <string name="mma_broadcaster_channels">Chaînes %1$s de la playlist</string>
+    <string name="mma_broadcaster_channels_to_try">Chaînes %1$s à essayer : le guide ne dit pas laquelle montre le combat</string>
     <string name="mma_winner">Vainqueur</string>
     <string name="mma_time_unknown">Heure à venir</string>
     <string name="mma_airings">Diffusions dans le guide</string>
@@ -1024,6 +1026,10 @@
     <plurals name="detail_rating">
         <item quantity="one">%1$s/10 (%2$s vote)</item>
         <item quantity="other">%1$s/10 (%2$s votes)</item>
+    </plurals>
+    <plurals name="mma_channels_to_try">
+        <item quantity="one">%1$d chaîne %2$s à essayer</item>
+        <item quantity="other">%1$d chaînes %2$s à essayer</item>
     </plurals>
     <plurals name="football_other_channels">
         <item quantity="one">+%d autre chaîne</item>

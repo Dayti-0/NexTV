@@ -4,6 +4,10 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.71
+- Combat Paul – Doumbè (section MMA) : toutes les chaînes DAZN françaises de votre playlist sont proposées, quel que soit leur nom (« DAZN EVENT 1 », « DAZN PPV 1 », « DAZN 1 »…), les chaînes d'événements d'abord. OK sur le combat ouvre sa fiche avec ces chaînes ; si le nom de l'une d'elles annonce le combat, OK la lance directement
+- Dans le lecteur, ▲ ▼ passe d'une chaîne DAZN à l'autre, et une chaîne qui ne montre rien laisse sa place à la suivante toute seule
+
 ## 3.0.70
 - Section MMA : le combat de Cédric Doumbè contre Jake Paul (boxe, jeudi 24 décembre à Dubaï) est affiché, avec les cinq combats de la carte principale. Soirée à 20:00, entrée de Doumbè sur le ring vers 23:00
 - Ce combat est vendu par DAZN en paiement à la séance et n'est annoncé par aucune chaîne du guide : la section l'indique, et OK ouvre la fiche du combat

@@ -128,6 +128,24 @@ class MmaCardsTest {
     }
 
     @Test
+    fun theChannelsOfTheBroadcasterAreOfferedWhenTheGuideSaysNothing() {
+        fun channel(id: Long) = tv.nextv.app.ui.guide.GuideChannel(id, "DAZN $id", null, null, emptyList())
+        val boxing = MmaEvent("extra", MmaPromotion.BOXING, "A vs. B", now + 3 * hour, null, emptyList(), broadcaster = "DAZN, en paiement")
+        val other = boxing.copy(id = "other", name = "C vs. D", startMillis = now + 30 * hour)
+        val found = mapOf("extra" to BroadcasterFound(listOf(channel(1), channel(2)), announced = false))
+        val (first, second) = mmaCards(listOf(boxing, other), emptyList(), now, broadcasters = found)
+        assertEquals(listOf(1L, 2L), first.channels.map { it.id })
+        assertEquals(true, first.channelsToTry)
+        // Soirée sans chaîne trouvée : rien d'inventé.
+        assertNull(second.channel)
+        assertEquals(false, second.channelsToTry)
+        // Nom d'une chaîne qui annonce le combat : plus rien à essayer.
+        val announced = mmaCards(listOf(boxing), emptyList(), now, broadcasters = mapOf("extra" to found.getValue("extra").copy(announced = true))).single()
+        assertEquals(1L, announced.channel?.id)
+        assertEquals(false, announced.channelsToTry)
+    }
+
+    @Test
     fun aDayOnlyEventPrefersItsEveningBroadcastToAMorningShow() {
         val utc = java.util.TimeZone.getDefault()
         java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Paris"))

@@ -1543,10 +1543,10 @@ fun ChannelMenu(
                                 length = CHIPS_EDGE,
                             ),
                     ) {
-                        // Matchs en direct : « ⚽ PSG – Roma · 2 – 2 ».
+                        // Matchs en direct : « ⚽ PSG – Roma · 2 – 2 », « 🥊 Jake Paul – Cédric Doumbè ».
                         items(matches, key = { "match:" + it.category.key }) { match ->
                             MenuChip(
-                                listOfNotNull("⚽ " + match.category.label, match.score, match.minute).joinToString("  ·  "),
+                                listOfNotNull(match.icon + " " + match.category.label, match.score, match.minute).joinToString("  ·  "),
                                 menu.category == match.category,
                             ) { onCategory(match.category) }
                         }
