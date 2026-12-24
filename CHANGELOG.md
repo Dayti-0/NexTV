@@ -4,6 +4,10 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.73
+- Combat Paul – Doumbè (section MMA) : quand plusieurs chaînes l'annoncent dans leur nom, celle du combat s'ouvre, et non plus celle des combats préliminaires de l'après-midi (sur Atlas : « DAZN FR 10 » au lieu de « DAZN FR 01 »). Les chaînes qui annoncent un autre match, la pesée ou la conférence de presse ne sont plus proposées
+- Si aucune des chaînes qui annoncent le combat ne montre d'image (avant l'heure), NixTV revient sur celle du combat et la rouvre toutes les minutes, jusqu'à ce qu'elle commence. ▲ ▼ : les autres chaînes DAZN
+
 ## 3.0.72
 - Écran « Cette chaîne est momentanément indisponible » du fournisseur : il est maintenant reconnu même quand son fond bouge (en 9 secondes environ la première fois, puis en 2 secondes sur les autres chaînes). NixTV essaie une autre version de la chaîne
 - Match ou combat ouvert depuis Foot ou MMA : si la chaîne est sur cet écran, la suivante s'ouvre toute seule, jusqu'à en trouver une qui diffuse. ▲ ▼ : la recherche continue dans le même sens. Pour rester sur une chaîne quittée ainsi, y revenir aussitôt

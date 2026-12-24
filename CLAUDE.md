@@ -301,6 +301,11 @@ Commandes :
   puis EVENT / PPV, chaînes ordinaires, autres compétitions ; sans pays : gardées après ; étrangères : écartées. Une chaîne
   annonce le combat (`MmaCard.announced`) : OK l'ouvre ; sinon (`channelsToTry`) OK ouvre la fiche, rangée de toutes les
   chaînes. Le lecteur les reçoit par `pendingMatch` (`MmaViewModel.prepareChannels`), comme celles d'un match de foot.
+  3.0.73 (vraie liste Atlas du 24/12/2026 : « DAZN FR 01| … : combats préliminaires », ouverte à la place de « DAZN FR 10| … »,
+  parmi une centaine de DAZN) : le combat, puis ses préliminaires, puis les chaînes d'une autre langue qui l'annoncent ; pesée,
+  conférence, rediffusion et autre match écrits dans le nom : écartés. `Found.searched` (`MenuMatch.searchedIds`) : seules
+  chaînes essayées toutes seules par le lecteur (celles qui annoncent le combat ; sans annonce, EVENT, PPV et ordinaires) ;
+  les autres par ▲ ▼, et la recherche part alors de là.
 - Identifiant de guide (`tvg-id`) recopié par erreur par le fournisseur (0.2.207, `ChannelNames.contradicts`, appelé par
   `EpgImporter.match`) : ignoré quand le nom n'a ni numéro ni vrai mot en commun avec la chaîne du guide (noms de groupe
   « RMC », « Canal+ »… ne comptent pas ; noms collés acceptés). Mesuré sur la vraie playlist le 20/11/2026 : 7 refus sur
@@ -549,7 +554,9 @@ Commandes :
   autre version (`QualitySwitcher.onWaitingScreen`, pas réessayée avant 1 h ; notée en panne 12 h quand une autre bouge), puis
   chaîne suivante du match (après deux versions) dans le sens du dernier ▲ ▼ ; toutes sur un écran : celle qui a le sien
   propre, sinon celle choisie au départ, et on y reste (`stayOnWaitingScreen`), comme sur une chaîne où l'utilisateur
-  revient. Infos de lecture › « Image » : `UNREADABLE` si l'appareil ne donne pas d'image (`PixelCopy`). Essais :
+  revient. 3.0.73 : celle dont le nom annonce le combat d'abord (`MenuMatch.announcedId`) ; tant qu'on reste sur l'écran, flux
+  rouvert toutes les minutes (`reopenWaitingScreen`) dans un match, sur une chaîne d'évènement (`LiveVariants.eventSlot`) ou
+  sur l'écran connu du fournisseur, jamais sur une radio à l'image fixe. Infos de lecture › « Image » : `UNREADABLE` si l'appareil ne donne pas d'image (`PixelCopy`). Essais :
   `StillPictureTest`, `QualitySwitcherTest`, `PlayerViewModelTest` (« WaitingScreen »).
 - VPN (3.0.60) : `Vpn.isVpnApp` écarte les applis qui déclarent un service VPN sans en être (IPTV Smarters et copies : ATLASPRO ONTV,
   KING365TV BOX V4 vues le 9/12/2026) : mot « vpn » (ou WireGuard, WARP…) dans le nom ou le paquet, ou paquet connu

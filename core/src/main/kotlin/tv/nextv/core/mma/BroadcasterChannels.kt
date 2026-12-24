@@ -13,21 +13,41 @@ import tv.nextv.core.football.FootballText
 object BroadcasterChannels {
 
     /**
-     * Chaînes françaises du diffuseur de [event] parmi [channels] : d'abord celles dont le nom annonce le combat, puis les
-     * chaînes « événement » (EVENT, PPV), les chaînes ordinaires (« DAZN 1 »), enfin celles d'une autre compétition
-     * (« DAZN LALIGA 2 ») ; dans l'ordre de leurs numéros. Une chaîne sans aucun pays (ni dans son nom, ni dans sa
-     * catégorie) est gardée, après les françaises du même genre ; celles d'un autre pays sont écartées. Une chaîne sans le
-     * nom du diffuseur compte aussi si son nom annonce le combat, ou si elle n'a qu'un numéro dans une catégorie du
-     * diffuseur (« EVENT 3 » dans « FR DAZN »).
+     * Chaînes d'une soirée, la plus probable d'abord.
+     *
+     * @property searched celles où le combat peut être : le lecteur les essaie tout seul quand l'une ne montre rien. Celles dont
+     * le nom l'annonce, s'il y en a ; sinon toutes, sauf celles d'une autre compétition.
+     * @property announced le nom de la première annonce le combat : c'est elle qui le diffuse.
+     */
+    class Found<T>(val channels: List<T>, val searched: List<T>, val announced: Boolean)
+
+    /**
+     * Chaînes françaises du diffuseur de [event] parmi [channels] : d'abord celle dont le nom annonce le combat, puis celles
+     * de ses préliminaires (« DAZN FR 01| Cedric Doumbè vs. Jake Paul : combats préliminaires », ouverte à la place de « DAZN
+     * FR 10| Cedric Doumbè vs. Jake Paul » sur la liste d'Atlas du 24/12/2026), celles d'une autre langue qui l'annoncent, les
+     * chaînes « événement » (EVENT, PPV), les chaînes ordinaires (« DAZN 1 »), enfin celles d'une autre compétition (« DAZN
+     * LALIGA 2 ») ; dans l'ordre de leurs numéros. Une chaîne sans aucun pays (ni dans son nom, ni dans sa catégorie) est
+     * gardée, après les françaises du même genre ; celles d'un autre pays sont écartées. Une chaîne sans le nom du diffuseur
+     * compte aussi si son nom annonce le combat, ou si elle n'a qu'un numéro dans une catégorie du diffuseur (« EVENT 3 »
+     * dans « FR DAZN »).
+     *
+     * Écartées : celles dont le nom annonce un autre match (« DAZN FR 14| Venise vs. Sassuolo »), ou la pesée, la conférence de
+     * presse ou la rediffusion du combat ; et, quand une chaîne l'annonce, celles d'une autre compétition.
      *
      * @param name nom tel que la playlist l'écrit ; [group] : sa catégorie ; [french] : dite française par le rangement.
      */
-    fun <T> order(channels: List<T>, event: MmaEvent, name: (T) -> String, group: (T) -> String?, french: (T) -> Boolean): List<T> {
-        val broadcaster = event.broadcasterName?.let(FootballText::fold) ?: return emptyList()
+    fun <T> find(channels: List<T>, event: MmaEvent, name: (T) -> String, group: (T) -> String?, french: (T) -> Boolean): Found<T> {
+        val broadcaster = event.broadcasterName?.let(FootballText::fold) ?: return Found(emptyList(), emptyList(), announced = false)
         val reader = Reader(broadcaster, surnames(event))
-        return channels.mapNotNull { channel -> reader.rank(channel, name(channel), group(channel).orEmpty(), french(channel)) }
+        val ranked = channels.mapNotNull { channel -> reader.rank(channel, name(channel), group(channel).orEmpty(), french(channel)) }
             .sortedWith(compareBy({ it.kind }, { it.language }, { it.number }))
-            .map { it.channel }
+        val announced = ranked.any { it.kind == ANNOUNCED }
+        val kept = if (announced) ranked.filter { it.kind != OTHER_PROGRAMME } else ranked
+        return Found(
+            channels = kept.map { it.channel },
+            searched = kept.filter { if (announced) it.kind <= ANNOUNCED_ABROAD else it.kind != OTHER_PROGRAMME }.map { it.channel },
+            announced = announced,
+        )
     }
 
     /** Le nom [name] d'une chaîne annonce le combat principal de [event] : c'est elle qui le diffuse. */
@@ -72,14 +92,18 @@ object BroadcasterChannels {
             if (language == FOREIGN) return null
             val rest = rest(words)
             val kind = when {
-                announced -> ANNOUNCED
+                announced && ASIDE.containsMatchIn(text) -> return null
+                announced && language != FRENCH -> ANNOUNCED_ABROAD
+                announced -> if (PRELIMS.containsMatchIn(text)) PRELIMINARY else ANNOUNCED
                 rest.isEmpty() -> ORDINARY
                 rest.all { it in EVENT_WORDS } -> EVENT
-                named -> OTHER_PROGRAMME
+                named && !OTHER_MATCH.containsMatchIn(text) -> OTHER_PROGRAMME
                 else -> return null
             }
             val number = if (named) numberAfter.find(text)?.groupValues?.get(1)?.toIntOrNull() else words.firstNotNullOfOrNull { it.toIntOrNull() }
-            return Ranked(channel, kind, language, number ?: if (kind == OTHER_PROGRAMME) Int.MAX_VALUE else 0)
+            // Le diffuseur d'abord : « DAZN FR 01 » avant « PRIME FR 01 » pour les mêmes préliminaires.
+            val outside = if (announced && !named) OUTSIDE_BROADCASTER else 0
+            return Ranked(channel, kind, language, outside + (number ?: if (kind == OTHER_PROGRAMME) Int.MAX_VALUE else 0))
         }
 
         /** Catégorie du diffuseur seul (« FR DAZN », « DAZN PPV »), pas une catégorie mêlée (« DAZN DISNEY+ »). */
@@ -97,7 +121,7 @@ object BroadcasterChannels {
             words.any { it in OTHER_COUNTRIES } -> FOREIGN
             group.any { it in FRENCH_WORDS } -> FRENCH
             group.firstOrNull() in COUNTRY_CODES || group.any { it in OTHER_COUNTRIES } -> FOREIGN
-            french -> FRENCH
+            french -> LIKELY_FRENCH
             else -> UNKNOWN
         }
     }
@@ -108,13 +132,34 @@ object BroadcasterChannels {
     private const val DISTINCTIVE_LENGTH = 6
 
     private const val ANNOUNCED = 0
-    private const val EVENT = 1
-    private const val ORDINARY = 2
-    private const val OTHER_PROGRAMME = 3
+    private const val PRELIMINARY = 1
+
+    /** Annoncé par une chaîne qui ne se dit pas française (« LIVE EVENT 01 - 7:30am Paul v Doumbe »). */
+    private const val ANNOUNCED_ABROAD = 2
+    private const val EVENT = 3
+    private const val ORDINARY = 4
+    private const val OTHER_PROGRAMME = 5
 
     private const val FRENCH = 0
-    private const val UNKNOWN = 1
-    private const val FOREIGN = 2
+
+    /** Sans pays dans son nom ni sa catégorie, mais dite française par le rangement des chaînes. */
+    private const val LIKELY_FRENCH = 1
+    private const val UNKNOWN = 2
+    private const val FOREIGN = 3
+
+    private const val OUTSIDE_BROADCASTER = 1_000
+
+    /** Combats d'avant la carte principale, dans les langues des chaînes DAZN et Prime Video. */
+    private val PRELIMS = Regex("""\b(?:pre-?lim[a-z]*|undercard|avant-combats?)\b""")
+
+    /** Autour du combat, mais pas lui. */
+    private val ASIDE = Regex(
+        """\b(?:conference|conferencia|conferenza|persconferentie|pressekonferenz|weigh|weigh-?ins?|pesee|pesaje|pesagem|wiegen|workout|""" +
+            """entrainement|face-?off|countdown|replay|rediffusion|redif|resume|highlights|docu[a-z]*)\b""",
+    )
+
+    /** Autre rencontre écrite dans le nom : « Venise vs. Sassuolo », « Texans @ Eagles ». */
+    private val OTHER_MATCH = Regex("""\p{L}.* (?:vs?\.?|@) .*\p{L}""")
 
     private val NON_WORD = Regex("""[^\p{L}\p{Nd}]+""")
 

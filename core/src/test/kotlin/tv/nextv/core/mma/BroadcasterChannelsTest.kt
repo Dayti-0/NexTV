@@ -13,14 +13,16 @@ class BroadcasterChannelsTest {
 
     private val event = MmaExtraEvents.at(0).single { it.id == "extra-paul-doumbe" }
 
-    private fun order(vararg channels: Channel): List<String> =
-        BroadcasterChannels.order(channels.toList(), event, { it.name }, { it.group }, { it.french }).map { it.name }
+    private fun find(vararg channels: Channel, event: MmaEvent = this.event) =
+        BroadcasterChannels.find(channels.toList(), event, { it.name }, { it.group }, { it.french })
+
+    private fun order(vararg channels: Channel): List<String> = find(*channels).channels.map { it.name }
 
     @Test
     fun theBroadcasterIsItsNameAlone() {
         assertEquals("DAZN", event.broadcasterName)
         assertEquals(null, event.copy(broadcaster = null).broadcasterName)
-        assertEquals(emptyList<String>(), BroadcasterChannels.order(listOf(Channel("|FR| DAZN 1")), event.copy(broadcaster = null), { it.name }, { it.group }, { it.french }).map { it.name })
+        assertEquals(emptyList<Channel>(), find(Channel("|FR| DAZN 1"), event = event.copy(broadcaster = null)).channels)
     }
 
     @Test
@@ -102,12 +104,7 @@ class BroadcasterChannelsTest {
         // Atlas : le programme du moment écrit dans le nom, dans une catégorie « DAZN FRANCE ».
         val group = "DAZN FRANCE"
         assertEquals(
-            listOf(
-                "DAZN FR 07| Jake Paul vs. Cédric Doumbè | Boxing (2026-12-24 20:00:00)",
-                "DAZN PPV 1 FHD",
-                "DAZN FR 03| No Event",
-                "DAZN FR 14|  Venise vs. Sassuolo | Serie A Enilive (2026-12-07 18:30:00)",
-            ),
+            listOf("DAZN FR 07| Jake Paul vs. Cédric Doumbè | Boxing (2026-12-24 20:00:00)", "DAZN PPV 1 FHD", "DAZN FR 03| No Event"),
             order(
                 Channel("DAZN FR 14|  Venise vs. Sassuolo | Serie A Enilive (2026-12-07 18:30:00)", group),
                 Channel("DAZN FR 03| No Event", group),
@@ -115,6 +112,46 @@ class BroadcasterChannelsTest {
                 Channel("DAZN FR 07| Jake Paul vs. Cédric Doumbè | Boxing (2026-12-24 20:00:00)", group),
             ),
         )
+    }
+
+    /**
+     * Noms de la playlist Atlas le soir du combat (24/12/2026) : « DAZN FR 01 », ses préliminaires de l'après-midi, était ouverte
+     * à la place de « DAZN FR 10 » et montrait « Cette chaîne est momentanément indisponible ».
+     */
+    @Test
+    fun theMainCardComesBeforeThePreliminaries() {
+        val channels = arrayOf(
+            Channel("DAZN FR 01|  Cedric Doumbè vs. Jake Paul : combats préliminaires | Paul vs. Doumbe (2026-12-24 14:00:00)", "DAZN FRANCE", true),
+            Channel("DAZN FR 02|  US Comoé vs. RC Kadiogo | Ligue 1 - Burkina Faso (2026-12-24 16:30:00)", "DAZN FRANCE", true),
+            Channel("DAZN FR 10|  Cedric Doumbè vs. Jake Paul | Paul vs. Doumbe (2026-12-24 20:00:00)", "DAZN FRANCE", true),
+            Channel("DAZN FR 13|  Texans @ Eagles | NFL Game Pass (2026-12-25 02:15:00)", "DAZN FRANCE", true),
+            Channel("DAZN | LIGUE1+ 3", "DAZN FRANCE", true),
+            Channel("DAZN FR+ 2", "DAZN FRANCE", true),
+            Channel("DAZN EVENT 2", "SPORT FR", true),
+            Channel("DAZN EVENT 1", "SPORT FR", true),
+            Channel("PRIME FR 02|  Jake Paul vs. Cédric Doumbé: Prelims (2026-12-24 12:58:00)", "PRIME SPORTS FRANCE", true),
+            Channel("LIVE EVENT 01 - 7:30am Paul v Doumbe", "PPV", true),
+            Channel("LIVE EVENT 02 - NO EVENT", "PPV", true),
+            Channel("DAZN ES 02|  Jake Paul vs. Doumbe | Most Valuable Promotions (2026-12-24 19:00:00)", "SPAIN"),
+            Channel("DAZN BE 100|  Jake Paul vs. Doumbe: Pesée | Paul vs. Doumbe (fr) (2026-12-23 14:00:00)", "BELGIUM"),
+            Channel("DAZN FR 40|  Jake Paul vs. Doumbe: Conférence de Presse | Paul vs. Doumbe (2026-12-22 14:00:00)", "DAZN FRANCE", true),
+            Channel("DAZN FR 41|  Cedric Doumbè vs. Jake Paul (Rediffusion) | Paul vs. Doumbe (2026-12-25 10:00:00)", "DAZN FRANCE", true),
+        )
+        val found = find(*channels)
+        assertEquals(
+            listOf("DAZN FR 10", "DAZN FR 01", "PRIME FR 02", "LIVE EVENT 01 - 7:30am Paul v Doumbe", "DAZN EVENT 1", "DAZN EVENT 2", "DAZN FR+ 2"),
+            found.channels.map { it.name.substringBefore('|') },
+        )
+        assertTrue(found.announced)
+        // Le lecteur n'essaie tout seul que celles qui annoncent le combat, jamais un match du championnat du Burkina Faso.
+        assertEquals(4, found.searched.size)
+        assertEquals(found.channels.take(4), found.searched)
+        // Seuls les préliminaires sont annoncés : la chaîne du combat n'est pas connue, les événements sont essayés aussi.
+        val unknown = find(*channels.filterNot { it.name.startsWith("DAZN FR 10") }.toTypedArray())
+        assertFalse(unknown.announced)
+        assertEquals("DAZN FR 01", unknown.channels.first().name.substringBefore('|'))
+        assertTrue(unknown.searched.any { it.name == "DAZN EVENT 1" })
+        assertFalse(unknown.searched.any { "LIGUE1" in it.name })
     }
 
     @Test

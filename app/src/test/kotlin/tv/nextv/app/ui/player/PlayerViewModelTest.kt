@@ -28,6 +28,7 @@ import tv.nextv.core.model.ContentKind
 import tv.nextv.core.model.SourceLocation
 import tv.nextv.core.model.StreamDescriptor
 import tv.nextv.core.repository.SourceInput
+import tv.nextv.core.stream.StillPicture
 
 /**
  * Écran du lecteur, de son ouverture à sa fermeture : il doit s'ouvrir sur un film comme sur une chaîne (une
@@ -1240,13 +1241,16 @@ class PlayerViewModelTest {
 
     /**
      * [seconds] secondes de lecture, une image par seconde ([image] : la chaîne à l'écran et la seconde), jusqu'à ce que [until] soit
-     * vrai. Les flux des essais ne démarrent jamais : ils sont tenus pour lus, sinon une chaîne d'un match est quittée au bout de 10 s.
+     * vrai. Les flux des essais ne démarrent jamais : ils sont tenus pour lus, sinon une chaîne d'un match est quittée au bout de 10 s
+     * et un direct figé est rouvert au bout de 20 s.
      */
     private fun watch(viewModel: PlayerViewModel, seconds: Int, until: () -> Boolean = { false }, image: (String?, Int) -> ByteArray): Int {
         val retries = PlayerViewModel::class.java.getDeclaredField("liveRetries").apply { isAccessible = true }.get(viewModel) as LiveRetries
+        val stall = PlayerViewModel::class.java.getDeclaredField("liveStall").apply { isAccessible = true }.get(viewModel) as LiveStallWatch
         for (passed in 0 until seconds) {
             if (until()) return passed
             retries.playing()
+            stall.reset()
             second++
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
             if (viewModel.framesWanted) viewModel.onVideoFrame(image(viewModel.state.value.channelName, second))
@@ -1352,6 +1356,83 @@ class PlayerViewModelTest {
         assertEquals("DAZN LALIGA 2", name())
         store.clear()
         idle()
+    }
+
+    /**
+     * Playlist Atlas, 24/12/2026 : seules les chaînes qui annoncent le combat sont essayées toutes seules, pas les autres DAZN (un
+     * autre match peut y jouer). Rien avant l'heure : on attend sur celle du combat, même si les préliminaires ont leur propre
+     * écran. Elle est rouverte de temps en temps, le fournisseur envoyant son écran pour toute la connexion.
+     */
+    @Test
+    fun theSearchEndsOnTheChannelThatAnnouncesTheFightAndReopensIt() {
+        val (all, ids) = matchPlaylist(firstUrl = silentUrl(0))
+        val (fight, prelims) = ids.values.toList()
+        val (viewModel, store) = openMatch(all.copy(searchedIds = listOf(fight, prelims), announcedId = fight), fight)
+        fun name() = viewModel.state.value.channelName
+        fun picture() = viewModel.state.value.picture
+        val before = { channel: String?, second: Int -> waitingScreen(second, shift = if (channel == "DAZN LALIGA 2") -70 else 0) }
+        val seen = LinkedHashSet<String?>()
+        watch(viewModel, 40, { seen += name(); seen.size > 1 && name() == "DAZN PPV 1" }, before)
+        assertEquals(listOf("DAZN PPV 1", "DAZN LALIGA 2"), seen.toList())
+        assertEquals("DAZN PPV 1", name())
+        watch(viewModel, 6, image = before)
+        assertEquals(StillPicture.Status.WAITING_SCREEN, picture())
+        val waited = watch(viewModel, 90, { picture() == StillPicture.Status.WATCHING }, before)
+        assertTrue("rouverte après $waited s", waited in 45..60)
+        assertEquals("DAZN PPV 1", name())
+        // Le combat a commencé : plus rien n'est rouvert.
+        watch(viewModel, 4) { _, second -> television(second) }
+        assertEquals(StillPicture.Status.MOVING, picture())
+        assertEquals(80, watch(viewModel, 80, { picture() != StillPicture.Status.MOVING }) { _, second -> television(second) })
+        assertEquals("DAZN PPV 1", name())
+        store.clear()
+        idle()
+    }
+
+    /** Il va voir ailleurs (▲ ▼) : la recherche continue à partir de là, sans le ramener tout de suite à la chaîne du combat. */
+    @Test
+    fun zappingOutOfTheAnnouncedChannelsSearchesFromThere() {
+        val (all, ids) = matchPlaylist(firstUrl = silentUrl(0))
+        val fight = ids.values.first()
+        val (viewModel, store) = openMatch(all.copy(searchedIds = listOf(fight), announcedId = fight), fight)
+        fun name() = viewModel.state.value.channelName
+        val images = { channel: String?, second: Int -> if (channel == "ESPN Deportes") television(second) else waitingScreen(second) }
+        // Seule chaîne à annoncer le combat : on y reste, malgré son écran d'attente.
+        watch(viewModel, 20, image = images)
+        assertEquals("DAZN PPV 1", name())
+        viewModel.zap(1)
+        awaitOtherChannel(viewModel, "DAZN PPV 1")
+        assertEquals("DAZN LALIGA 2", name())
+        watch(viewModel, 20, { name() != "DAZN LALIGA 2" }, images)
+        assertEquals("ESPN Deportes", name())
+        store.clear()
+        idle()
+    }
+
+    /** Hors de la page MMA : une chaîne d'évènement est rouverte aussi, jamais une chaîne à l'image fixe (radio). */
+    @Test
+    fun onlyAnEventChannelIsReopenedOutsideAMatch() {
+        val names = listOf("DAZN FR 10|  Cedric Doumbè vs. Jake Paul | Paul vs. Doumbe (2026-12-24 20:00:00)", "NOSTALGIE")
+        val sourceId = runBlocking { container.sourceRepository.add(SourceInput(name = "Atlas", location = SourceLocation.Remote("http://127.0.0.1:9/event.m3u"))) }
+        val channels = names.mapIndexed { n, name ->
+            Channel(position = n, name = name, stream = StreamDescriptor(silentUrl(320 + n)), kind = ContentKind.LIVE, title = name, variantKey = "event test $n")
+        }
+        runBlocking { container.playlistStore.replaceChannels(sourceId, channels) }
+        for ((n, reopened) in listOf(0 to true, 1 to false)) {
+            val id = runBlocking { container.channelDao.variants(sourceId, "event test $n") }.single().id
+            val (viewModel, store) = open(id)
+            viewModel.onStart()
+            idle()
+            // Chacune son écran : le même sur ces deux chaînes serait celui du fournisseur, rouvert partout.
+            watch(viewModel, 15) { _, second -> waitingScreen(second, shift = -70 * n) }
+            assertEquals(names[n], StillPicture.Status.WAITING_SCREEN, viewModel.state.value.picture)
+            val waited = watch(viewModel, 80, { viewModel.state.value.picture == StillPicture.Status.WATCHING }) { _, second ->
+                waitingScreen(second, shift = -70 * n)
+            }
+            assertEquals("${names[n]} : $waited s", reopened, waited < 80)
+            store.clear()
+            idle()
+        }
     }
 
     /** Dernière chaîne du match en panne, les autres sur un écran d'attente : retour à celle choisie, sans message d'erreur. */
