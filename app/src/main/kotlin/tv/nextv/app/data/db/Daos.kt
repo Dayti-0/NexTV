@@ -276,6 +276,25 @@ internal val PAGE_CHANNELS: String = numberParameters(
     PAGE_CHANNELS_PARAMETERS,
 )
 
+/** Numéro de la copie d'une ligne dans la playlist réunie `:listId` (même calcul que [CombinedPlaylists.copyId]). */
+private const val COPY_ID = "-(id * 1000 + :listId % 1000)"
+
+/** Colonnes copiées telles quelles : toutes, sauf le numéro, la playlist, les places et la chaîne du guide (chaque liste a les siennes). */
+private const val COPIED_COLUMNS =
+    "name, groupTitle, logoUrl, tvgId, tvgName, channelNumber, streamUrl, streamHeaders, streamFormat, streamSupport, streamIssues, " +
+        "kind, title, variantKey, quality, year, seriesName, season, episode, qualityRank, isPrimary, variantCount, itemKey, catchupDays, " +
+        "audio, theme, listGroup, niceTitle, baseTitle, french"
+
+/**
+ * Copie de lignes de la playlist `:origin` dans la playlist réunie `:listId`, leurs places décalées de `:offset` ; suit la
+ * condition qui les choisit. Une ligne déjà copiée reste telle quelle. Une nouvelle colonne de [ChannelEntity] doit être ajoutée
+ * à [COPIED_COLUMNS] (vérifié par CombinedPlaylistsStoreTest).
+ */
+private const val COPY_ROWS =
+    "INSERT OR IGNORE INTO channels (id, sourceId, originId, position, listOrder, lineup, $COPIED_COLUMNS) " +
+        "SELECT $COPY_ID, :listId, sourceId, position + :offset, listOrder + :offset, lineup + :offset, $COPIED_COLUMNS " +
+        "FROM channels WHERE sourceId = :origin"
+
 /**
  * Texte recherché tel qu'il est écrit dans les clés des titres ([ItemKeys.normalize]) : minuscules, sans
  * accents, mots séparés par une espace. Ne contient ni `%` ni `_` (rien à échapper pour LIKE).
@@ -401,6 +420,8 @@ data class MovieVersionRow(
     val quality: String?,
     val streamUrl: String,
     val isPrimary: Boolean,
+    /** Playlists réunies : fournisseur de cette copie ([ChannelEntity.originId]). */
+    val originId: Long = 0,
 )
 
 /** Série (regroupement de ses épisodes). [id] : premier épisode. */
@@ -425,6 +446,8 @@ data class EpisodeRow(
     val streamSupport: String,
     /** Adresse du flux (identifiant de l'épisode sur un serveur Xtream : sa durée y est connue). */
     val streamUrl: String = "",
+    /** Playlists réunies : fournisseur de cet épisode ([ChannelEntity.originId]). */
+    val originId: Long = 0,
 )
 
 /** Programme de la grille du guide : tout sauf la description, lue à la demande ([ProgrammeDao.description]). */
@@ -461,7 +484,52 @@ data class LineupRow(
     val groupTitle: String?,
     val variantKey: String,
     val itemKey: String,
+    /** Playlists réunies : celle d'où elle vient ([ChannelEntity.originId]). Chacune est rangée d'après ses propres catégories. */
+    val originId: Long = 0,
 )
+
+/** Chaîne en direct d'une playlist à réunir à d'autres : ce qui décide de sa clé et de sa place ([CombinedPlaylists.live]). */
+data class LiveToCombineRow(
+    val id: Long,
+    val position: Int,
+    val name: String,
+    val title: String,
+    val baseTitle: String?,
+    val groupTitle: String?,
+    val variantKey: String,
+    val itemKey: String,
+    val qualityRank: Int,
+    val audio: Int,
+    val logoUrl: String?,
+)
+
+/** Clé d'un film ou d'une série, avec la première et la dernière place de ses lignes : de quelles playlists réunies elles viennent. */
+data class KeySpanRow(val itemKey: String, val lowest: Int, val highest: Int)
+
+/** Copie d'un film : ce qui dit laquelle afficher ([MovieCopies.best]). */
+data class CopyRow(
+    val id: Long,
+    val itemKey: String,
+    val name: String,
+    val title: String,
+    val quality: String?,
+    val streamSupport: String,
+    val position: Int,
+    val isPrimary: Boolean,
+    val variantCount: Int,
+)
+
+/** Épisode qui représente sa série dans les listes, avec le nombre d'épisodes de sa playlist. */
+data class SeriesHeadRow(val id: Long, val itemKey: String, val position: Int, val isPrimary: Boolean, val variantCount: Int)
+
+/** Playlist réunie qui a une série, et le décalage de ses places dans la liste ([ChannelDao.loadEpisodes]). */
+data class SeriesPartRow(val originId: Long, val positionOffset: Int)
+
+/** Ligne affichée (ou non) pour son film ou sa série, et nombre de copies ou d'épisodes. */
+data class PrimaryUpdate(val id: Long, val isPrimary: Boolean, val variantCount: Int)
+
+/** Chaîne du guide d'une ligne. */
+data class GuideOfRow(val id: Long, val epgChannelId: String)
 
 /** Chaîne visible associée au guide (section Foot). */
 data class EpgChannelRow(val epgChannelId: String?, val id: Long, val name: String, val title: String, val logoUrl: String?)
@@ -485,10 +553,21 @@ data class EventChannelRow(
     val hasGuide: Boolean,
     /** Adresse du flux : son identifiant Xtream sert à lire le guide du fournisseur. */
     val streamUrl: String = "",
+    /** Playlists réunies : fournisseur de la chaîne ([ChannelEntity.originId]). */
+    val originId: Long = 0,
 )
 
 /** Version d'une chaîne : qualité, et son annoncé par le nom ([audio] : 2 double audio, 1 Dolby Digital, 0 sinon). */
-data class VariantRow(val id: Long, val quality: String?, val position: Int, val streamSupport: String, val audio: Int = 0, val streamUrl: String = "")
+data class VariantRow(
+    val id: Long,
+    val quality: String?,
+    val position: Int,
+    val streamSupport: String,
+    val audio: Int = 0,
+    val streamUrl: String = "",
+    /** Playlists réunies : fournisseur de cette version ([ChannelEntity.originId]). */
+    val originId: Long = 0,
+)
 
 /** Version d'une chaîne associée au guide (« L'essentiel », « Ce soir » : une ligne par chaîne du guide). */
 data class GuideVersionRow(
@@ -533,6 +612,131 @@ interface ChannelDao {
     @Query("SELECT tvgId, name, epgChannelId FROM channels WHERE sourceId = :sourceId AND epgChannelId IS NOT NULL")
     suspend fun epgAssignments(sourceId: Long): List<EpgAssignmentRow>
 
+    /*
+     * Playlists réunies (« King + Atlas ») : leurs lignes sont des copies de celles de chaque playlist, refaites d'un bloc par
+     * RoomPlaylistStore.assemble. Numéro d'une copie : négatif, tiré de celui de la ligne copiée ([COPY_ID]), donc le même d'une
+     * fois à l'autre tant que la ligne garde le sien, et jamais celui d'une ligne ordinaire.
+     */
+
+    /** Chaînes en direct d'une playlist. */
+    @Query(
+        "SELECT id, position, name, title, baseTitle, groupTitle, variantKey, itemKey, qualityRank, audio, logoUrl FROM channels " +
+            "WHERE sourceId = :sourceId AND kind = 'LIVE'",
+    )
+    suspend fun liveToCombine(sourceId: Long): List<LiveToCombineRow>
+
+    /** Lignes [ids], entières (au plus quelques centaines). */
+    @Query("SELECT * FROM channels WHERE id IN (:ids)")
+    suspend fun byIds(ids: List<Long>): List<ChannelEntity>
+
+    /**
+     * Copie dans la playlist réunie [listId] les films de la playlist [origin] aux places [from] à [until] (non compris), et un
+     * épisode par série : celui qui la représente dans les listes. Les autres sont copiés à l'ouverture de la série
+     * ([copyEpisodes]) : ils font presque toute la taille d'une playlist.
+     */
+    @Query("$COPY_ROWS AND position >= :from AND position < :until AND (kind = 'MOVIE' OR (kind = 'SERIES' AND isPrimary = 1))")
+    suspend fun copyTitles(listId: Long, origin: Long, offset: Int, from: Int, until: Int)
+
+    /** Copie dans la playlist réunie [listId] les épisodes des séries [itemKeys] de la playlist [origin] qui n'y sont pas déjà. */
+    @Query("$COPY_ROWS AND kind = 'SERIES' AND itemKey IN (:itemKeys)")
+    suspend fun copyEpisodes(listId: Long, origin: Long, offset: Int, itemKeys: List<String>)
+
+    /**
+     * Playlists réunies qui ont la série [itemKey] et dont tous les épisodes ne sont pas dans la liste, avec le décalage de leurs
+     * places ; vide pour une playlist ordinaire.
+     */
+    @Query(
+        """
+        SELECT c.originId, MIN(c.position) / ${CombinedPlaylists.BLOCK} * ${CombinedPlaylists.BLOCK} AS positionOffset FROM channels c
+        WHERE c.sourceId = :sourceId AND c.kind = 'SERIES' AND c.itemKey = :itemKey AND c.originId != 0
+        GROUP BY c.originId
+        HAVING COUNT(*) < (SELECT COUNT(*) FROM channels o WHERE o.sourceId = c.originId AND o.kind = 'SERIES' AND o.itemKey = :itemKey)
+        """,
+    )
+    suspend fun missingEpisodes(sourceId: Long, itemKey: String): List<SeriesPartRow>
+
+    /**
+     * Playlists réunies : les épisodes de la série [itemKey] y sont copiés, s'ils n'y sont pas déjà. Fait avant toute lecture des
+     * épisodes d'une série ([episodes]) ; sans effet pour une playlist ordinaire, qui les a tous.
+     */
+    suspend fun loadEpisodes(sourceId: Long, itemKey: String) {
+        for (part in missingEpisodes(sourceId, itemKey)) copyEpisodes(sourceId, part.originId, part.positionOffset, listOf(itemKey))
+    }
+
+    /** Dernière place d'une playlist (-1 : vide). */
+    @Query("SELECT IFNULL(MAX(position), -1) FROM channels WHERE sourceId = :sourceId")
+    suspend fun lastPosition(sourceId: Long): Int
+
+    /** Séries d'une playlist réunie dont les épisodes ont été copiés : elle en a plus que les épisodes qui la représentent. */
+    @Query(
+        """
+        SELECT itemKey FROM channels WHERE sourceId = :sourceId AND kind = 'SERIES'
+        GROUP BY itemKey HAVING COUNT(*) > COUNT(DISTINCT originId)
+        """,
+    )
+    suspend fun openedSeries(sourceId: Long): List<String>
+
+    /** Chaîne du guide de chaque ligne qui en a une. */
+    @Query("SELECT id, epgChannelId FROM channels WHERE sourceId = :sourceId AND epgChannelId IS NOT NULL")
+    suspend fun guideOf(sourceId: Long): List<GuideOfRow>
+
+    /**
+     * Clés des films ou des séries ([kind]) après [after], par ordre alphabétique : tout est lu dans l'index des clés, sans
+     * ouvrir les lignes.
+     */
+    @Query(
+        """
+        SELECT itemKey, MIN(position) AS lowest, MAX(position) AS highest FROM channels
+        WHERE sourceId = :sourceId AND kind = :kind AND itemKey > :after
+        GROUP BY itemKey ORDER BY itemKey LIMIT :limit
+        """,
+    )
+    suspend fun keySpans(sourceId: Long, kind: String, after: String, limit: Int): List<KeySpanRow>
+
+    /** Film rangé sous la clé [from] : il prend celle du même film écrit autrement ([to]), son titre (celui de sa première copie) et son année. */
+    @Query(
+        """
+        UPDATE channels SET itemKey = :to, year = IFNULL(year, :year), title = IFNULL(
+            (SELECT t.title FROM channels t WHERE t.sourceId = :sourceId AND t.kind = 'MOVIE' AND t.itemKey = :to ORDER BY t.position LIMIT 1), title)
+        WHERE sourceId = :sourceId AND kind = 'MOVIE' AND itemKey = :from
+        """,
+    )
+    suspend fun adoptMovieKey(sourceId: Long, from: String, to: String, year: Int?)
+
+    /** Copies des films [itemKeys]. */
+    @Query(
+        """
+        SELECT id, itemKey, name, title, quality, streamSupport, position, isPrimary, variantCount FROM channels
+        WHERE sourceId = :sourceId AND kind = 'MOVIE' AND itemKey IN (:itemKeys)
+        """,
+    )
+    suspend fun movieCopies(sourceId: Long, itemKeys: List<String>): List<CopyRow>
+
+    /** Épisodes qui représentent les séries [itemKeys] : un par playlist réunie. */
+    @Query(
+        """
+        SELECT id, itemKey, position, isPrimary, variantCount FROM channels
+        WHERE sourceId = :sourceId AND kind = 'SERIES' AND itemKey IN (:itemKeys) AND isPrimary = 1
+        """,
+    )
+    suspend fun seriesHeads(sourceId: Long, itemKeys: List<String>): List<SeriesHeadRow>
+
+    @Update(entity = ChannelEntity::class)
+    suspend fun updatePrimaries(rows: List<PrimaryUpdate>)
+
+    /** La playlist réunie [sourceId] a une ligne de cette clé venue de la playlist [originId]. */
+    @Query("SELECT EXISTS (SELECT 1 FROM channels WHERE sourceId = :sourceId AND kind = :kind AND itemKey = :itemKey AND originId = :originId)")
+    suspend fun originHasItem(sourceId: Long, originId: Long, kind: String, itemKey: String): Boolean
+
+    /** La playlist [sourceId] a cette catégorie, la sienne ou par thème. */
+    @Query(
+        """
+        SELECT EXISTS (SELECT 1 FROM channels WHERE sourceId = :sourceId AND kind = :kind
+            AND (IFNULL(groupTitle, '') = :title OR IFNULL(listGroup, '') = :title))
+        """,
+    )
+    suspend fun hasGroup(sourceId: Long, kind: String, title: String): Boolean
+
     @Query("SELECT id, tvgId, tvgName, name, theme, groupTitle FROM channels WHERE sourceId = :sourceId AND kind = 'LIVE'")
     suspend fun epgRefs(sourceId: Long): List<EpgRefRow>
 
@@ -561,6 +765,22 @@ interface ChannelDao {
         """,
     )
     suspend fun otherCopies(sourceId: Long, kind: String, itemKey: String, season: Int?, episode: Int?, id: Long, streamUrl: String, rank: Int): List<ChannelEntity>
+
+    /**
+     * Playlists réunies : copies du même film (ou du même épisode) chez les autres fournisseurs que [originId], essayées quand
+     * celui-ci ne le donne pas. Celles de qualité égale ou inférieure à [rank] d'abord.
+     */
+    @Query(
+        """
+        SELECT * FROM channels
+        WHERE sourceId = :sourceId AND kind = :kind AND itemKey = :itemKey AND itemKey != ''
+          AND IFNULL(season, -1) = IFNULL(:season, -1) AND IFNULL(episode, -1) = IFNULL(:episode, -1)
+          AND originId != :originId AND streamSupport != 'UNSUPPORTED'
+        ORDER BY (qualityRank > :rank), qualityRank DESC, position + 0
+        LIMIT 20
+        """,
+    )
+    suspend fun copiesElsewhere(sourceId: Long, originId: Long, kind: String, itemKey: String, season: Int?, episode: Int?, rank: Int): List<ChannelEntity>
 
     /** Chaînes, films ou séries (une ligne par série : son premier épisode). */
     @Query("SELECT COUNT(*) FROM channels WHERE sourceId = :sourceId AND kind = :kind AND isPrimary = 1")
@@ -860,23 +1080,39 @@ interface ChannelDao {
     )
     fun observeFavoriteSeries(sourceId: Long): Flow<List<SeriesRow>>
 
-    /** Saisons d'une série présentes dans la playlist (0 : épisodes sans numéro de saison). */
-    @Query("SELECT COUNT(DISTINCT season) FROM channels WHERE sourceId = :sourceId AND kind = 'SERIES' AND itemKey = :itemKey")
+    /**
+     * Saisons d'une série présentes dans la playlist (0 : épisodes sans numéro de saison) ; playlists réunies : dans celles qu'elle
+     * réunit, ses épisodes n'étant copiés qu'à l'ouverture de sa fiche.
+     */
+    @Query(
+        """
+        SELECT COUNT(DISTINCT season) FROM channels WHERE kind = 'SERIES' AND itemKey = :itemKey AND sourceId IN (
+            SELECT CASE WHEN originId = 0 THEN sourceId ELSE originId END FROM channels
+            WHERE sourceId = :sourceId AND kind = 'SERIES' AND itemKey = :itemKey
+        )
+        """,
+    )
     suspend fun seasonCount(sourceId: Long, itemKey: String): Int
+
+    /** Épisodes d'une série, dans l'ordre (playlists réunies : copiés d'abord, voir [loadEpisodes]). */
+    suspend fun episodes(sourceId: Long, itemKey: String): List<EpisodeRow> {
+        loadEpisodes(sourceId, itemKey)
+        return episodeRows(sourceId, itemKey)
+    }
 
     @Query(
         """
-        SELECT id, name, season, episode, logoUrl, streamSupport, streamUrl FROM channels
+        SELECT id, name, season, episode, logoUrl, streamSupport, streamUrl, originId FROM channels
         WHERE sourceId = :sourceId AND kind = 'SERIES' AND itemKey = :itemKey
         ORDER BY IFNULL(season, 0), IFNULL(episode, 0), position
         """,
     )
-    suspend fun episodes(sourceId: Long, itemKey: String): List<EpisodeRow>
+    suspend fun episodeRows(sourceId: Long, itemKey: String): List<EpisodeRow>
 
     /** Versions (qualités, et versions du son des chaînes rassemblées) d'une chaîne, toutes lignes confondues. */
     @Query(
         """
-        SELECT id, quality, position, streamSupport, audio, streamUrl FROM channels
+        SELECT id, quality, position, streamSupport, audio, streamUrl, originId FROM channels
         WHERE sourceId = :sourceId AND kind = 'LIVE' AND variantKey = :variantKey AND variantKey != ''
         ORDER BY qualityRank DESC, position
         """,
@@ -957,7 +1193,7 @@ interface ChannelDao {
     suspend fun franceTroisCandidates(sourceId: Long): List<ItemNameRow>
 
     /** Chaînes en direct d'une playlist, pour les ranger de nouveau sans la relire ([rearrange]). */
-    @Query("SELECT position, name, title, baseTitle, groupTitle, variantKey, itemKey FROM channels WHERE sourceId = :sourceId AND kind = 'LIVE'")
+    @Query("SELECT position, name, title, baseTitle, groupTitle, variantKey, itemKey, originId FROM channels WHERE sourceId = :sourceId AND kind = 'LIVE'")
     suspend fun lineupRows(sourceId: Long): List<LineupRow>
 
     @Query(
@@ -1053,7 +1289,7 @@ interface ChannelDao {
      */
     @Query(
         """
-        SELECT c.id, c.name, c.groupTitle, c.quality, c.streamUrl, c.isPrimary FROM channels c
+        SELECT c.id, c.name, c.groupTitle, c.quality, c.streamUrl, c.isPrimary, c.originId FROM channels c
         WHERE c.sourceId = :sourceId AND c.kind = 'MOVIE' AND c.itemKey = :itemKey
           AND (c.id = :id OR (c.streamSupport != 'UNSUPPORTED' AND $MOVIE_GROUP_VISIBLE))
         ORDER BY c.position + 0
@@ -1182,7 +1418,7 @@ interface ChannelDao {
         SELECT c.id, c.name, c.title, c.logoUrl, EXISTS (
             SELECT 1 FROM programmes p JOIN sources s ON s.id = p.sourceId AND p.generation = s.epgGeneration
             WHERE p.sourceId = c.sourceId AND p.epgChannelId = c.epgChannelId AND p.stopMillis > :from AND p.startMillis < :to
-        ) AS hasGuide, c.streamUrl
+        ) AS hasGuide, c.streamUrl, c.originId
         FROM channels c
         WHERE c.sourceId = :sourceId AND c.kind = 'LIVE'
           AND (c.name LIKE '%liga%' OR c.name LIKE '%serie a%' OR c.name LIKE '%premier league%')

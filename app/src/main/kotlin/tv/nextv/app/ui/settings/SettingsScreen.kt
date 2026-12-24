@@ -945,7 +945,7 @@ fun SettingsContent(
                 }
                 // Liste de la playlist choisie envoyée pour en améliorer le rangement (noms et catégories, sans serveur ni
                 // identifiants) : un code à communiquer. Pas pour une playlist d'essai, prêtée.
-                if (state.playlist != null && trialRemaining == null) {
+                if (state.playlist != null && !state.playlist.isCombined && trialRemaining == null) {
                     SectionCard(stringResource(R.string.settings_group_outline), subtitle = stringResource(R.string.settings_outline_help)) {
                         PillButton(
                             stringResource(if (outline == OutlineState.Sending) R.string.settings_outline_sending else R.string.settings_outline_send),

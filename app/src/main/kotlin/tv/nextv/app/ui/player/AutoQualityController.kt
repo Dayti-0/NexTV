@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import tv.nextv.app.AppContainer
 import tv.nextv.app.R
 import tv.nextv.app.data.db.ChannelEntity
+import tv.nextv.app.data.db.providerId
 import tv.nextv.core.model.ContentKind
 import tv.nextv.core.model.StreamQuality
 import tv.nextv.core.model.StreamSupport
@@ -20,7 +21,8 @@ import tv.nextv.core.stream.QualityTarget
 /**
  * Qualité automatique d'une chaîne proposée en plusieurs versions (SD, HD, FHD, 4K) : version de
  * départ (réglages, dernière qui a fonctionné), passage à une version inférieure sur erreur,
- * blocage ou images perdues, retour à une meilleure quand le débit le permet.
+ * blocage ou images perdues, retour à une meilleure quand le débit le permet. Playlists réunies : la même qualité chez l'autre
+ * fournisseur passe avant une qualité inférieure.
  */
 internal class AutoQualityController(
     private val container: AppContainer,
@@ -33,7 +35,7 @@ internal class AutoQualityController(
     /** Ce que la qualité automatique demande à l'écran du lecteur. */
     interface Host {
         /** Lit cette autre version de la chaîne, avec [notice] (« Qualité réduite : HD »…). */
-        suspend fun playVariant(variant: ChannelEntity, notice: String)
+        suspend fun playVariant(variant: ChannelEntity, notice: String?)
     }
 
     private var switcher: QualitySwitcher? = null
@@ -78,6 +80,7 @@ internal class AutoQualityController(
         val options = start.options
         skipRemembered = false
         openFailures.clear()
+        stillVersions.clear()
         brokenJob?.cancel()
         soundVersions = start.sounds
         lockedQuality = start.lockedQuality
@@ -85,8 +88,10 @@ internal class AutoQualityController(
         qualityVersions = this.options.sortedByDescending { StreamQuality.rankOf(it.quality) }.map { qualityKey(it.quality) }.distinct()
             .takeIf { it.size > 1 }.orEmpty()
         val startId = start.startId
+        broken = start.broken
         switcher = if (options.size > 1) {
-            QualitySwitcher(
+            // Qualité choisie à la main, ou qualité automatique coupée : la qualité ne change pas, seul le fournisseur peut changer.
+            (if (start.autoQuality) null else betweenProviders(options, startId)) ?: QualitySwitcher(
                 options,
                 startId,
                 enabled = start.autoQuality,
@@ -99,6 +104,20 @@ internal class AutoQualityController(
             null
         }
         return startId
+    }
+
+    /** Versions de la chaîne en cours notées en panne à son ouverture. */
+    private var broken: Set<Long> = emptySet()
+
+    /**
+     * Playlists réunies : passage d'un fournisseur à l'autre sans changer la qualité de la version [startId]. `null` : un seul
+     * fournisseur a cette qualité.
+     */
+    private fun betweenProviders(options: List<QualityOption>, startId: Long): QualitySwitcher? {
+        val quality = options.firstOrNull { it.channelId == startId }?.quality
+        val same = options.filter { it.quality == quality }
+        if (same.distinctBy { it.provider }.size < 2) return null
+        return QualitySwitcher(same, startId, clock = System::currentTimeMillis, broken = broken)
     }
 
     /** Lecture sans choix de version (replay) : pas de qualité automatique. */
@@ -123,8 +142,8 @@ internal class AutoQualityController(
         if (key == null) return wasLocked
         val sameVersion = playing != null && qualityKey(StreamQuality.entries.firstOrNull { it.name == playing.quality }) == key
         if (!sameVersion) return true
-        // Même version : plus de qualité automatique pour elle.
-        switcher = null
+        // Même version : plus de qualité automatique pour elle (l'autre fournisseur reste essayé si elle s'arrête).
+        switcher = betweenProviders(options, playing.id)?.also { it.onReady() }
         workingQualityJob?.cancel()
         return false
     }
@@ -153,6 +172,12 @@ internal class AutoQualityController(
     fun noteOpenFailure(variant: ChannelEntity?) {
         if (variant == null || variant.kind != ContentKind.LIVE.name || variant.variantKey.isEmpty()) return
         if (openFailures.none { it.id == variant.id }) openFailures += variant
+        noteTrouble(variant)
+    }
+
+    /** Playlists réunies : le fournisseur de [variant] n'a pas pu l'ouvrir (voir [tv.nextv.core.stream.ProviderTroubles]). */
+    private fun noteTrouble(variant: ChannelEntity?) {
+        if (variant != null && variant.originId != 0L) container.providerTroubles.failed(variant.providerId, variant.variantKey)
     }
 
     /**
@@ -169,8 +194,43 @@ internal class AutoQualityController(
         if (stillVersions.none { it.id == variant.id }) stillVersions += variant
     }
 
-    /** Toutes les versions essayées montrent une image fixe : la chaîne elle-même est arrêtée, rien à noter. */
-    fun forgetStill() = stillVersions.clear()
+    /** Versions de la chaîne en cours qui ont montré un écran d'attente depuis son ouverture. */
+    val waitingVersions: Int get() = stillVersions.size
+
+    /**
+     * Écran d'attente à la place de la chaîne : autre version, si elle existe. @return vrai si elle est lancée.
+     * @param sameQuality seulement la même qualité chez un autre fournisseur (playlists réunies) : la chaîne d'un match y est essayée
+     *   avant de passer à la suivante.
+     */
+    fun onWaitingScreen(sameQuality: Boolean = false): Boolean {
+        val decision = switcher?.onWaitingScreen(sameQuality)
+        if (decision !is QualitySwitcher.Decision.Switch) return false
+        switchTo(decision, R.string.player_quality_waiting, R.string.player_provider_waiting)
+        return true
+    }
+
+    /**
+     * Version qui ne s'ouvre pas : la même qualité chez un autre fournisseur, s'il en reste une à essayer (playlists réunies).
+     * @return vrai si elle est lancée.
+     */
+    fun onProviderFailure(): Boolean {
+        val decision = switcher?.onProviderFailure()
+        if (decision !is QualitySwitcher.Decision.Switch) return false
+        noteOpenFailure(session.playing)
+        switchTo(decision)
+        return true
+    }
+
+    /**
+     * Toutes les versions montrent un écran d'attente : la chaîne elle-même est arrêtée, rien à noter. Retour à la première,
+     * pour qu'elle reprenne dans sa qualité.
+     */
+    fun returnToFirstVersion() {
+        val first = stillVersions.firstOrNull()
+        stillVersions.clear()
+        val decision = first?.let { switcher?.returnTo(it.id) }
+        if (decision is QualitySwitcher.Decision.Switch) switchTo(decision, noticeRes = null)
+    }
 
     /** L'image de [variant] bouge : les versions de la même chaîne restées sur une image fixe sont notées en panne. */
     fun onPictureMoves(variant: ChannelEntity?) {
@@ -179,7 +239,11 @@ internal class AutoQualityController(
         stillVersions.clear()
         if (failed.isEmpty()) return
         container.logger.info(TAG, "Versions sur une image d'attente notées en panne : ${failed.joinToString { it.quality ?: "?" }} (${variant.quality} joue)")
-        scope.launch { container.settings.markBrokenVersions(variant.sourceId, failed.map(::brokenVersionKey), broken = true) }
+        scope.launch {
+            container.settings.markBrokenVersions(
+                variant.sourceId, failed.map(::brokenVersionKey), broken = true, forMillis = EVENING_MILLIS,
+            )
+        }
     }
 
     /** Passage à un autre serveur : les échecs venaient sans doute du serveur, pas des versions. */
@@ -205,11 +269,15 @@ internal class AutoQualityController(
                 waited += 1_000
             }
             if (session.playing?.id != variant.id || state.value.error != null || state.value.buffering) return@launch
+            container.providerTroubles.played(variant.providerId)
             val failed = openFailures.filter { it.id != variant.id && it.streamUrl != variant.streamUrl }
             openFailures.clear()
             if (failed.isNotEmpty()) {
                 container.logger.info(TAG, "Versions en panne notées : ${failed.joinToString { it.quality ?: "?" }} (${variant.quality} joue)")
-                container.settings.markBrokenVersions(variant.sourceId, failed.map(::brokenVersionKey), broken = true)
+                // Autre fournisseur : c'est peut-être tout son serveur qui est en panne, pas cette version.
+                val (own, elsewhere) = failed.partition { it.providerId == variant.providerId }
+                container.settings.markBrokenVersions(variant.sourceId, own.map(::brokenVersionKey), broken = true)
+                container.settings.markBrokenVersions(variant.sourceId, elsewhere.map(::brokenVersionKey), broken = true, forMillis = EVENING_MILLIS)
             }
             container.settings.markBrokenVersions(variant.sourceId, listOf(brokenVersionKey(variant)), broken = false)
         }
@@ -257,8 +325,11 @@ internal class AutoQualityController(
             }
         }
         val estimate = state.value.bandwidthMbps?.let { (it * 1_000_000).toLong() }
+        val opening = switcher?.hasPlayed == false
         val decision = switcher?.evaluate(estimate)
-        if (decision is QualitySwitcher.Decision.Switch) switchTo(decision)
+        if (decision !is QualitySwitcher.Decision.Switch) return
+        if (opening && decision.reason == QualitySwitcher.Reason.BUFFERING) noteTrouble(session.playing)
+        switchTo(decision)
     }
 
     /** Lecture impossible : autre version de la même chaîne, de qualité inférieure, si elle existe. @return vrai si elle est lancée. */
@@ -269,26 +340,52 @@ internal class AutoQualityController(
         return true
     }
 
-    private fun switchTo(decision: QualitySwitcher.Decision.Switch) {
-        val notice = resources.getString(
-            when (decision.reason) {
-                QualitySwitcher.Reason.UPGRADE -> R.string.player_quality_up
-                QualitySwitcher.Reason.DECODER -> R.string.player_quality_decoder
-                QualitySwitcher.Reason.ERROR, QualitySwitcher.Reason.BUFFERING -> R.string.player_quality_down
-            },
-            decision.option.quality?.label ?: resources.getString(R.string.player_quality_unknown),
-        )
+    private fun switchTo(
+        decision: QualitySwitcher.Decision.Switch,
+        noticeRes: Int? = when (decision.reason) {
+            QualitySwitcher.Reason.UPGRADE -> R.string.player_quality_up
+            QualitySwitcher.Reason.DECODER -> R.string.player_quality_decoder
+            QualitySwitcher.Reason.ERROR, QualitySwitcher.Reason.BUFFERING -> R.string.player_quality_down
+        },
+        /** Message quand la version suivante vient d'un autre fournisseur (playlists réunies) ; `null` : [noticeRes]. */
+        providerRes: Int? = when (decision.reason) {
+            QualitySwitcher.Reason.ERROR -> R.string.player_provider_down
+            QualitySwitcher.Reason.BUFFERING -> R.string.player_provider_slow
+            QualitySwitcher.Reason.UPGRADE, QualitySwitcher.Reason.DECODER -> null
+        },
+    ) {
+        val notice = noticeRes?.let {
+            resources.getString(it, decision.option.quality?.label ?: resources.getString(R.string.player_quality_unknown))
+        }
+        val left = session.playing
         container.logger.info(TAG, "Qualité ${decision.reason} → ${decision.option.quality}")
         scope.launch {
             val variant = container.channelDao.get(decision.option.channelId) ?: return@launch
-            host.playVariant(variant, notice)
+            val elsewhere = if (noticeRes == null || providerRes == null) null else providerNotice(providerRes, left, variant)
+            host.playVariant(variant, elsewhere ?: notice)
         }
+    }
+
+    /** « King ne répond pas : lecture par Atlas » ; `null` si [next] vient du même fournisseur que la version quittée. */
+    private suspend fun providerNotice(res: Int, left: ChannelEntity?, next: ChannelEntity): String? {
+        if (left == null || left.providerId == next.providerId) return null
+        val from = container.sourceRepository.getSource(left.providerId)?.name ?: return null
+        val to = container.sourceRepository.getSource(next.providerId)?.name ?: return null
+        // Qualité dite seulement si elle change aussi.
+        val quality = StreamQuality.entries.firstOrNull { it.name == next.quality }?.label?.takeIf { next.quality != left.quality }
+        return resources.getString(res, from, if (quality == null) to else resources.getString(R.string.player_provider_quality, to, quality))
     }
 
     private companion object {
         const val TAG = "Player"
         const val WORKING_QUALITY_MILLIS = 60_000L
         const val BROKEN_CONFIRM_MILLIS = 8_000L
+
+        /**
+         * « Momentanément indisponible », ou serveur d'un des fournisseurs réunis en panne : la version n'est écartée que pour la
+         * soirée, pas une semaine comme une version morte.
+         */
+        const val EVENING_MILLIS = 12 * 60 * 60_000L
     }
 }
 
@@ -315,12 +412,13 @@ internal fun qualityKey(quality: StreamQuality?): String = quality?.name.orEmpty
  * Clé d'une version d'une chaîne pour la noter en panne : la chaîne et le numéro du flux (dernière partie de l'adresse,
  * « live/u/p/123.ts » → « 123 »), le même sur tous les serveurs du fournisseur et après une relecture de la playlist.
  */
-internal fun brokenVersionKey(variant: ChannelEntity): String = brokenVersionKey(variant.variantKey, variant.streamUrl)
+internal fun brokenVersionKey(variant: ChannelEntity): String = brokenVersionKey(variant.variantKey, variant.streamUrl, variant.originId)
 
-internal fun brokenVersionKey(variantKey: String, streamUrl: String): String {
+/** @param originId playlists réunies : fournisseur de la version (deux fournisseurs peuvent donner le même numéro à deux flux). */
+internal fun brokenVersionKey(variantKey: String, streamUrl: String, originId: Long = 0): String {
     val path = streamUrl.substringBefore('?').substringBefore('#').trimEnd('/')
     val stream = path.substringAfterLast('/').substringBeforeLast('.').ifEmpty { path }
-    return "$variantKey|$stream"
+    return if (originId == 0L) "$variantKey|$stream" else "$variantKey|$originId:$stream"
 }
 
 /**
@@ -349,13 +447,25 @@ internal suspend fun channelStart(
     val sounds = usable.map { it.audio }.distinct().sorted().takeIf { it.size > 1 }.orEmpty()
     val chosenSound = if (sounds.isEmpty()) null else settings.channelSound(primary.sourceId, primary.itemKey)?.takeIf { it in sounds }
     val chosen = usable.filter { chosenSound == null || it.audio == chosenSound }
-    val options = chosen.map { QualityOption(it.id, StreamQuality.entries.firstOrNull { q -> q.name == it.quality }) }
+    val options = chosen.map { QualityOption(it.id, StreamQuality.entries.firstOrNull { q -> q.name == it.quality }, provider = it.originId) }
     // Versions qui ne s'ouvrent pas (notées les fois précédentes) : la chaîne ne commence plus par elles.
     val broken = if (chosen.size > 1) {
         val keys = settings.brokenVersions(primary.sourceId)
-        chosen.filter { brokenVersionKey(primary.variantKey, it.streamUrl) in keys }.map { it.id }.toSet().takeIf { it.size < chosen.size }.orEmpty()
+        chosen.filter { brokenVersionKey(primary.variantKey, it.streamUrl, it.originId) in keys }.map { it.id }.toSet()
+            .takeIf { it.size < chosen.size }.orEmpty()
     } else {
         emptySet()
+    }
+
+    // Playlists réunies : la même qualité chez un autre fournisseur, si celui de la version [id] n'ouvre plus rien en ce moment, ou
+    // si elle est notée en panne.
+    fun atWorkingProvider(id: Long): Long {
+        val start = options.firstOrNull { it.channelId == id }?.takeIf { it.provider != 0L } ?: return id
+        val troubles = container.providerTroubles
+        if (id !in broken && !troubles.down(start.provider)) return id
+        return options.firstOrNull {
+            it.quality == start.quality && it.provider != start.provider && it.channelId !in broken && !troubles.down(it.provider)
+        }?.channelId ?: id
     }
     // Qualité choisie à la main dans les options du lecteur (jusqu'à la fermeture de l'application) : cette version,
     // sans qualité automatique ni qualité visée.
@@ -365,7 +475,7 @@ internal suspend fun channelStart(
         val lockedOptions = locked?.let { key -> options.filter { qualityKey(it.quality) == key } }.orEmpty()
         if (locked != null && lockedOptions.isNotEmpty()) {
             val startId = lockedOptions.firstOrNull { it.channelId == requested.id }?.channelId ?: lockedOptions.first().channelId
-            return ChannelStart(options, startId, autoQuality = false, qualityTarget, sounds, lockedQuality = locked)
+            return ChannelStart(options, atWorkingProvider(startId), autoQuality = false, qualityTarget, sounds, lockedQuality = locked, broken = if (options.any { it.provider != 0L }) broken else emptySet())
         }
     }
     // Chaîne ouverte sur sa meilleure version : départ par la qualité qui a fonctionné la dernière fois.
@@ -390,5 +500,5 @@ internal suspend fun channelStart(
     } else {
         targetId
     }
-    return ChannelStart(options, startId, autoQuality, qualityTarget, sounds, broken = broken)
+    return ChannelStart(options, atWorkingProvider(startId), autoQuality, qualityTarget, sounds, broken = broken)
 }

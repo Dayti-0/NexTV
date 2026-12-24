@@ -266,6 +266,10 @@ data class MenuMatch(
     val score: String? = null,
     val minute: String? = null,
     val icon: String = "⚽",
+    /** Chaînes que le lecteur essaie tout seul quand l'une d'elles ne montre rien ; les autres, à l'utilisateur (▲ ▼, menu). */
+    val searchedIds: List<Long> = channelIds,
+    /** Chaîne dont le nom annonce la rencontre : quand aucune ne montre d'image, c'est sur elle qu'on attend. */
+    val announcedId: Long? = null,
 )
 
 /** Chaînes du match [category], dans son ordre. */

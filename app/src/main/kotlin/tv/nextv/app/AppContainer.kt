@@ -81,6 +81,7 @@ import tv.nextv.core.net.DnsPins
 import tv.nextv.core.net.DnsProvider
 import tv.nextv.core.net.HttpClientProvider
 import tv.nextv.core.net.NetworkSettings
+import tv.nextv.core.repository.AssembledPlaylist
 import tv.nextv.core.repository.RefreshResult
 import tv.nextv.core.repository.SourceRepository
 import tv.nextv.core.source.M3uPlaylistLoader
@@ -220,6 +221,14 @@ class AppContainer(context: Context) {
     /** Section Foot : tour des chaînes « événement » (LALIGA 1 à 5…) retenu d'un jour à l'autre. */
     val eventTurns = EventTurnStore(appContext.getSharedPreferences("event_turns", Context.MODE_PRIVATE))
 
+    /** Lecteur : écrans d'attente des fournisseurs déjà vus (« chaîne momentanément indisponible »), reconnus aussitôt. */
+    val waitingCards by lazy {
+        val saved = appContext.getSharedPreferences("waiting_cards", Context.MODE_PRIVATE)
+        tv.nextv.core.stream.WaitingCards(saved.getString("cards", null).orEmpty().split('\n')) { cards ->
+            saved.edit().putString("cards", cards.joinToString("\n")).apply()
+        }
+    }
+
     val sourceRepository = SourceRepository(
         store = playlistStore,
         credentialStore = EncryptedCredentialStore(database.credentialDao(), cipher, logger),
@@ -245,7 +254,36 @@ class AppContainer(context: Context) {
         extraEpgFeeds = extraEpgFeeds,
         sourceEpgFeed = ::providerGuide,
         catchupDays = xtreamApi::archiveDays,
+        onCombined = ::adoptHistory,
     )
+
+    /**
+     * Playlists réunies pour la première fois : reprises de lecture, « Déjà vu » et chaînes récentes de chacune, repris dans la
+     * nouvelle liste sous la clé que leur film, leur série ou leur chaîne y a. Le plus récent l'emporte.
+     */
+    private suspend fun adoptHistory(combined: PlaylistSource, assembled: AssembledPlaylist) {
+        val list = combined.id
+        for (member in combined.members) {
+            val keys = assembled.keys[member].orEmpty()
+            fun key(own: String) = keys[own] ?: own
+            // Le titre est retrouvé par sa clé (ProgressRepository.relink).
+            for (row in progress.all(member)) progress.restore(row.copy(sourceId = list, itemKey = key(row.itemKey), channelId = 0))
+            // Épisode vu : la clé de sa série, puis son numéro (WatchedRepository.episodeKey).
+            for (row in watched.all(member)) {
+                val title = row.itemKey.substringBefore('|')
+                watched.restore(list, key(title) + row.itemKey.removePrefix(title), row.watchedAt)
+            }
+        }
+        progress.relink(list, channelDao)
+        // Celles de la première playlist en tête : ajoutées en dernier.
+        for (member in combined.members.reversed()) {
+            val keys = assembled.keys[member].orEmpty()
+            for (channel in settings.recentChannels(member).first().reversed()) settings.addRecentChannel(list, keys[channel] ?: channel)
+        }
+    }
+
+    /** Playlists réunies : fournisseurs qui n'ouvrent plus rien en ce moment (les chaînes commencent par l'autre). */
+    val providerTroubles = tv.nextv.core.stream.ProviderTroubles()
 
     /** Lecteurs plein écran ouverts (un seul en pratique ; deux le temps de passer d'un titre à l'autre). */
     private val openPlayers = MutableStateFlow(0)
@@ -727,14 +765,17 @@ class AppContainer(context: Context) {
             while (true) {
                 delay(PERIODIC_CHECK_MILLIS)
                 safely("Actualisation périodique") {
-                    val active = settings.activePlaylistId.firstOrNull() ?: return@safely
-                    val lastSuccess = sourceRepository.getSource(active)?.status?.lastSuccessAtMillis
-                    if (settings.playlistRefresh.first().dueWhileRunning(lastSuccess, System.currentTimeMillis())) {
+                    val active = settings.activePlaylistId.firstOrNull()?.let { sourceRepository.getSource(it) } ?: return@safely
+                    val frequency = settings.playlistRefresh.first()
+                    val now = System.currentTimeMillis()
+                    // Playlists réunies : chacune des siennes a sa propre date.
+                    val due: (PlaylistSource) -> Boolean = { frequency.dueWhileRunning(it.status.lastSuccessAtMillis, now) }
+                    if (sourceRepository.providersOf(active).any(due)) {
                         // Playlist puis guide.
-                        refreshController.refresh(active, background = true)
+                        refreshController.refresh(active.id, background = true, due = due)
                     } else {
                         // Ne retélécharge le guide que s'il a vieilli.
-                        refreshController.refreshEpg(active, background = true)
+                        refreshController.refreshEpg(active.id, background = true)
                     }
                 }
             }
@@ -777,11 +818,17 @@ class RefreshController(
     /**
      * @param background actualisation automatique (au lancement, périodique) et non demandée à l'instant : elle
      *   attend la fin d'une lecture en cours.
+     * @param due playlists réunies : celles à recharger ([SourceRepository.refresh]).
      * @param onResult appelé avec le résultat, avant qu'il ne soit diffusé (suites à donner à une réussite).
      */
-    fun refresh(sourceId: Long, background: Boolean = false, onResult: suspend (RefreshResult) -> Unit = {}) {
+    fun refresh(
+        sourceId: Long,
+        background: Boolean = false,
+        due: (PlaylistSource) -> Boolean = { true },
+        onResult: suspend (RefreshResult) -> Unit = {},
+    ) {
         scope.launch {
-            val result = quietly(background) { repository.refresh(sourceId) }
+            val result = quietly(background) { repository.refresh(sourceId, due = due) }
             onResult(result)
             mutableEvents.emit(Event(sourceId, result))
         }

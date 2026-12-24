@@ -197,6 +197,30 @@ Commandes :
 
 ## Repères dans le code
 
+- Playlists réunies (3.0.74, demande du 24/12/2026 : « combiner les playlists crée une nouvelle playlist dans le menu, si je veux
+  aller juste sur une seule je peux », « une chaîne FHD ne fonctionne pas, ça teste l'autre fournisseur avant de descendre ») :
+  - `SourceLocation.Combined(members)` : une playlist comme une autre (`PlaylistSource.members`, jamais téléchargée), créée par
+    `SourceRepository.combine(ids)` (Playlists › « Réunir », `SourcesViewModel.unite`). `refresh` actualise d'abord ses playlists
+    (seulement celles qui le demandent), puis `PlaylistStore.assemble` ; elle est refaite quand l'une d'elles est relue
+    (`assembleIfNeeded`) ou supprimée (il en reste deux au moins, sinon elle disparaît).
+  - Base (version 16) : ses lignes sont des **copies** de celles de ses playlists, avec un numéro négatif
+    (`CombinedPlaylists.copyId`) et `ChannelEntity.originId` = le fournisseur (0 : ligne ordinaire). Listes, recherche, guide,
+    favoris n'ont rien à savoir de la réunion ; **tout ce qui s'adresse au fournisseur** (compte, serveurs, replay, API Xtream) prend
+    `ChannelEntity.providerId`, jamais `sourceId`. Une colonne ajoutée à `channels` doit être recopiée (`ChannelDao.copyTitles` ;
+    `CombinedPlaylistsStoreTest` compare toutes les colonnes). Épisodes copiés seulement à l'ouverture de la série
+    (`ChannelDao.loadEpisodes`, avant toute lecture d'épisodes d'une playlist réunie) : 100 000 lignes de moins par abonnement.
+  - Même chaîne chez les deux : `ChannelLineup.keysIn` (clé, identité, « TV » en plus, édition régionale, radio) et
+    `arrangeTogether` ; la première playlist garde son ordre et ses clés. Vraies listes King + Atlas : 4 785 et 12 623 chaînes,
+    15 830 réunies, 2 s de rangement sur PC. Deux abonnements entiers (2 × 138 910 entrées, films et séries compris) : réunis en
+    5,5 s sur PC, 41 Mo de plus dans la base (sur une télé : pas mesuré). Films écrits avec et sans année : `CombinedPlaylists.MovieKeys`.
+  - Lecteur : `QualityOption.provider` ; `QualitySwitcher` passe chez l'autre fournisseur à qualité égale avant de descendre
+    (erreur, coupures, écran d'attente), jamais pour des images perdues (c'est l'appareil). `ProviderTroubles` : fournisseur qui n'a
+    pas ouvert deux chaînes de suite, commencé par l'autre pendant 10 min. Film ou épisode : `PlayerViewModel.playElsewhere`.
+    Qualité choisie à la main ou automatique coupée : seul le fournisseur peut changer (`betweenProviders`).
+  - Pas encore fait : favoris, reprises et « Déjà vu » ajoutés dans la playlist réunie ne sont ni sauvegardés (`BackupManager`) ni
+    envoyés aux télés reliées (`RoomSyncLocal.localSources` ne prend que les playlists à une adresse).
+  - Essais : `CombinedPlaylistsRepositoryTest`, `CombinedPlaylistsStoreTest`, `CombinedPlaylistsFlowTest` (écran Playlists →
+    démarrage → accueil), `PlayerViewModelTest` (« Provider »), `ProviderTroublesTest`, `QualitySwitcherTest`, `ChannelLineupTest`.
 - Saccades de la Fire TV Stick Lite (28/11/2026, 0.2.241 → 0.2.246) : 67-85 % d'images en retard en défilant (liste des
   chaînes, Films), ~14 ms de puce graphique par image, fil principal léger. Retirer les fondus hors écran et l'ombre du
   focus (0.2.245) n'a rien changé (69,7 / 85,4 %) : retiré en 3.0.0.
@@ -301,6 +325,11 @@ Commandes :
   puis EVENT / PPV, chaînes ordinaires, autres compétitions ; sans pays : gardées après ; étrangères : écartées. Une chaîne
   annonce le combat (`MmaCard.announced`) : OK l'ouvre ; sinon (`channelsToTry`) OK ouvre la fiche, rangée de toutes les
   chaînes. Le lecteur les reçoit par `pendingMatch` (`MmaViewModel.prepareChannels`), comme celles d'un match de foot.
+  3.0.73 (vraie liste Atlas du 24/12/2026 : « DAZN FR 01| … : combats préliminaires », ouverte à la place de « DAZN FR 10| … »,
+  parmi une centaine de DAZN) : le combat, puis ses préliminaires, puis les chaînes d'une autre langue qui l'annoncent ; pesée,
+  conférence, rediffusion et autre match écrits dans le nom : écartés. `Found.searched` (`MenuMatch.searchedIds`) : seules
+  chaînes essayées toutes seules par le lecteur (celles qui annoncent le combat ; sans annonce, EVENT, PPV et ordinaires) ;
+  les autres par ▲ ▼, et la recherche part alors de là.
 - Identifiant de guide (`tvg-id`) recopié par erreur par le fournisseur (0.2.207, `ChannelNames.contradicts`, appelé par
   `EpgImporter.match`) : ignoré quand le nom n'a ni numéro ni vrai mot en commun avec la chaîne du guide (noms de groupe
   « RMC », « Canal+ »… ne comptent pas ; noms collés acceptés). Mesuré sur la vraie playlist le 20/11/2026 : 7 refus sur
@@ -535,7 +564,7 @@ Commandes :
   lignes centrées, 5 % de marge sur le tour : la Tokai coupait les bords), flèches par la géométrie (`moveFocus(current, rects,
   key)`), plus de case « Ajouter » (touche Menu seulement), choix d'une deuxième chaîne ouvert à l'entrée. Vu sur la Tokai :
   2 directs en même temps. Nombre de flux décodés selon les autres appareils inconnu. Essais : `MultiViewTest`.
-  3.0.72 : une seule opération par écran (`launchFor`, la précédente est annulée), `STATE_ENDED` = coupure du serveur (`interrupted`),
+  3.0.75 : une seule opération par écran (`launchFor`, la précédente est annulée), `STATE_ENDED` = coupure du serveur (`interrupted`),
   nouveaux essais remis à zéro seulement après 15 s de lecture (`STABLE_MILLIS`), `MultiTile.loading`, catégorie « Récentes »
   (`PickerCategory.recent`).
 - Arrêt programmé (`ui/player/SleepTimer.kt`, `AppContainer.sleepAt`) : `rememberSleepTimer` sert au lecteur et au multi-écran ; une
@@ -545,13 +574,21 @@ Commandes :
 - Marges de l'écran (3.0.64, télé Tokai qui coupe le bord gauche) : réglage `screenMargin` (0 à 6 %, Réglages › Affichage,
   propre à l'appareil : `DEVICE_ONLY`), appliqué autour de tout le `NavHost` (`AppNavHost`) sauf sur le lecteur et le
   multi-écran (vidéo en plein écran ; le multi-écran garde ses 5 %). Les fenêtres (`Dialog`) ne sont pas rentrées.
-- Image d'attente du fournisseur (3.0.62 : « Cette chaîne est momentanément indisponible » d'Atlas en FHD sur la Tokai, la HD
-  jouait) : le flux joue sans erreur, rien ne changeait de qualité. `core/stream/StillPicture` (une image 480 × 270 par
-  seconde depuis l'ouverture d'une version, carrés de 8 × 8 ; image fixe 12 s d'affilée sans avoir bougé, dans les 45 s
-  après l'ouverture → `STILL` ; images noires ou unies ignorées) ; `PlayerViewModel.onVideoFrame` → `onStillPicture` :
-  qualité inférieure (`quality.onError`), version notée en panne quand l'image d'une autre version bouge
-  (`AutoQualityController.noteStill` / `onPictureMoves`). Les images sont prises aussi sans « baisser le son des pubs »
-  pendant ce suivi (`framesWanted`). Essais : `StillPictureTest`, `PlayerViewModelTest.aWaitingScreenInsteadOfTheChannelStepsDownToTheNextQuality`.
+- Écran d'attente du fournisseur (3.0.62, 3.0.72 : « Cette chaîne est momentanément indisponible » d'Atlas sur la Tokai) : le
+  flux joue sans erreur, rien ne changeait. `core/stream/StillPicture` (une image 480 × 270 par seconde depuis l'ouverture
+  d'une version, carrés de 8 × 8) : écran d'attente = au moins 60 carrés détaillés (texte, dessins) dont le dessin reste le
+  même (corrélation), 2 au plus qui changent, 35 % de l'image au plus ; le fond peut bouger. 8 s la première fois, 2 images si
+  l'écran est déjà connu (`WaitingCards`, place des carrés détaillés) ; autre image fixe : 12 s, comme avant. Mesuré sur 50
+  enregistrements de télévision (archive.org) : 3 fausses alertes sur 1 727 ouvertures. Écran « du fournisseur » : vu sur deux
+  chaînes sans mot commun dans leur nom ni même match ; lui seul est gardé (`waiting_cards`) et fait quitter une chaîne en
+  pleine lecture (`LOST`), car DAZN montre le sien plusieurs minutes entre deux combats. `PlayerViewModel.onWaitingScreen` :
+  autre version (`QualitySwitcher.onWaitingScreen`, pas réessayée avant 1 h ; notée en panne 12 h quand une autre bouge), puis
+  chaîne suivante du match (après deux versions) dans le sens du dernier ▲ ▼ ; toutes sur un écran : celle qui a le sien
+  propre, sinon celle choisie au départ, et on y reste (`stayOnWaitingScreen`), comme sur une chaîne où l'utilisateur
+  revient. 3.0.73 : celle dont le nom annonce le combat d'abord (`MenuMatch.announcedId`) ; tant qu'on reste sur l'écran, flux
+  rouvert toutes les minutes (`reopenWaitingScreen`) dans un match, sur une chaîne d'évènement (`LiveVariants.eventSlot`) ou
+  sur l'écran connu du fournisseur, jamais sur une radio à l'image fixe. Infos de lecture › « Image » : `UNREADABLE` si l'appareil ne donne pas d'image (`PixelCopy`). Essais :
+  `StillPictureTest`, `QualitySwitcherTest`, `PlayerViewModelTest` (« WaitingScreen »).
 - VPN (3.0.60) : `Vpn.isVpnApp` écarte les applis qui déclarent un service VPN sans en être (IPTV Smarters et copies : ATLASPRO ONTV,
   KING365TV BOX V4 vues le 9/12/2026) : mot « vpn » (ou WireGuard, WARP…) dans le nom ou le paquet, ou paquet connu
   (`KNOWN_PACKAGES`). Bouton des réglages : `Vpn.systemSettings` (réglages VPN, sinon réseau, sinon paramètres ; aucun → pas de

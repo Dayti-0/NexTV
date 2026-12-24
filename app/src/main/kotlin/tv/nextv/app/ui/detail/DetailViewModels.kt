@@ -25,6 +25,7 @@ import tv.nextv.app.data.catalog.MetadataState
 import tv.nextv.app.data.catalog.ServerSeries
 import tv.nextv.app.data.progress.ProgressEntity
 import tv.nextv.app.data.db.EpisodeRow
+import tv.nextv.app.data.db.providerId
 import tv.nextv.app.data.db.MovieVersionRow
 import tv.nextv.app.ui.home.qualityLabel
 import tv.nextv.core.model.StreamQuality
@@ -88,7 +89,8 @@ internal fun shownEpisode(seasons: List<Season>, all: List<EpisodeRow>, episodeI
  * Version d'un film : une de ses copies dans la playlist (« Truefrench », « FR », « VOSTFR », 4K…).
  *
  * @property label ce qui la distingue des autres (« TRUEFRENCH », « VOSTFR · 4K », sinon son titre quand le film est
- *   sous deux titres, sinon sa catégorie) ; vide si rien ne la distingue (la fiche affiche alors son rang, « Version 2/3 »).
+ *   sous deux titres, sinon son fournisseur (playlists réunies), sinon sa catégorie) ; vide si rien ne la distingue (la fiche affiche
+ *   alors son rang, « Version 2/3 »).
  */
 data class MovieVersion(val id: Long, val label: String, val quality: String?)
 
@@ -97,8 +99,15 @@ data class MovieVersion(val id: Long, val label: String, val quality: String?)
  * ([openedId]) en premier, une seule par flux (la même copie rangée dans deux catégories ne compte qu'une fois).
  * Avec [avoidUhd] (réglage « Masquer les chaînes 4K »), les versions 4K passent après les autres : la fiche
  * propose d'abord une version HD ou Full HD, la 4K reste au choix.
+ *
+ * @param providers playlists réunies : nom de chaque fournisseur ([MovieVersionRow.originId]).
  */
-internal fun movieVersions(rows: List<MovieVersionRow>, openedId: Long, avoidUhd: Boolean = false): List<MovieVersion> {
+internal fun movieVersions(
+    rows: List<MovieVersionRow>,
+    openedId: Long,
+    avoidUhd: Boolean = false,
+    providers: Map<Long, String> = emptyMap(),
+): List<MovieVersion> {
     val opened = rows.sortedByDescending { it.id == openedId }.distinctBy { it.streamUrl }
     val copies = if (avoidUhd) opened.sortedBy { it.quality == StreamQuality.UHD.name } else opened
     val base = copies.map { row ->
@@ -111,13 +120,16 @@ internal fun movieVersions(rows: List<MovieVersionRow>, openedId: Long, avoidUhd
     } else {
         base
     }
+    // Même version chez deux fournisseurs : le nom de chacun.
+    val provided = copies.mapIndexed { index, row -> listOfNotNull(named[index].ifEmpty { null }, providers[row.originId]).joinToString(" · ") }
     fun unique(labels: List<String>, index: Int) = labels[index].isNotEmpty() && labels.count { it == labels[index] } == 1
     return copies.mapIndexed { index, row ->
         val label = when {
             unique(base, index) -> base[index]
             unique(named, index) -> named[index]
+            unique(provided, index) -> provided[index]
             // Même langue, même qualité et même titre (ou rien d'écrit) : la catégorie les distingue.
-            else -> listOfNotNull(named[index].ifEmpty { null }, row.groupTitle?.trim()?.ifEmpty { null }).joinToString(" · ")
+            else -> listOfNotNull(provided[index].ifEmpty { null }, row.groupTitle?.trim()?.ifEmpty { null }).joinToString(" · ")
         }
         MovieVersion(row.id, label, row.quality)
     }
@@ -241,7 +253,9 @@ class DetailViewModel(
             val episodes = seasons.flatMap { it.episodes }
             serverSeries = viewModelScope.async {
                 runCatching {
-                    container.episodeDurations.find(entity.sourceId, entity.itemKey.removePrefix("series:"), entity.groupTitle, episodes.map { it.streamUrl })
+                    // Playlists réunies : demandée au fournisseur de la ligne ouverte, pour ses épisodes à lui.
+                    val urls = episodes.filter { it.originId == entity.originId }.map { it.streamUrl }
+                    container.episodeDurations.find(entity.providerId, entity.itemKey.removePrefix("series:"), entity.groupTitle, urls)
                 }.getOrNull()
             }
             viewModelScope.launch {
@@ -255,7 +269,10 @@ class DetailViewModel(
         if (kind == ContentKind.MOVIE) {
             val avoidUhd = container.settings.hideUhd.first()
             // 4K masquée dans les réglages : ses copies restent proposées, mais en dernier.
-            val versions = movieVersions(container.channelDao.movieVersions(entity.sourceId, entity.itemKey, entity.id), entity.id, avoidUhd)
+            val copies = container.channelDao.movieVersions(entity.sourceId, entity.itemKey, entity.id)
+            val providers = copies.map { it.originId }.distinct().filter { it != 0L }
+                .mapNotNull { id -> container.sourceRepository.getSource(id)?.let { id to it.name } }.toMap()
+            val versions = movieVersions(copies, entity.id, avoidUhd, providers)
             // La première version (hors 4K si elle est masquée) est celle que « Regarder » lit.
             if (versions.size > 1) mutableState.update { it.copy(versions = versions).withVersion(0) }
         }

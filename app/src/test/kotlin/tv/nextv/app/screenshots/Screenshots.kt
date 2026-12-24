@@ -1378,6 +1378,23 @@ abstract class ScreenshotSuite(private val device: String) {
     }
 
     @Test
+    fun combinedPlaylists() = capture("17b_playlists_reunies") {
+        SourcesContent(
+            state = SampleData.combinedSources,
+            redactor = Redactor(),
+            snackbarHostState = remember { SnackbarHostState() },
+            onBack = {},
+            onAdd = {},
+            onActivate = {},
+            onRefresh = {},
+            onRefreshAll = {},
+            onEdit = {},
+            onDelete = {},
+            now = SampleData.NOW,
+        )
+    }
+
+    @Test
     fun editor() = capture("18_edition") {
         SourceEditorContent(
             state = SampleData.editor,

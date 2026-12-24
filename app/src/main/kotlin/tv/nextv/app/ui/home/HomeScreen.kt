@@ -380,8 +380,14 @@ fun HomeScreen(
         val container = appContainer()
         val subscription by produceState<String?>(null, sourceId) {
             val source = sourceId?.let { container.playlistStore.getSource(it) } ?: return@produceState
-            value = container.xtreamApi.accountInfo(source)?.expiresAtMillis?.let { end ->
-                resources.getString(R.string.menu_subscription, DateFormat.getDateInstance(DateFormat.LONG).format(Date(end)))
+            val dates = DateFormat.getDateInstance(DateFormat.LONG)
+            value = if (source.isCombined) {
+                // Playlists réunies : la date de chacune, « King : 3 mars 2027 · Atlas : 12 juin 2027 ».
+                container.sourceRepository.providersOf(source).mapNotNull { provider ->
+                    container.xtreamApi.accountInfo(provider)?.expiresAtMillis?.let { "${provider.name} : ${dates.format(Date(it))}" }
+                }.joinToString(" · ").ifEmpty { null }
+            } else {
+                container.xtreamApi.accountInfo(source)?.expiresAtMillis?.let { resources.getString(R.string.menu_subscription, dates.format(Date(it))) }
             }
         }
         PremiumMenu(

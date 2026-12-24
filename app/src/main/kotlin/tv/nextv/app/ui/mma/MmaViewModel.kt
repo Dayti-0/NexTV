@@ -64,6 +64,8 @@ data class MmaCard(
     val broadcasterChannels: Boolean = false,
     /** Le nom de la première de ces chaînes annonce le combat : c'est elle qui le diffuse. */
     val announced: Boolean = false,
+    /** Celles que le lecteur essaie tout seul quand l'une ne montre rien ([BroadcasterChannels.Found.searched]). */
+    val searched: List<Long> = emptyList(),
     /** Diffusions trouvées dans le guide (chaîne, horaires, titre), dans l'ordre des chaînes proposées puis des horaires. */
     val airings: List<MmaAiring> = emptyList(),
     /** Heure connue (calendrier ou guide) ; faux : seul le jour est connu (« Heure à venir »). */
@@ -86,9 +88,12 @@ data class MmaCard(
     val finished: Boolean get() = event?.finished == true
 }
 
-/** Chaînes françaises du diffuseur d'une soirée dans la playlist ([MmaCard.broadcasterChannels], [MmaCard.announced]). */
+/**
+ * Chaînes françaises du diffuseur d'une soirée dans la playlist ([MmaCard.broadcasterChannels], [MmaCard.announced],
+ * [MmaCard.searched]).
+ */
 @Immutable
-data class BroadcasterFound(val channels: List<GuideChannel>, val announced: Boolean)
+data class BroadcasterFound(val channels: List<GuideChannel>, val announced: Boolean, val searched: List<Long> = channels.map { it.id })
 
 /** Une diffusion d'un gala dans le guide : « Canal+ Sport 360 · 20:30 – 22:15 · ARES 45. 1re partie ». */
 @Immutable
@@ -198,10 +203,11 @@ class MmaViewModel(
     private suspend fun broadcasterChannels(event: MmaEvent): BroadcasterFound {
         val broadcaster = event.broadcasterName ?: return BroadcasterFound(emptyList(), announced = false)
         val candidates = container.channelDao.broadcasterCandidates(sourceId, broadcaster, BroadcasterChannels.searchPattern(event) ?: broadcaster)
-        val ordered = BroadcasterChannels.order(candidates, event, { it.name }, { it.groupTitle }, { it.french })
+        val found = BroadcasterChannels.find(candidates, event, { it.name }, { it.groupTitle }, { it.french })
         return BroadcasterFound(
-            channels = ordered.map { GuideChannel(it.id, it.title.ifBlank { it.name }, null, it.logoUrl, emptyList()) },
-            announced = ordered.firstOrNull()?.let { BroadcasterChannels.announces(event, it.name) } == true,
+            channels = found.channels.map { GuideChannel(it.id, it.title.ifBlank { it.name }, null, it.logoUrl, emptyList()) },
+            announced = found.announced,
+            searched = found.searched.map { it.id },
         )
     }
 
@@ -216,6 +222,8 @@ class MmaViewModel(
             MenuMatch(
                 category = Category.Match(card.key, fighters.joinToString(" – ") { it.name }.ifBlank { card.name }),
                 channelIds = card.channels.map { it.id },
+                searchedIds = card.searched,
+                announcedId = if (card.announced) card.channels.first().id else null,
                 icon = if (card.promotion == MmaPromotion.BOXING) "🥊" else "🥋",
             )
         } else {
@@ -313,7 +321,7 @@ internal fun mmaCards(
         if (card.channels.isNotEmpty()) continue
         val found = card.event?.let { broadcasters[it.id] }
         if (found != null) {
-            cards[index] = card.copy(channels = found.channels, guideChannel = null, broadcasterChannels = true, announced = found.announced)
+            cards[index] = card.copy(channels = found.channels, guideChannel = null, broadcasterChannels = true, announced = found.announced, searched = found.searched)
             continue
         }
         val channel = card.promotion.usualGuideIds.firstNotNullOfOrNull { usual[it] } ?: continue

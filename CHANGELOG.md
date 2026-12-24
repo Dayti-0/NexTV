@@ -4,7 +4,7 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
-## 3.0.72
+## 3.0.75
 - Options du lecteur : « Arrêt après ce programme », avec l'heure de fin donnée par le guide (5 minutes de marge, les programmes finissent souvent en retard)
 - Arrêt programmé : il vaut aussi pour le multi-écran, et une heure passée pendant que le guide ou les films étaient ouverts ne referme plus la chaîne ouverte ensuite
 - Multi-écran : « Récentes » (les dernières chaînes regardées) dans le choix d'une chaîne, après les favoris
@@ -15,6 +15,22 @@ d'installer la mise à jour (Réglages › Mise à jour), avec celles des versio
 - Musique pendant les pubs : un nom de fichier mal écrit ne ferme plus NixTV, un envoi coupé ne laisse plus de fichier incomplet, des morceaux illisibles ne sont plus rouverts en boucle
 - Pages du téléphone (QR code) : la bonne adresse est donnée quand un VPN est connecté sur la télé
 - Mise à jour : la place des anciennes copies jamais installées est rendue avant le téléchargement
+
+## 3.0.74
+- Réunir deux playlists (King et Atlas, par exemple) : Playlists › « Réunir ». Une nouvelle playlist « King + Atlas » s'ajoute au menu, à côté de King et d'Atlas, qui restent là et s'ouvrent toujours seules
+- Dans la playlist réunie, une chaîne, un film ou une série présents chez les deux fournisseurs ne s'affichent qu'une fois, avec les versions des deux. L'ordre des chaînes est celui de la première playlist
+- Chaîne qui ne s'ouvre pas ou restée sur l'écran « momentanément indisponible » : NixTV essaie la même qualité chez l'autre fournisseur avant de baisser la qualité. Un film ou un épisode qui ne se lit pas continue chez l'autre, au même endroit. « Infos de lecture » dit chez quel fournisseur
+- Les favoris, les reprises et « Déjà vu » des deux playlists sont repris à la création. Ceux ajoutés ensuite dans la playlist réunie restent sur cette télé : ils ne sont pas encore dans la sauvegarde ni sur les télés reliées
+
+## 3.0.73
+- Combat Paul – Doumbè (section MMA) : quand plusieurs chaînes l'annoncent dans leur nom, celle du combat s'ouvre, et non plus celle des combats préliminaires de l'après-midi (sur Atlas : « DAZN FR 10 » au lieu de « DAZN FR 01 »). Les chaînes qui annoncent un autre match, la pesée ou la conférence de presse ne sont plus proposées
+- Si aucune des chaînes qui annoncent le combat ne montre d'image (avant l'heure), NixTV revient sur celle du combat et la rouvre toutes les minutes, jusqu'à ce qu'elle commence. ▲ ▼ : les autres chaînes DAZN
+
+## 3.0.72
+- Écran « Cette chaîne est momentanément indisponible » du fournisseur : il est maintenant reconnu même quand son fond bouge (en 9 secondes environ la première fois, puis en 2 secondes sur les autres chaînes). NixTV essaie une autre version de la chaîne
+- Match ou combat ouvert depuis Foot ou MMA : si la chaîne est sur cet écran, la suivante s'ouvre toute seule, jusqu'à en trouver une qui diffuse. ▲ ▼ : la recherche continue dans le même sens. Pour rester sur une chaîne quittée ainsi, y revenir aussitôt
+- Une version quittée à cause de cet écran n'est mise de côté que pour la soirée (12 heures), plus pour une semaine
+- « Infos de lecture » : une ligne « Image » dit si l'appareil laisse NixTV reconnaître cet écran
 
 ## 3.0.71
 - Combat Paul – Doumbè (section MMA) : toutes les chaînes DAZN françaises de votre playlist sont proposées, quel que soit leur nom (« DAZN EVENT 1 », « DAZN PPV 1 », « DAZN 1 »…), les chaînes d'événements d'abord. OK sur le combat ouvre sa fiche avec ces chaînes ; si le nom de l'une d'elles annonce le combat, OK la lance directement

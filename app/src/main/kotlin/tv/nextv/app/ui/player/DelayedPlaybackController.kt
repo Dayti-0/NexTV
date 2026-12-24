@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import tv.nextv.app.AppContainer
 import tv.nextv.app.R
 import tv.nextv.app.data.db.ChannelEntity
+import tv.nextv.app.data.db.providerId
 import tv.nextv.app.player.LiveRecording
 import tv.nextv.app.player.PlaybackRequest
 import tv.nextv.app.player.TIMESHIFT_FILE
@@ -174,7 +175,7 @@ internal class DelayedPlaybackController(
         val recorded = requested.takeIf { it.catchupDays > 0 }
             ?: container.channelDao.recordedVersion(primary.sourceId, primary.variantKey)
             ?: requested
-        val source = container.sourceRepository.getSource(recorded.sourceId)
+        val source = container.sourceRepository.getSource(recorded.providerId)
         val title = container.programmeDao.upcoming(primary.id, start, limit = 1).firstOrNull()?.takeIf { it.startMillis == start }?.title
         val channelName = primary.title.ifBlank { primary.name }
         val time = DateUtils.formatDateRange(
@@ -249,7 +250,7 @@ internal class DelayedPlaybackController(
         // D'abord en HLS (on s'y déplace à la seconde : ← → de 10 s), sauf si ce serveur l'a déjà refusé.
         // « Depuis le début » : la partie déjà enregistrée, si elle est assez longue (près du direct : flux continu).
         hlsStop = if (restart) latestRecorded() else stop
-        val hlsUrl = if (recorded.sourceId !in hlsReplayRefused && (!restart || hlsStop - start >= MIN_HLS_PART_MILLIS)) {
+        val hlsUrl = if (recorded.providerId !in hlsReplayRefused && (!restart || hlsStop - start >= MIN_HLS_PART_MILLIS)) {
             hlsUrlBetween?.invoke(start, hlsStop)
         } else {
             null
@@ -309,8 +310,8 @@ internal class DelayedPlaybackController(
     private fun fallBackToContinuousReplay(): Boolean {
         if (!replayHls) return false
         replayHls = false
-        val source = session.playing?.sourceId ?: return false
-        hlsReplayRefused += source
+        val provider = session.playing?.providerId ?: return false
+        hlsReplayRefused += provider
         val url = replayUrlFrom?.invoke(segmentStart) ?: return false
         val playback = session.request ?: return false
         container.logger.info(TAG, "Replay HLS refusé par le serveur : flux continu")

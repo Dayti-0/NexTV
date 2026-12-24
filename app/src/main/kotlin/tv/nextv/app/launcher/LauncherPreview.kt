@@ -9,6 +9,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Response
 import tv.nextv.app.AppContainer
 import tv.nextv.app.data.db.ChannelEntity
+import tv.nextv.app.data.db.providerId
 import tv.nextv.app.player.PlaybackRequest
 import tv.nextv.app.player.toStream
 import tv.nextv.core.model.SourceLocation
@@ -159,11 +160,11 @@ class LauncherPreview(private val container: AppContainer) {
         val versions = if (channel.variantKey.isEmpty()) emptyList() else container.channelDao.variants(channel.sourceId, channel.variantKey)
         val chosen = versions.lastOrNull { it.streamSupport != StreamSupport.UNSUPPORTED.name }?.let { container.channelDao.get(it.id) } ?: channel
         if (!canPreview(chosen)) return@runBlocking null
-        val source = container.sourceRepository.getSource(chosen.sourceId)
+        val source = container.sourceRepository.getSource(chosen.providerId)
         val request = PlaybackRequest(
             stream = chosen.toStream(),
             userAgent = source?.userAgent,
-            credentials = container.sourceRepository.credentialsFor(chosen.sourceId),
+            credentials = container.sourceRepository.credentialsFor(chosen.providerId),
             credentialsOrigin = (source?.location as? SourceLocation.Remote)?.url,
         )
         val url = request.stream.url.toHttpUrlOrNull() ?: return@runBlocking null

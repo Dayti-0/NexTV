@@ -77,6 +77,11 @@ class SourceRepository(
     /** Jours de replay des chaînes, par identifiant de flux (comptes Xtream) ; `null` : inconnus. */
     private val catchupDays: suspend (PlaylistSource) -> Map<String, Int>? = { null },
     /**
+     * Playlists réunies pour la première fois ([combine]) : ce qui est gardé hors de [store] (reprises de lecture, « Déjà vu »,
+     * chaînes récentes) est repris dans la nouvelle liste.
+     */
+    private val onCombined: suspend (PlaylistSource, AssembledPlaylist) -> Unit = { _, _ -> },
+    /**
      * Attentes avant chaque nouvel essai d'un téléchargement coupé en route (connexion fermée par le serveur
      * ou le réseau, délai dépassé) : une coupure passagère ne doit pas arrêter le chargement.
      */
@@ -211,14 +216,63 @@ class SourceRepository(
             logger.info(TAG, "Source $id supprimée")
         }
         locks.remove(id)
+        // Playlists réunies dont elle faisait partie : refaites sans elle ; s'il n'en reste qu'une, il n'y a plus rien à réunir.
+        for (combined in store.getSources().filter { id in it.members }) {
+            val left = combined.members - id
+            if (left.size < 2) {
+                delete(combined.id)
+            } else {
+                store.updateSourceDefinition(combined.copy(location = SourceLocation.Combined(left), updatedAtMillis = clock()))
+                refresh(combined.id, includeEpg = false, due = { false })
+            }
+        }
     }
 
     /**
-     * Recharge la playlist puis, si demandé, le guide EPG.
+     * Crée une playlist qui réunit les playlists [ids], la principale d'abord (« King + Atlas ») : une seule ligne par chaîne,
+     * film et série. Elle se remplit à son premier chargement ([refresh]), avec ce que chacune a déjà. Les playlists réunies
+     * restent là, et s'ouvrent toujours seules.
+     *
+     * @return l'identifiant de la nouvelle playlist (ou de celle qui les réunit déjà ainsi), `null` s'il n'y en a pas deux à réunir.
+     */
+    suspend fun combine(ids: List<Long>): Long? {
+        val playlists = ids.distinct().mapNotNull { store.getSource(it) }.filterNot { it.isCombined }
+        if (playlists.size < 2) return null
+        val location = SourceLocation.Combined(playlists.map { it.id })
+        store.getSources().firstOrNull { it.location == location }?.let { return it.id }
+        val now = clock()
+        val id = store.insertSource(
+            PlaylistSource(name = playlists.joinToString(" + ") { it.name }, location = location, createdAtMillis = now, updatedAtMillis = now),
+        )
+        logger.info(TAG, "Source $id ajoutée (${describe(location)})")
+        return id
+    }
+
+    /** Playlists dont viennent les chaînes de [source] : elle-même, ou celles qu'elle réunit (la principale d'abord). */
+    suspend fun providersOf(source: PlaylistSource): List<PlaylistSource> =
+        if (source.isCombined) source.members.mapNotNull { store.getSource(it) } else listOf(source)
+
+    /**
+     * Recharge la playlist puis, si demandé, le guide EPG. Playlists réunies : chacune est rechargée, puis leur liste refaite.
+     *
+     * @param due playlists réunies : celles à recharger (celles dont c'est le moment) ; les autres gardent ce qu'elles ont.
      * @param progress avancement réel de chaque étape (octets reçus, chaînes enregistrées…).
      */
-    suspend fun refresh(id: Long, includeEpg: Boolean = true, progress: ProgressListener? = null): RefreshResult =
-        withRefreshLock(id) { guarded(id) { refreshLocked(id, includeEpg, tracked(id, progress)) } }
+    suspend fun refresh(
+        id: Long,
+        includeEpg: Boolean = true,
+        due: (PlaylistSource) -> Boolean = { true },
+        progress: ProgressListener? = null,
+    ): RefreshResult = withRefreshLock(id) {
+        guarded(id) {
+            val combined = store.getSource(id)?.takeIf { it.isCombined }
+            if (combined != null) {
+                refreshCombined(combined, includeEpg, due, tracked(id, progress))
+            } else {
+                refreshLocked(id, includeEpg, tracked(id, progress))
+            }
+        }
+    }
 
     /**
      * Une actualisation ne fait jamais planter l'application : une erreur inattendue (stockage plein, base
@@ -326,6 +380,94 @@ class SourceRepository(
     }
 
     /**
+     * Playlists réunies [source] : chacune des siennes est rechargée si c'est son moment ([due]), sous son propre verrou, puis
+     * la liste est refaite. Au premier chargement, seules celles qui n'ont encore rien sont téléchargées. L'échec de l'une ne
+     * retient pas les autres : elle garde ce qu'elle avait, et l'erreur est signalée.
+     */
+    private suspend fun refreshCombined(
+        source: PlaylistSource,
+        includeEpg: Boolean,
+        due: (PlaylistSource) -> Boolean,
+        progress: ProgressListener,
+    ): RefreshResult {
+        val first = source.status.lastSuccessAtMillis == null
+        var failure: SourceError? = null
+        for (id in source.members) {
+            val member = store.getSource(id) ?: continue
+            if (member.status.lastSuccessAtMillis != null && (first || !due(member))) continue
+            (refresh(id, includeEpg = false, progress = progress) as? RefreshResult.Failure)?.let { failure = failure ?: it.error }
+        }
+        val epgWaits = !includeEpg
+        val (status, changed) = assembleIfNeeded(source, failure, epgWaits, progress)
+        if (status.lastSuccessAtMillis == null) return RefreshResult.Failure(failure ?: SourceError.NoChannels)
+        var current = status
+        if (includeEpg) {
+            val epg = importEpg(source, credentials = null, headerEpgUrls(source), status.epg, channelsChanged = changed, force = false, progress = progress)
+            if (!epg.unchanged) {
+                current = status.copy(epg = epg.status)
+                store.updateStatus(source.id, current)
+            }
+        }
+        return failure?.let { RefreshResult.Failure(it) } ?: RefreshResult.Success(current.channelCount, current.warnings, current.epg)
+    }
+
+    /**
+     * Refait la liste des playlists réunies [source] si l'une des siennes a été rechargée depuis la dernière fois (ici, ou
+     * ouverte seule), sinon n'y touche pas.
+     *
+     * @param failure échec du rechargement de l'une d'elles, enregistré avec le statut.
+     * @param epgWaits le guide n'est pas importé avec ces chaînes : il sera à réimporter.
+     * @return statut enregistré, et vrai si la liste a été refaite.
+     */
+    private suspend fun assembleIfNeeded(
+        source: PlaylistSource,
+        failure: SourceError?,
+        epgWaits: Boolean,
+        progress: ProgressListener,
+    ): Pair<SourceStatus, Boolean> {
+        val startedAt = clock()
+        val members = source.members.mapNotNull { store.getSource(it) }
+        val loaded = members.filter { it.status.lastSuccessAtMillis != null }
+        val previous = source.status
+        val assembledAt = previous.lastSuccessAtMillis
+        val outdated = assembledAt == null || source.updatedAtMillis > assembledAt ||
+            loaded.any { (it.status.lastSuccessAtMillis ?: 0) >= assembledAt }
+        if (loaded.isEmpty() || !outdated) {
+            val status = previous.copy(lastAttemptAtMillis = startedAt, error = failure)
+            if (previous.error != failure || loaded.isEmpty()) store.updateStatus(source.id, status)
+            return status to false
+        }
+        val assembled = try {
+            progress.onProgress(LoadProgress(LoadStep.SAVING, 0, 1))
+            store.assemble(source.id, first = assembledAt == null) { done, total ->
+                progress.onProgress(LoadProgress(LoadStep.SAVING, done.toLong(), total.toLong()))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Stockage plein, base illisible : l'écriture est annulée d'un bloc, la liste précédente reste.
+            recordFailure(source.id, previous.copy(lastAttemptAtMillis = startedAt, error = SourceError.of(e)))
+            throw e
+        }
+        val status = previous.copy(
+            lastAttemptAtMillis = startedAt,
+            // Plus tard que chaque playlist qu'elle réunit : c'est ce qui dit qu'elle est à jour.
+            lastSuccessAtMillis = maxOf(startedAt, loaded.maxOf { it.status.lastSuccessAtMillis ?: 0 } + 1),
+            channelCount = assembled.entries,
+            error = failure,
+            epg = if (epgWaits) previous.epg.copy(lastSuccessAtMillis = null) else previous.epg,
+        )
+        store.updateStatus(source.id, status)
+        logger.info(TAG, "Source ${source.id} : ${assembled.entries} entrées réunies (${describe(source.location)})")
+        if (assembledAt == null) onCombined(source, assembled)
+        return status to true
+    }
+
+    /** Guides annoncés par la playlist ; playlists réunies : par chacune des siennes. */
+    private suspend fun headerEpgUrls(source: PlaylistSource): List<String> =
+        if (source.isCombined) providersOf(source).flatMap { it.status.headerEpgUrls }.distinct() else source.status.headerEpgUrls
+
+    /**
      * Télécharge la playlist ; une coupure passagère (connexion fermée en route, délai dépassé) est retentée
      * après une courte attente, au lieu d'afficher « Chargement impossible » au premier incident.
      */
@@ -362,19 +504,25 @@ class SourceRepository(
     suspend fun refreshEpg(id: Long, force: Boolean = false, progress: ProgressListener? = null): RefreshResult =
         withRefreshLock(id) { guarded(id) { refreshEpgLocked(id, force, tracked(id, progress)) } }
 
-    private suspend fun refreshEpgLocked(id: Long, force: Boolean, progress: ProgressListener?): RefreshResult {
+    private suspend fun refreshEpgLocked(id: Long, force: Boolean, progress: ProgressListener): RefreshResult {
         val source = store.getSource(id) ?: return RefreshResult.NotFound
         val credentials = if (source.hasCredentials) credentialStore.get(id)?.also(::registerSecrets) else null
+        // Playlists réunies : leur liste d'abord, si l'une d'elles a été rechargée depuis (ouverte seule).
+        val (saved, changed) = if (source.isCombined) {
+            assembleIfNeeded(source, source.status.error, epgWaits = false, progress = progress)
+        } else {
+            source.status to false
+        }
         val outcome = importEpg(
             source,
             credentials,
-            source.status.headerEpgUrls,
-            source.status.epg,
-            channelsChanged = false,
+            headerEpgUrls(source),
+            saved.epg,
+            channelsChanged = changed,
             force = force,
             progress = progress,
         )
-        val status = source.status.copy(epg = outcome.status)
+        val status = saved.copy(epg = outcome.status)
         // Guide déjà à jour : rien n'est réécrit. Chaque écriture de la playlist fait relire les listes de chaînes
         // affichées, alors que seule l'heure de cette vérification aurait changé.
         if (!outcome.unchanged) store.updateStatus(id, status)
@@ -382,9 +530,11 @@ class SourceRepository(
             ?: RefreshResult.Success(status.channelCount, status.warnings, outcome.status)
     }
 
-    /** Actualise toutes les sources, l'une après l'autre. */
-    suspend fun refreshAll(): Map<Long, RefreshResult> =
-        store.getSources().associate { it.id to refresh(it.id) }
+    /** Actualise toutes les sources, l'une après l'autre ; les playlists réunies à la fin, avec ce que les autres viennent de charger. */
+    suspend fun refreshAll(): Map<Long, RefreshResult> {
+        val (combined, playlists) = store.getSources().partition { it.isCombined }
+        return playlists.associate { it.id to refresh(it.id) } + combined.associate { it.id to refresh(it.id, due = { false }) }
+    }
 
     /**
      * Importe le guide. Une erreur inattendue (stockage plein…) devient un échec du guide seul : le guide
@@ -430,7 +580,7 @@ class SourceRepository(
     ): EpgOutcome {
         epgFeed?.let { return importFromFeed(it, source, previous, channelsChanged, force, progress) }
         val locations = buildList {
-            source.epg.location?.let(::add)
+            providersOf(source).forEach { provider -> provider.epg.location?.let(::add) }
             if (source.epg.useHeaderUrls) {
                 headerUrls.filter { RemoteUrlValidator.parseOrNull(it) != null }.forEach { add(SourceLocation.Remote(it)) }
             }
@@ -513,7 +663,7 @@ class SourceRepository(
             return EpgOutcome(previous.copy(lastAttemptAtMillis = attemptAt, error = e.error), failure = e.error)
         }
         // Guides d'appoint : la copie en cache sert quand le serveur ne répond pas ; aucun guide n'est obligatoire.
-        val extras = (extraEpgFeeds + listOfNotNull(sourceEpgFeed(source))).mapNotNull { provider ->
+        val extras = (extraEpgFeeds + providersOf(source).mapNotNull(sourceEpgFeed)).mapNotNull { provider ->
             try {
                 provider.obtain(force)
             } catch (e: SourceException) {
@@ -607,6 +757,7 @@ class SourceRepository(
     private fun describe(location: SourceLocation): String = when (location) {
         is SourceLocation.Remote -> redactor.redact(location.url)
         is SourceLocation.LocalDocument -> "fichier local ${location.displayName.orEmpty()}".trim()
+        is SourceLocation.Combined -> "playlists réunies ${location.members.joinToString(", ")}"
     }
 
     private fun lockFor(id: Long): Mutex = locks.getOrPut(id) { Mutex() }

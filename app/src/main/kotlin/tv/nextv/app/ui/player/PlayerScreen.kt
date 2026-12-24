@@ -142,6 +142,7 @@ import tv.nextv.core.audio.AdOpening
 import tv.nextv.core.catalog.QualityParser
 import tv.nextv.core.model.StreamQuality
 import tv.nextv.core.stream.QualityTarget
+import tv.nextv.core.stream.StillPicture
 import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
@@ -474,7 +475,8 @@ fun PlayerScreen(
         // les pubs et revient avec le programme ; et des images rapprochées pendant un silence, pour voir s'il sépare
         // deux pubs (l'image change de plan) ou si c'est une pause du programme. Chaînes en direct et leurs replays,
         // lecteur de l'appli seulement.
-        // Aussi, juste après l'ouverture d'une version, pour voir si l'image bouge (image d'attente d'un fournisseur).
+        // Aussi, après l'ouverture d'une version puis de temps en temps, pour voir si elle montre bien la chaîne et non
+        // l'écran d'attente du fournisseur.
         val watchPicture = (state.isLive || state.replay != null) && vlc == null
         LaunchedEffect(watchPicture, playerView) {
             val view = playerView ?: return@LaunchedEffect
@@ -1821,10 +1823,21 @@ fun PlaybackInfoPanel(state: PlayerUiState, visible: Boolean, modifier: Modifier
                 // Connexion : vitesse des téléchargements des morceaux du flux, seulement en HLS.
                 state.bandwidthMbps?.let { InfoLine(stringResource(R.string.player_info_bitrate), stringResource(R.string.player_speed, formatDecimal(it))) }
                 InfoLine(stringResource(R.string.player_info_dropped), info.droppedFrames.toString(), warning = info.droppedFrames > 0)
-                InfoLine(stringResource(R.string.player_info_version), state.quality ?: unknown)
+                InfoLine(stringResource(R.string.player_info_version), listOfNotNull(state.quality ?: unknown, state.provider).joinToString(" · "))
                 // Vidéo du direct de la radio (YouTube) : qualité qu'elle a choisie.
                 if (state.radioVideoOnScreen) {
                     InfoLine(stringResource(R.string.player_info_radio_video), state.radioVideoQuality ?: unknown)
+                }
+                // Écran d'attente du fournisseur à la place de la chaîne : reconnu ou non sur cet appareil.
+                state.picture?.let { picture ->
+                    val text = when (picture) {
+                        StillPicture.Status.WATCHING -> R.string.player_info_picture_watching
+                        StillPicture.Status.MOVING -> R.string.player_info_picture_moving
+                        StillPicture.Status.WAITING_SCREEN -> R.string.player_info_picture_waiting
+                        StillPicture.Status.UNREADABLE -> R.string.player_info_picture_unreadable
+                    }
+                    val warning = picture == StillPicture.Status.WAITING_SCREEN || picture == StillPicture.Status.UNREADABLE
+                    InfoLine(stringResource(R.string.player_info_picture), stringResource(text), warning)
                 }
                 // « Baisser le son des pubs » : ce que la détection arrive à observer sur cet appareil.
                 state.adWatch?.let { watch ->

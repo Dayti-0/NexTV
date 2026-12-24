@@ -36,6 +36,8 @@
     <string name="sources_empty_message">Ajoutez une playlist M3U/M3U8 par son URL (HTTP ou HTTPS) ou importez un fichier depuis l’appareil.</string>
     <string name="location_kind_remote">URL</string>
     <string name="location_kind_local">Fichier local</string>
+    <string name="location_kind_combined">Playlists réunies</string>
+    <string name="location_combined">Plusieurs playlists réunies</string>
     <string name="location_local_file">Fichier local</string>
     <string name="status_never_loaded">Jamais chargée</string>
     <string name="status_epg_error">Guide : %1$s</string>
@@ -43,6 +45,13 @@
     <string name="warning_single_stream">L’URL désigne directement un flux vidéo : une seule chaîne.</string>
     <string name="warning_unsupported_streams">Certaines chaînes utilisent un flux non pris en charge.</string>
     <string name="delete_title">Supprimer la playlist ?</string>
+    <string name="delete_combined_message">« %1$s » sera supprimée, avec les favoris et les reprises faits dedans. Les playlists qu’elle réunit restent : %2$s.</string>
+    <string name="delete_member_removed">« %1$s », qui la réunit à une autre, sera supprimée aussi.</string>
+    <string name="delete_member_rebuilt">« %1$s », qui la réunit à d’autres, continuera sans elle.</string>
+    <string name="combine_title">Réunir des playlists</string>
+    <string name="combine_confirm">Réunir</string>
+    <string name="combine_message">Une nouvelle playlist réunit leurs chaînes, films et séries, sans doublon. Quand une chaîne ne marche pas chez l’une, NixTV essaie l’autre avant de baisser la qualité. Vos playlists restent là, et s’ouvrent toujours seules.</string>
+    <string name="combine_order">À qualité égale, la n° 1 passe en premier. OK sur une playlist l’enlève ou la remet.</string>
     <string name="delete_message">« %1$s », ses chaînes, son guide et ses identifiants enregistrés seront supprimés.</string>
     <string name="refresh_success">%1$s : %2$d éléments chargés (chaînes, films et séries)</string>
     <string name="refresh_epg_success">%1$s : %2$d programmes chargés</string>
@@ -405,6 +414,8 @@
     <string name="player_rebroadcast">Rediffusion</string>
     <string name="player_replay_unavailable">Ce programme n’est pas disponible en replay.</string>
     <string name="player_match_next_channel">%1$s ne marchait pas : chaîne suivante du match</string>
+    <string name="player_match_waiting_screen">%1$s est indisponible chez le fournisseur : chaîne suivante</string>
+    <string name="player_match_no_picture">Aucune de ces chaînes ne diffuse pour l’instant. ▲ ▼ : chercher à nouveau</string>
     <string name="player_backup_server">Serveur principal injoignable : lecture par un serveur de secours</string>
     <string name="player_other_dns">Serveur injoignable : nouvel essai avec le DNS %1$s</string>
     <string name="player_dns_device">de l’appareil</string>
@@ -456,6 +467,11 @@
     <string name="player_info_dropped">Images perdues</string>
     <string name="player_info_version">Version</string>
     <string name="player_info_radio_video">Vidéo YouTube</string>
+    <string name="player_info_picture">Image</string>
+    <string name="player_info_picture_watching">vérification en cours</string>
+    <string name="player_info_picture_moving">la chaîne</string>
+    <string name="player_info_picture_waiting">écran d’attente du fournisseur</string>
+    <string name="player_info_picture_unreadable">illisible sur cet appareil : l’écran d’attente n’y est pas reconnu</string>
     <string name="player_info_ads">Pubs</string>
     <string name="player_info_ads_no_sound">son envoyé tel quel à l’ampli : rien n’est détecté ni baissé</string>
     <string name="player_info_ads_no_picture">image illisible sur cet appareil : détection au son seul</string>
@@ -547,7 +563,12 @@
     <string name="settings_weather_place_nothing">Aucune ville trouvée.</string>
     <string name="player_quality_down">Connexion lente : passage en %1$s</string>
     <string name="player_quality_up">Connexion rétablie : retour en %1$s</string>
+    <string name="player_quality_waiting">Version indisponible chez le fournisseur : passage en %1$s</string>
     <string name="player_quality_unknown">qualité standard</string>
+    <string name="player_provider_down">%1$s ne répond pas : lecture par %2$s</string>
+    <string name="player_provider_slow">%1$s est trop lent : lecture par %2$s</string>
+    <string name="player_provider_waiting">Indisponible chez %1$s : lecture par %2$s</string>
+    <string name="player_provider_quality">%1$s en %2$s</string>
     <string name="player_channel_missing">Cette chaîne n’existe plus (playlist actualisée ou supprimée).</string>
     <string name="player_error_connection">Connexion au serveur du flux impossible.</string>
     <string name="player_error_stream_ended">Le serveur a arrêté la diffusion de cette chaîne.</string>

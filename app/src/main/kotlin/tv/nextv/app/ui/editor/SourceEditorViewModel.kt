@@ -318,7 +318,10 @@ class SourceEditorViewModel(
                     when {
                         changed && id == active -> SaveOutcome.RELOAD
                         changed -> {
-                            container.refreshController.refresh(id)
+                            // Playlists réunies affichées, dont elle fait partie : leur liste est refaite avec elle.
+                            val combined = active?.let { repository.getSource(it) }?.takeIf { id in it.members }
+                            if (combined != null) container.refreshController.refresh(combined.id, due = { it.id == id })
+                            else container.refreshController.refresh(id)
                             SaveOutcome.CLOSE
                         }
                         else -> SaveOutcome.CLOSE

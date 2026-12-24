@@ -124,7 +124,15 @@ data class ChannelEntity(
      * « Chaînes françaises seulement » (schéma 14). Toujours vrai pour les films et les épisodes.
      */
     val french: Boolean = true,
+    /**
+     * Playlists réunies (schéma 16, voir [CombinedPlaylists]) : playlist dont cette ligne est la copie ; 0 : ligne d'une playlist
+     * ordinaire. Le compte, les serveurs et l'agent du flux sont ceux de [providerId].
+     */
+    val originId: Long = 0,
 )
+
+/** Playlist dont le compte donne le flux : celle de la ligne, ou celle d'où elle est copiée (playlists réunies). */
+val ChannelEntity.providerId: Long get() = if (originId == 0L) sourceId else originId
 
 /**
  * Favori. La clé ([itemKey]) ne dépend pas de l'identifiant de ligne, qui change à chaque

@@ -102,18 +102,12 @@ class ItemKeyRelinker(
     private suspend fun otherTitle(sourceId: Long, key: String): String? {
         val saved = runCatching { tmdb.get(METADATA_CACHE_PREFIX + key) }.getOrNull()?.takeIf { it.found && it.tmdbId > 0 } ?: return null
         val film = CachedMovieTitle(METADATA_CACHE_PREFIX + key, saved.tmdbId, saved.title, saved.originalTitle, saved.year)
-        if (!film.names(key)) return null
+        if (!MovieCopies.isTitleOf(key, film)) return null
         return runCatching { tmdb.movieTitlesOf(saved.tmdbId) }.getOrDefault(emptyList())
             .filter { it.cacheKey != film.cacheKey }
             .map { it.cacheKey.removePrefix(METADATA_CACHE_PREFIX) to it }
-            .firstOrNull { (other, entry) -> entry.names(other) && channels.hasItem(sourceId, ContentKind.MOVIE.name, other) }
+            .firstOrNull { (other, entry) -> MovieCopies.isTitleOf(other, entry) && channels.hasItem(sourceId, ContentKind.MOVIE.name, other) }
             ?.first
-    }
-
-    /** La fiche désigne bien le film de la clé [key] (« movie:titre:année ») : son titre et son année. */
-    private fun CachedMovieTitle.names(key: String): Boolean {
-        val body = key.removePrefix(MOVIE_PREFIX)
-        return MovieCopies.sameFilm(body.substringBeforeLast(':'), body.substringAfterLast(':', "").toIntOrNull(), this)
     }
 
     /**

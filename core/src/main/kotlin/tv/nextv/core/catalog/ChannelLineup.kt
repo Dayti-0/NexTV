@@ -81,53 +81,80 @@ object ChannelLineup {
      * Les clés de version ([Channel.variantKey]) doivent déjà être celles des chaînes rassemblées : les versions d'une
      * chaîne ont la même place, la même catégorie, et restent ensemble.
      */
-    fun arrange(channels: List<Channel>): Map<Int, Arrangement> {
+    fun arrange(channels: List<Channel>): Map<Int, Arrangement> = arrangeTogether(listOf(channels))
+
+    /** Chaînes en direct d'une playlist, dans son ordre, avec les repères que donne l'ensemble de ses catégories. */
+    private class Lineup(channels: List<Channel>) {
         val live = channels.filter { it.kind == ContentKind.LIVE }.sortedBy { it.position }
-        if (live.isEmpty()) return emptyMap()
         val names = live.associateWith { namesOf(it) }
         val frenchGroups = frenchGroups(live, names)
-        val sections = playlistSections(live)
-        val families = numberedFamilies(live, names, frenchGroups)
+        private val sections = playlistSections(live)
+        private val families = numberedFamilies(live, names, frenchGroups)
 
-        // Place de chaque chaîne (la meilleure des places de ses versions), et sa première apparition dans la playlist.
+        /** Place de chaque chaîne (par clé) : la meilleure des places de ses versions. */
+        val placements: Map<String, Placement> = HashMap<String, Placement>().also { byKey ->
+            for (channel in live) {
+                val placement = placementOf(channel, names.getValue(channel), frenchGroups, sections[channel.position], families)
+                byKey.merge(groupKey(channel), placement) { a, b -> minOf(a, b) }
+            }
+        }
+    }
+
+    /**
+     * Comme [arrange], pour des playlists réunies en une seule liste (« King » et « Atlas »), la principale d'abord. Chacune
+     * est lue comme si elle était seule (catégories françaises, séparateurs, chaînes « événement »). Une chaîne présente chez
+     * plusieurs fournisseurs (même clé, voir [keysIn]) garde la place que lui donne la première playlist qui lui connaît
+     * une rubrique : réunir une playlist ne change pas l'ordre des chaînes déjà là. Les places ([Channel.position]) sont uniques
+     * d'une playlist à l'autre, celles de la principale d'abord.
+     */
+    fun arrangeTogether(playlists: List<List<Channel>>): Map<Int, Arrangement> {
+        val lineups = playlists.map(::Lineup).filter { it.live.isNotEmpty() }
+        if (lineups.isEmpty()) return emptyMap()
+
+        // Place de chaque chaîne, et sa première apparition.
         val byKey = HashMap<String, Placement>()
         val firstPosition = HashMap<String, Int>()
-        for (channel in live) {
-            val placement = placementOf(channel, names.getValue(channel), frenchGroups, sections[channel.position], families)
-            val key = groupKey(channel)
-            byKey.merge(key, placement) { a, b -> minOf(a, b) }
-            firstPosition.merge(key, channel.position, ::minOf)
+        for (lineup in lineups) {
+            for ((key, placement) in lineup.placements) {
+                val known = byKey[key]
+                if (known == null || (known.section >= Section.GENERAL && placement < known)) byKey[key] = placement
+            }
+            for (channel in lineup.live) firstPosition.merge(groupKey(channel), channel.position, ::minOf)
         }
-        themeFromNeighbours(live, names, frenchGroups, byKey)
-        val ordered = live.sortedWith(
+        for (lineup in lineups) themeFromNeighbours(lineup.live, lineup.names, lineup.frenchGroups, byKey)
+        val ordered = lineups.flatMap { it.live }.sortedWith(
             compareBy<Channel> { byKey.getValue(groupKey(it)) }
                 .thenBy { firstPosition.getValue(groupKey(it)) }
                 .thenBy { it.position },
         )
-        val leftovers = groupsOfLeftovers(live, byKey)
+        val ranks = HashMap<Int, Int>(ordered.size)
+        ordered.forEachIndexed { index, channel -> ranks[channel.position] = index }
         val result = HashMap<Int, Arrangement>(ordered.size)
-        ordered.forEachIndexed { index, channel ->
-            val section = byKey.getValue(groupKey(channel)).section
-            val separator = LiveVariants.isSeparatorKey(channel.variantKey)
-            val theme = when {
-                separator -> null
-                // Chaîne sans thème : dans « Autres chaînes » si sa catégorie est presque toute rangée par thème
-                // (« FR TV HD » : KTO, NHK World), sinon elle garde la sienne (« PLUTO TV », « BELGES »).
-                section == Section.GENERAL || section == Section.OTHER ->
-                    Section.GENERAL.title.takeIf { channel.groupTitle.orEmpty() in leftovers }
-                else -> section.title
+        for (lineup in lineups) {
+            val leftovers = groupsOfLeftovers(lineup.live, byKey)
+            for (channel in lineup.live) {
+                val section = byKey.getValue(groupKey(channel)).section
+                val separator = LiveVariants.isSeparatorKey(channel.variantKey)
+                val theme = when {
+                    separator -> null
+                    // Chaîne sans thème : dans « Autres chaînes » si sa catégorie est presque toute rangée par thème
+                    // (« FR TV HD » : KTO, NHK World), sinon elle garde la sienne (« PLUTO TV », « BELGES »).
+                    section == Section.GENERAL || section == Section.OTHER ->
+                        Section.GENERAL.title.takeIf { channel.groupTitle.orEmpty() in leftovers }
+                    else -> section.title
+                }
+                val names = lineup.names.getValue(channel)
+                val name = if (section == Section.OTHER || separator) null else properName(channel, names, radio = section == Section.RADIO)
+                // « Autres chaînes » (KTO, Daystar, NHK World…) : masquées aussi par « Contenus français seulement ». Une chaîne
+                // française sans thème dans une catégorie gardée telle quelle reste française (« FR: » de « FRANCE VIP », noms
+                // sans pays de « FRANCE HD » chez Atlas).
+                val french = when (section) {
+                    Section.OTHER -> false
+                    Section.GENERAL -> theme == null
+                    else -> true
+                }
+                result[channel.position] = Arrangement(ranks.getValue(channel.position), theme, name, french = french)
             }
-            val channelNames = names.getValue(channel)
-            val name = if (section == Section.OTHER || separator) null else properName(channel, channelNames, radio = section == Section.RADIO)
-            // « Autres chaînes » (KTO, Daystar, NHK World…) : masquées aussi par « Contenus français seulement ». Une chaîne
-            // française sans thème dans une catégorie gardée telle quelle reste française (« FR: » de « FRANCE VIP », noms
-            // sans pays de « FRANCE HD » chez Atlas).
-            val french = when (section) {
-                Section.OTHER -> false
-                Section.GENERAL -> theme == null
-                else -> true
-            }
-            result[channel.position] = Arrangement(index, theme, name, french = french)
         }
         return result
     }
@@ -203,6 +230,83 @@ object ChannelLineup {
 
     /** Mot ajouté à la clé d'une radio qui porte le nom d'une chaîne de télé ([separateRadios]). */
     private const val RADIO_KEY_WORD = "radio"
+
+    /** Mot ajouté à la clé d'une chaîne de télé qui porte le nom d'une radio d'une autre playlist ([keysIn]). */
+    private const val TELEVISION_KEY_WORD = "tele"
+
+    /**
+     * Playlists réunies en une seule liste (« King » et « Atlas ») : clés que prennent les chaînes de [other] pour devenir
+     * des versions de celles de [main], et ne pas s'afficher deux fois. Les deux listes ont déjà leurs propres versions
+     * rassemblées ([mergeVersions]). Celles de [main] ne changent jamais de clé (favoris, chaînes récentes, ordre des listes).
+     *
+     * Une chaîne est la même si elle a la même clé, la même identité ([identity] : « FR| TURBO » et « TURBO » dans une
+     * catégorie française, « FR: BFMTV » et « FR| BFM TV »), ou un nom qui ne diffère que par « TV » ([LiveVariants.unify]).
+     * Une radio n'est jamais la chaîne de télé du même nom : celle des deux qui est dans [other] prend alors une clé à elle.
+     *
+     * @return clé de [other] → clé à prendre ; les clés qui ne changent pas n'y sont pas.
+     */
+    fun keysIn(main: List<Channel>, other: List<Channel>): Map<String, String> {
+        val known = Keys(main)
+        val added = Keys(other)
+        if (known.first.isEmpty() || added.first.isEmpty()) return emptyMap()
+        val byIdentity = HashMap<String, String>()
+        val withoutTv = HashMap<String, String>()
+        for ((key, owner) in known.first) {
+            owner.identity?.let { byIdentity.putIfAbsent(it, key) }
+            LiveVariants.withoutGeneric(key)?.let { withoutTv.putIfAbsent(it, key) }
+        }
+        val result = HashMap<String, String>()
+        for ((key, owner) in added.first) {
+            fun sameKind(target: String?): String? = target?.takeIf { known.first[it]?.radio == owner.radio }
+            val target = sameKind(key)
+                ?: owner.identity?.let(byIdentity::get)
+                // Radio qui a une clé à elle dans la playlist principale, à côté de la chaîne de télé du même nom.
+                ?: sameKind("$key $RADIO_KEY_WORD").takeIf { owner.radio }
+                ?: sameKind(withoutTv[key])
+                ?: LiveVariants.withoutGeneric(key)?.let { sameKind(it) ?: sameKind(withoutTv[it]) }
+                ?: if (key in known.first) "$key ${if (owner.radio) RADIO_KEY_WORD else TELEVISION_KEY_WORD}" else key
+            if (target != key) result[key] = target
+        }
+        return result
+    }
+
+    /** Clés de version d'une playlist, chacune décrite par sa première chaîne ([keysIn]). */
+    private class Keys(channels: List<Channel>) {
+        class Owner(val identity: String?, val radio: Boolean)
+
+        val first = LinkedHashMap<String, Owner>()
+
+        init {
+            val live = channels.filter { it.kind == ContentKind.LIVE && it.variantKey.isNotEmpty() && !LiveVariants.isSeparatorKey(it.variantKey) }
+                .sortedBy { it.position }
+            val names = live.associateWith { namesOf(it) }
+            val frenchGroups = frenchGroups(live, names)
+            for (channel in live) {
+                if (channel.variantKey in first) continue
+                val channelNames = names.getValue(channel)
+                val app = channel.groupTitle in APP_RADIO_GROUPS
+                val radio = app || channelNames.radioGroup || isRadio(channelNames)
+                val region = channelNames.region
+                first[channel.variantKey] = Owner(
+                    identity = when {
+                        channelNames.glued.isEmpty() -> null
+                        // Édition régionale de France 3 : son antenne (« fr france 3 alpes » chez King, « france 3 alpes » chez Atlas).
+                        region != null -> "france 3:${region.key}"
+                        // Radio : ajoutée par l'appli (« RTL2 ») ou celle du fournisseur (« FR | RTL2 »), avec ou sans « FM » ; le mot
+                        // ajouté à sa clé par [separateRadios] ne compte pas.
+                        radio -> identity(
+                            channelNames,
+                            app || isFrench(channel, channelNames, frenchGroups),
+                            channel.variantKey.removeSuffix(" $RADIO_KEY_WORD"),
+                            radioGroup = true,
+                        ).removeSuffix("fm")
+                        else -> identity(channelNames, isFrench(channel, channelNames, frenchGroups), channel.variantKey)
+                    },
+                    radio = radio,
+                )
+            }
+        }
+    }
 
     /**
      * Catégorie de radios de la playlist (« Radio », « FR RADIOS », « WEBRADIOS ») : toutes ses chaînes sont des radios,

@@ -265,7 +265,8 @@ class MmaExtraEventsScreenTest {
         )
         show(viewModel)
         val card = viewModel.state.value.cards.single { it.promotion == MmaPromotion.BOXING }
-        assertEquals(3, card.channels.size)
+        // Celle d'un autre match (Venise – Sassuolo) n'est pas proposée.
+        assertEquals(2, card.channels.size)
         assertEquals(true, card.announced)
         compose.onAllNodesWithText("à essayer", substring = true).assertCountEquals(0)
         selectTheFight()
@@ -275,6 +276,34 @@ class MmaExtraEventsScreenTest {
         assertTrue(name, "Doumbè" in name)
         comeBack()
         assertTrue("sélection perdue au retour du lecteur : ${focused()}", "Doumbè" in focused())
+    }
+
+    /** Noms de la playlist Atlas le soir du combat : « DAZN FR 01 » (préliminaires de l'après-midi) s'ouvrait à la place. */
+    @Test
+    fun theFightOpensRatherThanItsPreliminaries() {
+        val viewModel = viewModel(
+            now = start,
+            channels = listOf(
+                "DAZN FR 01|  Cedric Doumbè vs. Jake Paul : combats préliminaires | Paul vs. Doumbe (2026-12-24 14:00:00)" to "DAZN FRANCE",
+                "DAZN FR 02|  US Comoé vs. RC Kadiogo | Ligue 1 - Burkina Faso (2026-12-24 16:30:00)" to "DAZN FRANCE",
+                "DAZN FR 10|  Cedric Doumbè vs. Jake Paul | Paul vs. Doumbe (2026-12-24 20:00:00)" to "DAZN FRANCE",
+                "PRIME FR 01|  Jake Paul vs. Doumbe: Prelims (2026-12-24 12:55:00)" to "PRIME SPORTS FRANCE",
+                "DAZN EVENT 1" to "SPORT FR",
+                "DAZN EVENT 2" to "SPORT FR",
+            ),
+        )
+        show(viewModel)
+        val card = viewModel.state.value.cards.single { it.promotion == MmaPromotion.BOXING }
+        val slots = runBlocking { card.channels.map { container.channelDao.get(it.id)?.name.orEmpty().substringBefore('|') } }
+        assertEquals(listOf("DAZN FR 10", "DAZN FR 01", "PRIME FR 01", "DAZN EVENT 1", "DAZN EVENT 2"), slots)
+        selectTheFight()
+        press(Key.DirectionCenter)
+        assertEquals(listOf(card.channels.first().id), played)
+        // Le lecteur n'essaie tout seul que celles qui annoncent le combat ; ▲ ▼ vont aussi aux autres.
+        val match = checkNotNull(container.pendingMatch.value)
+        assertEquals(card.channels.map { it.id }, match.channelIds)
+        assertEquals(match.channelIds.take(3), match.searchedIds)
+        assertEquals(match.channelIds.first(), match.announcedId)
     }
 
     @Test

@@ -205,12 +205,13 @@ class FootballMatchesFeed(
      * annoncés autour du moment présent. Rien pour une playlist qui n'est pas un compte Xtream.
      */
     private suspend fun loadProviderGuide(events: List<Pair<EventChannelRow, EventChannel>>): List<BroadcastRow> {
-        val source = container.playlistStore.getSource(sourceId) ?: return emptyList()
         val now = System.currentTimeMillis()
         return coroutineScope {
             EventChannels.primaries(events).map { (channel, _) ->
                 async {
                     val streamId = Catchup.streamId(channel.streamUrl) ?: return@async emptyList()
+                    // Playlists réunies : le guide du fournisseur de cette chaîne.
+                    val source = container.playlistStore.getSource(if (channel.originId == 0L) sourceId else channel.originId) ?: return@async emptyList()
                     container.xtreamApi.shortEpg(source, streamId).orEmpty()
                         .filter { it.stopMillis > now - LIVE_WINDOW_MILLIS }
                         .map { programme -> providerRow(channel, programme) }

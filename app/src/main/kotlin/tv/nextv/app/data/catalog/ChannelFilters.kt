@@ -53,9 +53,14 @@ class ChannelFilters(private val channelDao: ChannelDao, private val hiddenGroup
     /**
      * Chaînes déjà enregistrées rangées de nouveau selon les règles en vigueur de [ChannelLineup] (rang, catégorie par
      * thème, nom propre, nationalité), sans relire la playlist : une relecture en arrière-plan peut tarder (grosse
-     * playlist, lecture qui l'interrompt), et les listes gardaient d'ici là les catégories du fournisseur.
+     * playlist, lecture qui l'interrompt), et les listes gardaient d'ici là les catégories du fournisseur. Playlists réunies :
+     * chacune d'après ses propres catégories, la principale d'abord.
      */
-    suspend fun rearrange(sourceId: Long) = channelDao.rearrange(sourceId) { rows -> ChannelLineup.arrange(rows.map(::channelOf)) }
+    suspend fun rearrange(sourceId: Long) = channelDao.rearrange(sourceId) { rows ->
+        ChannelLineup.arrangeTogether(
+            rows.groupBy { it.originId }.values.sortedBy { playlist -> playlist.minOf { it.position } }.map { it.map(::channelOf) },
+        )
+    }
 
     /** Éditions régionales de France 3 de la playlist, par ordre alphabétique. */
     suspend fun france3Regions(sourceId: Long): List<FranceRegions.Region> =

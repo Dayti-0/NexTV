@@ -6,6 +6,7 @@ import tv.nextv.app.player.AdWatch
 import tv.nextv.app.ui.guide.GuideChannel
 import tv.nextv.app.ui.guide.GuideProgramme
 import tv.nextv.app.ui.home.Category
+import tv.nextv.core.stream.StillPicture
 
 /** Piste audio ou de sous-titres proposée dans les options du lecteur. */
 data class TrackChoice(val groupIndex: Int, val trackIndex: Int, val label: String, val language: String?, val selected: Boolean)
@@ -104,6 +105,8 @@ data class PlayerUiState(
     val channelNumber: String? = null,
     val logoUrl: String? = null,
     val sourceName: String = "",
+    /** Playlists réunies : fournisseur de la version en cours de lecture (« Infos de lecture ») ; `null` : playlist ordinaire. */
+    val provider: String? = null,
     /** Chaîne en direct (bandeau, zapping, menu) ou film / épisode (commandes de lecture). */
     val isLive: Boolean = true,
     val buffering: Boolean = true,
@@ -180,6 +183,8 @@ data class PlayerUiState(
     val adWatch: AdWatch? = null,
     /** Renforts de la détection des pubs (repères du flux, pubs déjà apprises) : infos de lecture. */
     val adDetails: AdDetails? = null,
+    /** Image du direct (infos de lecture) : la chaîne, l'écran d'attente du fournisseur, ou illisible sur cet appareil. */
+    val picture: StillPicture.Status? = null,
     /** Le flux n'a pas de son, ou dans un format que l'appareil ne lit pas. */
     val audioProblem: AudioProblem? = null,
     /** Son sans image (radio, Web radio) : l'animation des radios remplace l'écran noir. */

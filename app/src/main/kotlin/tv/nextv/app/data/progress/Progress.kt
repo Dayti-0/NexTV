@@ -153,7 +153,10 @@ class ProgressRepository(database: ProgressDatabase, private val clock: () -> Lo
             if (current != null && current.sourceId == sourceId && current.itemKey == row.itemKey) continue
             val target = when (row.kind) {
                 ContentKind.MOVIE.name -> channels.movieIdByKey(sourceId, row.itemKey)
-                else -> episodeOf(row.episodeLabel)?.let { (season, episode) -> channels.episodeIdByKey(sourceId, row.itemKey, season, episode) }
+                else -> episodeOf(row.episodeLabel)?.let { (season, episode) ->
+                    channels.loadEpisodes(sourceId, row.itemKey)
+                    channels.episodeIdByKey(sourceId, row.itemKey, season, episode)
+                }
             }
             if (target != null && target != row.channelId) dao.setChannel(sourceId, row.itemKey, target)
         }

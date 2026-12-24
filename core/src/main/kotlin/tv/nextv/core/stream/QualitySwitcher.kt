@@ -2,8 +2,12 @@ package tv.nextv.core.stream
 
 import tv.nextv.core.model.StreamQuality
 
-/** Une version (qualité) d'une même chaîne. */
-data class QualityOption(val channelId: Long, val quality: StreamQuality?)
+/**
+ * Une version (qualité) d'une même chaîne.
+ *
+ * @property provider playlists réunies : fournisseur de cette version ; 0 : celui de la playlist.
+ */
+data class QualityOption(val channelId: Long, val quality: StreamQuality?, val provider: Long = 0)
 
 /** Qualité visée (réglages) : la meilleure, au plus HD, ou l'économie de la connexion. */
 enum class QualityTarget {
@@ -46,6 +50,8 @@ enum class QualityTarget {
  *   version inférieure disponible. Le démarrage d'une chaîne a droit à plus de
  *   temps qu'un blocage en cours de lecture. Jamais vers une autre chaîne : seules les [options] fournies
  *   (versions de la chaîne regardée) sont envisagées.
+ * - Playlists réunies (versions chez plusieurs fournisseurs) : la même qualité chez un autre fournisseur d'abord, avant de
+ *   descendre ; ce qui ne va pas chez l'un marche souvent chez l'autre.
  * - Trop d'images perdues par le décodeur (l'appareil ne suit pas, typiquement en 4K) : passage
  *   à une qualité inférieure, et plus de retour à cette qualité pour la chaîne en cours.
  * - Lecture stable : retour progressif à une meilleure version, dès que le débit mesuré le
@@ -118,6 +124,9 @@ class QualitySwitcher(
         require(ladder.isNotEmpty()) { "At least one quality option is required" }
     }
 
+    /** Playlists réunies : la chaîne a des versions chez plusieurs fournisseurs. */
+    private val severalProviders = ladder.distinctBy { it.provider }.size > 1
+
     private var index = ladder.indexOfFirst { it.channelId == initialChannelId }.coerceAtLeast(0)
     private val failures = HashMap<Long, Int>()
     private val cooldownUntil = HashMap<Long, Long>()
@@ -126,6 +135,9 @@ class QualitySwitcher(
 
     /** La version courante a commencé à jouer : les mises en mémoire tampon suivantes sont des blocages. */
     private var played = false
+
+    /** La version courante a montré une image depuis son ouverture. */
+    val hasPlayed: Boolean get() = played
 
     /** Meilleure version à l'essai, pas encore démarrée : rang de la version qui fonctionnait. */
     private var trialFrom: Int? = null
@@ -184,6 +196,43 @@ class QualitySwitcher(
     }
 
     /**
+     * La version courante ne va pas : la même qualité chez un autre fournisseur, s'il en reste une à essayer (playlists réunies).
+     * Sinon [Decision.Stay], sans rien compter contre elle : [onError] décide de la suite.
+     */
+    fun onProviderFailure(): Decision {
+        if (!enabled || trialFrom != null) return Decision.Stay
+        val rank = StreamQuality.rankOf(current.quality)
+        val elsewhere = lower { it.provider != current.provider && StreamQuality.rankOf(it.quality) == rank && it.channelId !in broken }
+            ?: return Decision.Stay
+        markFailed(current)
+        return switchTo(elsewhere, Reason.ERROR)
+    }
+
+    /**
+     * La version courante montre un écran d'attente du fournisseur : une autre, et pas de nouvel essai avant un bon moment (il
+     * couperait l'image de celle qui marche pour rien).
+     *
+     * @param sameQuality seulement la même qualité chez un autre fournisseur ([onProviderFailure]).
+     */
+    fun onWaitingScreen(sameQuality: Boolean = false): Decision {
+        val waiting = current.channelId
+        val decision = if (sameQuality) onProviderFailure() else onError()
+        if (decision != Decision.Stay) cooldownUntil[waiting] = clock() + config.maxFailureCooldownMillis
+        return decision
+    }
+
+    /**
+     * Toutes les versions essayées montrent un écran d'attente : retour à [channelId] (celle du départ), sans rien compter
+     * contre elles. La chaîne reprendra dans sa qualité, et rien ne l'en fait bouger d'ici là.
+     */
+    fun returnTo(channelId: Long): Decision {
+        val option = ladder.firstOrNull { it.channelId == channelId }?.takeIf { it != current } ?: return Decision.Stay
+        failures.clear()
+        cooldownUntil.clear()
+        return switchTo(option, Reason.UPGRADE)
+    }
+
+    /**
      * Images perdues par le décodeur vidéo (signalées par lots par le lecteur). Au-delà du seuil,
      * l'appareil ne suit pas cette qualité : passage à une qualité strictement inférieure.
      */
@@ -195,8 +244,8 @@ class QualitySwitcher(
         if (droppedFrames.sumOf { it.second } < config.maxDroppedFramesInWindow) return Decision.Stay
 
         val currentRank = StreamQuality.rankOf(current.quality)
-        // Une autre version de même qualité poserait le même problème au décodeur.
-        val target = lower { StreamQuality.rankOf(it.quality) < currentRank } ?: return Decision.Stay
+        // Une autre version de même qualité poserait le même problème au décodeur, chez tous les fournisseurs.
+        val target = lower(keepProvider = true) { StreamQuality.rankOf(it.quality) < currentRank } ?: return Decision.Stay
         decoderCeilingRank = minOf(decoderCeilingRank ?: currentRank, currentRank)
         return switchTo(target, Reason.DECODER)
     }
@@ -235,9 +284,23 @@ class QualitySwitcher(
         return Decision.Stay
     }
 
-    private fun lower(accept: (QualityOption) -> Boolean = { true }): QualityOption? {
+    /**
+     * Version à prendre à la place de la version courante : la suivante en descendant. Avec plusieurs fournisseurs, toutes celles
+     * de sa qualité d'abord (même placées avant elle), un autre fournisseur en premier.
+     *
+     * @param keepProvider le fournisseur n'est pas en cause (l'appareil ne suit pas) : ses versions restent les premières.
+     */
+    private fun lower(keepProvider: Boolean = false, accept: (QualityOption) -> Boolean = { true }): QualityOption? {
         val now = clock()
-        val candidates = ladder.drop(index + 1).filter { (cooldownUntil[it.channelId] ?: 0) <= now && accept(it) }
+        val next = if (!severalProviders) {
+            ladder.drop(index + 1)
+        } else {
+            val rank = StreamQuality.rankOf(current.quality)
+            ladder.filter { it != current && StreamQuality.rankOf(it.quality) <= rank }.sortedWith(
+                compareByDescending<QualityOption> { StreamQuality.rankOf(it.quality) }.thenBy { (it.provider == current.provider) != keepProvider },
+            )
+        }
+        val candidates = next.filter { (cooldownUntil[it.channelId] ?: 0) <= now && accept(it) }
         return candidates.firstOrNull { it.channelId !in broken } ?: candidates.firstOrNull()
     }
 

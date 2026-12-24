@@ -19,4 +19,12 @@ sealed interface SourceLocation {
      * @property displayName nom lisible du fichier, s'il est connu.
      */
     data class LocalDocument(val uri: String, val displayName: String? = null) : SourceLocation
+
+    /**
+     * Playlists réunies en une seule (« King + Atlas ») : rien à télécharger ici, la liste est faite de ce que les playlists
+     * [members] ont enregistré. Chacune reste une playlist à part, qui s'ouvre et s'actualise seule.
+     *
+     * @property members playlists réunies, la principale d'abord : à qualité égale, ses versions passent avant.
+     */
+    data class Combined(val members: List<Long>) : SourceLocation
 }

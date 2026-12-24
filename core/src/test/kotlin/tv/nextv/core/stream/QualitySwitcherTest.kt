@@ -48,6 +48,107 @@ class QualitySwitcherTest {
         assertEquals(QualitySwitcher.Decision.Switch(hd, QualitySwitcher.Reason.ERROR), alone.onError())
     }
 
+    /** Écran d'attente du fournisseur en FHD (24/12/2026) : la HD joue, un nouvel essai de la FHD couperait le combat pour rien. */
+    @Test
+    fun `a version on a waiting screen is not tried again before long`() {
+        val switcher = switcher()
+        assertEquals(QualitySwitcher.Decision.Switch(hd, QualitySwitcher.Reason.ERROR), switcher.onWaitingScreen())
+        switcher.onReady()
+        repeat(55) {
+            now += 60_000
+            assertEquals(QualitySwitcher.Decision.Stay, switcher.evaluate(50_000_000))
+        }
+        now += 10 * 60_000
+        assertEquals(QualitySwitcher.Decision.Switch(fhd, QualitySwitcher.Reason.UPGRADE), switcher.evaluate(50_000_000))
+    }
+
+    @Test
+    fun `every version on a waiting screen goes back to the first one`() {
+        val switcher = switcher(options = listOf(fhd, hd, sd))
+        assertEquals(QualitySwitcher.Decision.Stay, switcher.returnTo(1))
+        assertEquals(QualitySwitcher.Decision.Switch(hd, QualitySwitcher.Reason.ERROR), switcher.onWaitingScreen())
+        assertEquals(QualitySwitcher.Decision.Switch(sd, QualitySwitcher.Reason.ERROR), switcher.onWaitingScreen())
+        assertEquals(QualitySwitcher.Decision.GiveUp, switcher.onWaitingScreen())
+        assertEquals(fhd, (switcher.returnTo(1) as QualitySwitcher.Decision.Switch).option)
+        assertEquals(fhd, switcher.current)
+        // Rien n'est compté contre les autres : une vraie panne ensuite fait descendre comme d'habitude.
+        assertEquals(QualitySwitcher.Decision.Switch(hd, QualitySwitcher.Reason.ERROR), switcher.onError())
+    }
+
+    private val kingFhd = QualityOption(11, StreamQuality.FHD, provider = 1)
+    private val kingHd = QualityOption(12, StreamQuality.HD, provider = 1)
+    private val atlasUhd = QualityOption(20, StreamQuality.UHD, provider = 2)
+    private val atlasFhd = QualityOption(21, StreamQuality.FHD, provider = 2)
+    private val atlasFhd2 = QualityOption(22, StreamQuality.FHD, provider = 2)
+    private val atlasHd = QualityOption(23, StreamQuality.HD, provider = 2)
+    private val both = listOf(kingFhd, kingHd, atlasUhd, atlasFhd, atlasFhd2, atlasHd)
+
+    private fun QualitySwitcher.next(step: QualitySwitcher.() -> QualitySwitcher.Decision) = (step() as? QualitySwitcher.Decision.Switch)?.option
+
+    /** Playlists réunies (demande de l'utilisateur, 24/12/2026) : la FHD de l'autre fournisseur avant de descendre en HD. */
+    @Test
+    fun `the same quality at the other provider comes before a lower one`() {
+        val switcher = switcher(initial = 11, options = both)
+        assertEquals(listOf(atlasFhd, atlasFhd2, kingHd, atlasHd), List(4) { switcher.next { onError() } })
+        assertEquals(QualitySwitcher.Decision.GiveUp, switcher.onError())
+    }
+
+    /** La version en cours est la dernière de sa qualité dans l'ordre des versions : celle de l'autre, placée avant, est essayée. */
+    @Test
+    fun `the other provider is tried even when it stands first in the ladder`() {
+        val switcher = switcher(initial = 22, options = both)
+        assertEquals(kingFhd, switcher.next { onError() })
+        assertEquals(atlasFhd, switcher.next { onError() })
+        assertEquals(listOf(kingHd, atlasHd), List(2) { switcher.next { onError() } })
+    }
+
+    @Test
+    fun `a slow provider gives way to the other one at the same quality`() {
+        val switcher = switcher(initial = 11, options = both)
+        switcher.onReady()
+        switcher.onBufferingStarted()
+        now += 10_000
+        assertEquals(QualitySwitcher.Decision.Switch(atlasFhd, QualitySwitcher.Reason.BUFFERING), switcher.evaluate(null))
+    }
+
+    /** Images perdues : l'appareil ne suit pas cette qualité, l'autre fournisseur n'y changerait rien. */
+    @Test
+    fun `a decoder that cannot follow goes down without changing provider`() {
+        val switcher = switcher(initial = 21, options = both)
+        switcher.onReady()
+        assertEquals(QualitySwitcher.Decision.Switch(atlasHd, QualitySwitcher.Reason.DECODER), switcher.onDroppedFrames(500))
+    }
+
+    @Test
+    fun `only the other provider is asked for when the quality must not change`() {
+        val switcher = switcher(initial = 11, options = both)
+        assertEquals(listOf(atlasFhd, null), List(2) { switcher.next { onProviderFailure() } })
+        assertEquals(atlasFhd, switcher.current)
+        // Rien n'a été compté contre elle : la suite se fait comme d'habitude.
+        assertEquals(atlasFhd2, switcher.next { onError() })
+
+        val alone = switcher(options = listOf(fhd, hd))
+        assertEquals(QualitySwitcher.Decision.Stay, alone.onProviderFailure())
+        assertEquals(fhd, alone.current)
+    }
+
+    @Test
+    fun `a waiting screen at one provider is looked for at the other first`() {
+        val switcher = switcher(initial = 11, options = both)
+        assertEquals(atlasFhd, switcher.next { onWaitingScreen(sameQuality = true) })
+        assertEquals(QualitySwitcher.Decision.Stay, switcher.onWaitingScreen(sameQuality = true))
+        assertEquals(atlasFhd2, switcher.next { onWaitingScreen() })
+        // Retour à la première version, celle du départ.
+        assertEquals(kingFhd, switcher.next { returnTo(11) })
+    }
+
+    @Test
+    fun `a version known to be broken elsewhere is not asked for`() {
+        val switcher = QualitySwitcher(both, initialChannelId = 11, clock = { now }, broken = setOf(21, 22))
+        assertEquals(QualitySwitcher.Decision.Stay, switcher.onProviderFailure())
+        assertEquals(listOf(atlasHd, kingHd, null), List(3) { switcher.next { onError() } })
+    }
+
     @Test
     fun `missing versions are skipped`() {
         val switcher = switcher(options = listOf(fhd, low))
