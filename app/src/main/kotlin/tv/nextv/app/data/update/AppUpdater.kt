@@ -82,6 +82,7 @@ class AppUpdater(
             apk.parentFile?.listFiles()?.forEach { it.delete() }
             // Affiché tout de suite : la place demandée au système peut prendre quelques secondes.
             mutableState.value = UpdateState.Downloading(release, 0, release.apkSize)
+            abandonOldCopies()
             // Place pour le fichier téléchargé puis pour sa copie par l'installateur du système : sinon le téléchargement
             // échouait au milieu (« serveur injoignable ») sur une Fire TV presque pleine.
             if (!roomFor(release.apkSize * 2)) {
@@ -142,6 +143,13 @@ class AppUpdater(
             null
         }
 
+    /** Copies de mises à jour jamais installées (appareil éteint en route, confirmation ignorée) : leur place est rendue. */
+    private fun abandonOldCopies() {
+        val installer = context.packageManager.packageInstaller
+        runCatching { installer.mySessions }.getOrDefault(emptyList())
+            .forEach { session -> runCatching { installer.abandonSession(session.sessionId) } }
+    }
+
     private fun commit(apk: File) {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -149,6 +157,16 @@ class AppUpdater(
             setSize(apk.length())
         }
         val sessionId = installer.createSession(params)
+        try {
+            copyAndCommit(installer, sessionId, apk)
+        } catch (e: Exception) {
+            // Sinon la copie, entière ou non, gardait sa place jusqu'à ce qu'Android la vide (plusieurs jours).
+            runCatching { installer.abandonSession(sessionId) }
+            throw e
+        }
+    }
+
+    private fun copyAndCommit(installer: PackageInstaller, sessionId: Int, apk: File) {
         installer.openSession(sessionId).use { session ->
             session.openWrite("NexTV.apk", 0, apk.length()).use { output ->
                 apk.inputStream().use { it.copyTo(output) }
