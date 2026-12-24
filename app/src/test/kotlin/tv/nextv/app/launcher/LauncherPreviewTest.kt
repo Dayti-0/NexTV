@@ -144,4 +144,24 @@ class LauncherPreviewTest {
         assertFalse("Aperçu toujours en cours après la fin de la liaison", reading.isAlive)
         controller.destroy()
     }
+
+    /** Demande trop longue ou coupée (autre appli de la télé sur ce port) : refusée, les aperçus suivants marchent. */
+    @Test
+    fun aBrokenRequestDoesNotStopThePreviews() {
+        val id = channel("/live/jean/secret/1.ts")
+        val address = checkNotNull(container.launcherPreview.addressOf(id))
+        val port = java.net.URI(address).port
+        java.net.Socket("127.0.0.1", port).use { other ->
+            other.soTimeout = 10_000
+            // 2 049 octets sans retour à la ligne : un de plus que la limite.
+            other.getOutputStream().write("GET /${"a".repeat(2_044)}".toByteArray())
+            assertTrue(other.getInputStream().bufferedReader().readLine().contains("400"))
+        }
+        java.net.Socket("127.0.0.1", port).use { it.getOutputStream().write("GET".toByteArray()) }
+        val bytes = byteArrayOf(0x47, 1, 2, 3)
+        provider.enqueue(MockResponse.Builder().addHeader("Content-Type", "video/mp2t").body(okio.Buffer().write(bytes)).build())
+        val (code, body) = get(address)
+        assertEquals(200, code)
+        assertArrayEquals(bytes, body)
+    }
 }

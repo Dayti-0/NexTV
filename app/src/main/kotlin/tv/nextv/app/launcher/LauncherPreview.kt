@@ -14,8 +14,7 @@ import tv.nextv.app.player.toStream
 import tv.nextv.core.model.SourceLocation
 import tv.nextv.core.model.StreamFormat
 import tv.nextv.core.model.StreamSupport
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -116,7 +115,8 @@ class LauncherPreview(private val container: AppContainer) {
                 if (!socket.isClosed) Thread.sleep(ACCEPT_RETRY_MILLIS)
                 continue
             }
-            Thread({ client.use { serve(it) } }, "apercu-lanceur-client").apply { isDaemon = true }.start()
+            // Lanceur déjà parti, base illisible… : seul cet aperçu échoue (une erreur dans un fil fermait NixTV).
+            Thread({ runCatching { client.use { serve(it) } } }, "apercu-lanceur-client").apply { isDaemon = true }.start()
         }
     }
 
@@ -124,7 +124,7 @@ class LauncherPreview(private val container: AppContainer) {
         val out = client.getOutputStream()
         // Demande jamais envoyée : le fil ne l'attend pas indéfiniment (seule la demande est lue, pas le flux relayé).
         runCatching { client.soTimeout = REQUEST_TIMEOUT_MILLIS }
-        val line = runCatching { BufferedReader(InputStreamReader(client.getInputStream())).readLine() }.getOrNull()
+        val line = runCatching { requestLine(client.getInputStream()) }.getOrNull()
         val path = line?.split(' ')?.getOrNull(1) ?: return status(out, 400)
         val parts = path.trimStart('/').split('/')
         if (parts.size < 3 || parts[0] != "apercu") return status(out, 404)
@@ -139,6 +139,17 @@ class LauncherPreview(private val container: AppContainer) {
             else -> null
         } ?: return status(out, 404)
         relay(target, parts[1], out)
+    }
+
+    /** Première ligne de la demande (« GET /apercu/… HTTP/1.1 »), `null` au-delà de [MAX_REQUEST_LINE] octets. */
+    private fun requestLine(input: InputStream): String? {
+        val line = StringBuilder()
+        while (line.length <= MAX_REQUEST_LINE) {
+            val byte = input.read()
+            if (byte < 0 || byte == '\n'.code) return line.toString().trimEnd('\r')
+            line.append(byte.toChar())
+        }
+        return null
     }
 
     /** Moins bonne version de la chaîne (aperçu : petite image, peu de données). */
@@ -233,6 +244,7 @@ class LauncherPreview(private val container: AppContainer) {
         private const val TOKEN_MILLIS = 10 * 60_000L
         private const val ACCEPT_RETRY_MILLIS = 500L
         private const val REQUEST_TIMEOUT_MILLIS = 15_000
+        private const val MAX_REQUEST_LINE = 2 * 1024
         private const val MAX_TARGETS = 400
         private val URI_ATTRIBUTE = Regex("URI=\"([^\"]+)\"")
     }
