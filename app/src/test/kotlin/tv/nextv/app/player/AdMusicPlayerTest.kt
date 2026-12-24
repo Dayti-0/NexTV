@@ -81,9 +81,10 @@ class AdMusicPlayerTest {
         val music = AdMusicPlayer(context)
         val files = listOf("b.mp3", "c.mp3").map { File(context.filesDir, it).apply { writeBytes(ByteArray(1_000)) } }
         fun awaitStopped() {
+            // L'horloge de l'essai n'avance pas seule, et le lecteur relève ses erreurs à intervalles réguliers.
             val deadline = System.nanoTime() + 15_000_000_000L
             while (!music.stopped && System.nanoTime() < deadline) {
-                shadowOf(Looper.getMainLooper()).idle()
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
                 Thread.sleep(20)
             }
             assertTrue("morceaux illisibles rouverts sans fin", music.stopped)

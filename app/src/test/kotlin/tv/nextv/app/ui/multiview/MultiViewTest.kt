@@ -273,16 +273,16 @@ class MultiViewTest {
             val (tf1, m6) = streams.channels(container)
             val sourceId = runBlocking { checkNotNull(container.channelDao.get(tf1)).sourceId }
             runBlocking {
-                container.settings.addRecentChannel(sourceId, "live:tf1")
                 container.settings.addRecentChannel(sourceId, "live:m6")
+                container.settings.addRecentChannel(sourceId, "live:tf1")
             }
             val viewModel = MultiViewViewModel(container, SavedStateHandle(mapOf(MultiViewViewModel.ARG_CHANNEL_ID to tf1)))
             val store = ViewModelStore().apply { put("multiview", viewModel) }
             awaitTrue("choix prêt") { viewModel.state.value.picker?.loading == false }
             val picker = viewModel.state.value.picker!!
             assertTrue(picker.category!!.recent)
-            // La dernière regardée d'abord.
-            assertEquals(listOf(m6, tf1), picker.channels.map { it.id })
+            // Sans TF1, la dernière regardée : elle est déjà à l'écran.
+            assertEquals(listOf(m6), picker.channels.map { it.id })
             store.clear()
         }
     }

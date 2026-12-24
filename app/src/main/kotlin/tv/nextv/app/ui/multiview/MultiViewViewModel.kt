@@ -446,9 +446,12 @@ class MultiViewViewModel(private val container: AppContainer, handle: SavedState
         viewModelScope.launch { loadCategory(category) }
     }
 
-    /** Dernières chaînes regardées, la plus récente d'abord. */
+    /** Dernières chaînes regardées, la plus récente d'abord, sans celles déjà à l'écran. */
     private suspend fun recentChannels(sourceId: Long, now: Long): List<ChannelListRow> = runCatching {
-        val keys = container.settings.recentChannels(sourceId).first()
+        val shown = tiles.toList().mapNotNull { tile ->
+            dao.get(tile.rowId)?.let { row -> (if (row.variantKey.isNotEmpty()) dao.primaryOf(row.sourceId, row.variantKey) else null) ?: row }?.itemKey
+        }
+        val keys = container.settings.recentChannels(sourceId).first() - shown.toSet()
         if (keys.isEmpty()) emptyList() else dao.observeChannelsByKey(sourceId, keys, now).first().sortedBy { keys.indexOf(it.itemKey) }
     }.getOrDefault(emptyList())
 
