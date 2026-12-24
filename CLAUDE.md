@@ -538,13 +538,19 @@ Commandes :
 - Marges de l'écran (3.0.64, télé Tokai qui coupe le bord gauche) : réglage `screenMargin` (0 à 6 %, Réglages › Affichage,
   propre à l'appareil : `DEVICE_ONLY`), appliqué autour de tout le `NavHost` (`AppNavHost`) sauf sur le lecteur et le
   multi-écran (vidéo en plein écran ; le multi-écran garde ses 5 %). Les fenêtres (`Dialog`) ne sont pas rentrées.
-- Image d'attente du fournisseur (3.0.62 : « Cette chaîne est momentanément indisponible » d'Atlas en FHD sur la Tokai, la HD
-  jouait) : le flux joue sans erreur, rien ne changeait de qualité. `core/stream/StillPicture` (une image 480 × 270 par
-  seconde depuis l'ouverture d'une version, carrés de 8 × 8 ; image fixe 12 s d'affilée sans avoir bougé, dans les 45 s
-  après l'ouverture → `STILL` ; images noires ou unies ignorées) ; `PlayerViewModel.onVideoFrame` → `onStillPicture` :
-  qualité inférieure (`quality.onError`), version notée en panne quand l'image d'une autre version bouge
-  (`AutoQualityController.noteStill` / `onPictureMoves`). Les images sont prises aussi sans « baisser le son des pubs »
-  pendant ce suivi (`framesWanted`). Essais : `StillPictureTest`, `PlayerViewModelTest.aWaitingScreenInsteadOfTheChannelStepsDownToTheNextQuality`.
+- Écran d'attente du fournisseur (3.0.62, 3.0.72 : « Cette chaîne est momentanément indisponible » d'Atlas sur la Tokai) : le
+  flux joue sans erreur, rien ne changeait. `core/stream/StillPicture` (une image 480 × 270 par seconde depuis l'ouverture
+  d'une version, carrés de 8 × 8) : écran d'attente = au moins 60 carrés détaillés (texte, dessins) dont le dessin reste le
+  même (corrélation), 2 au plus qui changent, 35 % de l'image au plus ; le fond peut bouger. 8 s la première fois, 2 images si
+  l'écran est déjà connu (`WaitingCards`, place des carrés détaillés) ; autre image fixe : 12 s, comme avant. Mesuré sur 50
+  enregistrements de télévision (archive.org) : 3 fausses alertes sur 1 727 ouvertures. Écran « du fournisseur » : vu sur deux
+  chaînes sans mot commun dans leur nom ni même match ; lui seul est gardé (`waiting_cards`) et fait quitter une chaîne en
+  pleine lecture (`LOST`), car DAZN montre le sien plusieurs minutes entre deux combats. `PlayerViewModel.onWaitingScreen` :
+  autre version (`QualitySwitcher.onWaitingScreen`, pas réessayée avant 1 h ; notée en panne 12 h quand une autre bouge), puis
+  chaîne suivante du match (après deux versions) dans le sens du dernier ▲ ▼ ; toutes sur un écran : celle qui a le sien
+  propre, sinon celle choisie au départ, et on y reste (`stayOnWaitingScreen`), comme sur une chaîne où l'utilisateur
+  revient. Infos de lecture › « Image » : `UNREADABLE` si l'appareil ne donne pas d'image (`PixelCopy`). Essais :
+  `StillPictureTest`, `QualitySwitcherTest`, `PlayerViewModelTest` (« WaitingScreen »).
 - VPN (3.0.60) : `Vpn.isVpnApp` écarte les applis qui déclarent un service VPN sans en être (IPTV Smarters et copies : ATLASPRO ONTV,
   KING365TV BOX V4 vues le 9/12/2026) : mot « vpn » (ou WireGuard, WARP…) dans le nom ou le paquet, ou paquet connu
   (`KNOWN_PACKAGES`). Bouton des réglages : `Vpn.systemSettings` (réglages VPN, sinon réseau, sinon paramètres ; aucun → pas de

@@ -33,7 +33,7 @@ internal class AutoQualityController(
     /** Ce que la qualité automatique demande à l'écran du lecteur. */
     interface Host {
         /** Lit cette autre version de la chaîne, avec [notice] (« Qualité réduite : HD »…). */
-        suspend fun playVariant(variant: ChannelEntity, notice: String)
+        suspend fun playVariant(variant: ChannelEntity, notice: String?)
     }
 
     private var switcher: QualitySwitcher? = null
@@ -78,6 +78,7 @@ internal class AutoQualityController(
         val options = start.options
         skipRemembered = false
         openFailures.clear()
+        stillVersions.clear()
         brokenJob?.cancel()
         soundVersions = start.sounds
         lockedQuality = start.lockedQuality
@@ -169,8 +170,27 @@ internal class AutoQualityController(
         if (stillVersions.none { it.id == variant.id }) stillVersions += variant
     }
 
-    /** Toutes les versions essayées montrent une image fixe : la chaîne elle-même est arrêtée, rien à noter. */
-    fun forgetStill() = stillVersions.clear()
+    /** Versions de la chaîne en cours qui ont montré un écran d'attente depuis son ouverture. */
+    val waitingVersions: Int get() = stillVersions.size
+
+    /** Écran d'attente à la place de la chaîne : autre version, si elle existe. @return vrai si elle est lancée. */
+    fun onWaitingScreen(): Boolean {
+        val decision = switcher?.onWaitingScreen()
+        if (decision !is QualitySwitcher.Decision.Switch) return false
+        switchTo(decision, R.string.player_quality_waiting)
+        return true
+    }
+
+    /**
+     * Toutes les versions montrent un écran d'attente : la chaîne elle-même est arrêtée, rien à noter. Retour à la première,
+     * pour qu'elle reprenne dans sa qualité.
+     */
+    fun returnToFirstVersion() {
+        val first = stillVersions.firstOrNull()
+        stillVersions.clear()
+        val decision = first?.let { switcher?.returnTo(it.id) }
+        if (decision is QualitySwitcher.Decision.Switch) switchTo(decision, noticeRes = null)
+    }
 
     /** L'image de [variant] bouge : les versions de la même chaîne restées sur une image fixe sont notées en panne. */
     fun onPictureMoves(variant: ChannelEntity?) {
@@ -179,7 +199,11 @@ internal class AutoQualityController(
         stillVersions.clear()
         if (failed.isEmpty()) return
         container.logger.info(TAG, "Versions sur une image d'attente notées en panne : ${failed.joinToString { it.quality ?: "?" }} (${variant.quality} joue)")
-        scope.launch { container.settings.markBrokenVersions(variant.sourceId, failed.map(::brokenVersionKey), broken = true) }
+        scope.launch {
+            container.settings.markBrokenVersions(
+                variant.sourceId, failed.map(::brokenVersionKey), broken = true, forMillis = WAITING_SCREEN_BROKEN_MILLIS,
+            )
+        }
     }
 
     /** Passage à un autre serveur : les échecs venaient sans doute du serveur, pas des versions. */
@@ -269,15 +293,17 @@ internal class AutoQualityController(
         return true
     }
 
-    private fun switchTo(decision: QualitySwitcher.Decision.Switch) {
-        val notice = resources.getString(
-            when (decision.reason) {
-                QualitySwitcher.Reason.UPGRADE -> R.string.player_quality_up
-                QualitySwitcher.Reason.DECODER -> R.string.player_quality_decoder
-                QualitySwitcher.Reason.ERROR, QualitySwitcher.Reason.BUFFERING -> R.string.player_quality_down
-            },
-            decision.option.quality?.label ?: resources.getString(R.string.player_quality_unknown),
-        )
+    private fun switchTo(
+        decision: QualitySwitcher.Decision.Switch,
+        noticeRes: Int? = when (decision.reason) {
+            QualitySwitcher.Reason.UPGRADE -> R.string.player_quality_up
+            QualitySwitcher.Reason.DECODER -> R.string.player_quality_decoder
+            QualitySwitcher.Reason.ERROR, QualitySwitcher.Reason.BUFFERING -> R.string.player_quality_down
+        },
+    ) {
+        val notice = noticeRes?.let {
+            resources.getString(it, decision.option.quality?.label ?: resources.getString(R.string.player_quality_unknown))
+        }
         container.logger.info(TAG, "Qualité ${decision.reason} → ${decision.option.quality}")
         scope.launch {
             val variant = container.channelDao.get(decision.option.channelId) ?: return@launch
@@ -289,6 +315,9 @@ internal class AutoQualityController(
         const val TAG = "Player"
         const val WORKING_QUALITY_MILLIS = 60_000L
         const val BROKEN_CONFIRM_MILLIS = 8_000L
+
+        /** « Momentanément indisponible » : la version n'est écartée que pour la soirée, pas une semaine comme une version morte. */
+        const val WAITING_SCREEN_BROKEN_MILLIS = 12 * 60 * 60_000L
     }
 }
 

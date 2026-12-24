@@ -1216,6 +1216,218 @@ class PlayerViewModelTest {
         idle()
     }
 
+    private val frameWidth = tv.nextv.app.player.AdVolumeControl.FRAME_WIDTH
+    private val frameHeight = tv.nextv.app.player.AdVolumeControl.FRAME_HEIGHT
+
+    /**
+     * Écran d'attente d'un fournisseur (photo du 24/12/2026, Atlas) : lignes de texte clair en place, sur un fond qui ondule d'une
+     * seconde à l'autre. [shift] : texte ailleurs dans l'image, donc un autre écran.
+     */
+    private fun waitingScreen(second: Int, shift: Int = 0) = ByteArray(frameWidth * frameHeight) { i ->
+        val x = i % frameWidth
+        val y = i / frameWidth
+        val line = (y - 90 - shift) / 14
+        val inText = x in 120..370 && y >= 90 + shift && line < 6 && (y - 90 - shift) % 14 < 7
+        if (inText && (x * (line + 3) / 5) % 5 < 2) 215.toByte() else (70 + 25 * kotlin.math.sin(x / 60.0 + second * 1.1)).toInt().toByte()
+    }
+
+    /** Plan de télévision, différent à chaque seconde. */
+    private fun television(second: Int) = ByteArray(frameWidth * frameHeight) { i ->
+        (60 + ((i % frameWidth + second * 11) / 6 * 31 + i / frameWidth / 6 * 17) % 120).toByte()
+    }
+
+    private var second = 0
+
+    /**
+     * [seconds] secondes de lecture, une image par seconde ([image] : la chaîne à l'écran et la seconde), jusqu'à ce que [until] soit
+     * vrai. Les flux des essais ne démarrent jamais : ils sont tenus pour lus, sinon une chaîne d'un match est quittée au bout de 10 s.
+     */
+    private fun watch(viewModel: PlayerViewModel, seconds: Int, until: () -> Boolean = { false }, image: (String?, Int) -> ByteArray): Int {
+        val retries = PlayerViewModel::class.java.getDeclaredField("liveRetries").apply { isAccessible = true }.get(viewModel) as LiveRetries
+        for (passed in 0 until seconds) {
+            if (until()) return passed
+            retries.playing()
+            second++
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+            if (viewModel.framesWanted) viewModel.onVideoFrame(image(viewModel.state.value.channelName, second))
+            idle()
+        }
+        return seconds
+    }
+
+    private fun openMatch(match: MenuMatch, channelId: Long): Pair<PlayerViewModel, ViewModelStore> {
+        container.pendingMatch.value = match
+        val (viewModel, store) = open(channelId)
+        viewModel.onStart()
+        awaitOtherChannel(viewModel, null)
+        return viewModel to store
+    }
+
+    /**
+     * Combat du 24/12/2026, playlist Atlas : la chaîne montre « Cette chaîne est momentanément indisponible » (« quand c'est sur cette
+     * page, ça change pas de chaîne »). La suivante s'ouvre toute seule, et ainsi de suite jusqu'à celle qui montre le combat.
+     */
+    @Test
+    fun aWaitingScreenOnAChannelOfTheMatchOpensTheNextOne() {
+        val (match, ids) = matchPlaylist(firstUrl = silentUrl(0))
+        val (viewModel, store) = openMatch(match, ids.getValue("live:dazn ppv 1"))
+        assertEquals("DAZN PPV 1", viewModel.state.value.channelName)
+        fun name() = viewModel.state.value.channelName
+        val images = { channel: String?, second: Int -> if (channel == "ESPN Deportes") television(second) else waitingScreen(second) }
+        val first = watch(viewModel, 20, { name() != "DAZN PPV 1" }, images)
+        assertEquals("DAZN LALIGA 2", name())
+        assertTrue("$first s", first in 8..11)
+        assertTrue(viewModel.state.value.qualityNotice.orEmpty(), viewModel.state.value.qualityNotice.orEmpty().startsWith("DAZN PPV 1 est indisponible"))
+        // Le même écran sur la chaîne suivante : reconnu aussitôt.
+        val next = watch(viewModel, 20, { name() != "DAZN LALIGA 2" }, images)
+        assertEquals("ESPN Deportes", name())
+        assertTrue("$next s", next <= 4)
+        // Celle-là montre le combat : on y reste.
+        watch(viewModel, 15, image = images)
+        assertEquals("ESPN Deportes", name())
+        assertEquals(tv.nextv.core.stream.StillPicture.Status.MOVING, viewModel.state.value.picture)
+        store.clear()
+        idle()
+    }
+
+    /** Aucune chaîne du match ne diffuse : retour à celle qui avait été choisie, et on y reste jusqu'au zapping suivant. */
+    @Test
+    fun everyChannelOfTheMatchOnAWaitingScreenGoesBackToTheChosenOne() {
+        val (match, ids) = matchPlaylist(firstUrl = silentUrl(0))
+        val (viewModel, store) = openMatch(match, ids.getValue("live:dazn laliga 2"))
+        fun name() = viewModel.state.value.channelName
+        val seen = LinkedHashSet<String?>()
+        watch(viewModel, 40, { seen += name(); seen.size == 3 && name() == "DAZN LALIGA 2" }) { _, second -> waitingScreen(second) }
+        assertEquals(listOf("DAZN LALIGA 2", "ESPN Deportes", "DAZN PPV 1"), seen.toList())
+        assertEquals("DAZN LALIGA 2", name())
+        assertTrue(viewModel.state.value.qualityNotice.orEmpty(), viewModel.state.value.qualityNotice.orEmpty().startsWith("Aucune de ces chaînes"))
+        watch(viewModel, 15) { _, second -> waitingScreen(second) }
+        assertEquals("DAZN LALIGA 2", name())
+        assertEquals(tv.nextv.core.stream.StillPicture.Status.WAITING_SCREEN, viewModel.state.value.picture)
+        // Nouvelle recherche en zappant.
+        viewModel.zap(1)
+        awaitOtherChannel(viewModel, "DAZN LALIGA 2")
+        assertEquals("ESPN Deportes", name())
+        watch(viewModel, 10, { name() != "ESPN Deportes" }) { _, second -> waitingScreen(second) }
+        assertEquals("DAZN PPV 1", name())
+        store.clear()
+        idle()
+    }
+
+    /** Zapping vers le bas sur une chaîne indisponible : la recherche continue dans ce sens, sans revenir à la chaîne quittée. */
+    @Test
+    fun theSearchGoesOnInTheDirectionOfTheZapping() {
+        val (match, ids) = matchPlaylist(firstUrl = silentUrl(0))
+        val (viewModel, store) = openMatch(match, ids.getValue("live:dazn ppv 1"))
+        fun name() = viewModel.state.value.channelName
+        val images = { channel: String?, second: Int -> if (channel == "ESPN Deportes") waitingScreen(second) else television(second) }
+        watch(viewModel, 5, image = images)
+        assertEquals("DAZN PPV 1", name())
+        viewModel.zap(-1)
+        awaitOtherChannel(viewModel, "DAZN PPV 1")
+        assertEquals("ESPN Deportes", name())
+        watch(viewModel, 20, { name() != "ESPN Deportes" }, images)
+        assertEquals("DAZN LALIGA 2", name())
+        // Il revient sur la chaîne quittée (« le combat commence bientôt ») : c'est voulu, on y reste.
+        viewModel.zap(1)
+        awaitOtherChannel(viewModel, "DAZN LALIGA 2")
+        assertEquals("ESPN Deportes", name())
+        watch(viewModel, 15, image = images)
+        assertEquals("ESPN Deportes", name())
+        store.clear()
+        idle()
+    }
+
+    /** L'écran d'une chaîne n'est pas celui des autres (« le combat commence bientôt ») : c'est là qu'on attend. */
+    @Test
+    fun theChannelWithItsOwnWaitingScreenIsTheLikeliest() {
+        val (match, ids) = matchPlaylist(firstUrl = silentUrl(0))
+        val (viewModel, store) = openMatch(match, ids.getValue("live:dazn ppv 1"))
+        val seen = LinkedHashSet<String?>()
+        fun name() = viewModel.state.value.channelName
+        val images = { channel: String?, second: Int -> waitingScreen(second, shift = if (channel == "DAZN LALIGA 2") -70 else 0) }
+        watch(viewModel, 45, { seen += name(); seen.size == 3 && name() != "ESPN Deportes" }, images)
+        assertEquals("DAZN LALIGA 2", name())
+        watch(viewModel, 15, image = images)
+        assertEquals("DAZN LALIGA 2", name())
+        store.clear()
+        idle()
+    }
+
+    /** Dernière chaîne du match en panne, les autres sur un écran d'attente : retour à celle choisie, sans message d'erreur. */
+    @Test
+    fun aDeadChannelAtTheEndOfTheSearchDoesNotEndOnItsError() {
+        val (match, ids) = matchPlaylist(firstUrl = "http://127.0.0.1:${garbageServer.localPort}/live/dead.ts")
+        val (viewModel, store) = openMatch(match, ids.getValue("live:dazn laliga 2"))
+        fun name() = viewModel.state.value.channelName
+        val seen = LinkedHashSet<String?>()
+        watch(viewModel, 40, { seen += name(); seen.size > 1 && name() == "DAZN LALIGA 2" }) { _, second -> waitingScreen(second) }
+        assertEquals("DAZN LALIGA 2", name())
+        assertTrue(seen.toString(), "ESPN Deportes" in seen)
+        assertNull(viewModel.state.value.error)
+        watch(viewModel, 10) { _, second -> waitingScreen(second) }
+        assertEquals("DAZN LALIGA 2", name())
+        store.clear()
+        idle()
+    }
+
+    /** Chaînes en deux versions, toutes sur le même écran : les deux versions de la première sont essayées, puis une par chaîne. */
+    @Test
+    fun theSameScreenOnTwoVersionsSkipsTheOtherVersionsOfTheNextChannels() {
+        val sourceId = runBlocking { container.sourceRepository.add(SourceInput(name = "Atlas", location = SourceLocation.Remote("http://127.0.0.1:9/dazn.m3u"))) }
+        val channels = (1..3).flatMap { n -> listOf("FHD", "HD").map { n to it } }.mapIndexed { index, (n, quality) ->
+            val parsed = tv.nextv.core.catalog.QualityParser.parse("FR| DAZN $n $quality")
+            Channel(
+                position = index, name = "FR| DAZN $n $quality", stream = StreamDescriptor(silentUrl(300 + index)), kind = ContentKind.LIVE,
+                title = parsed.baseName, variantKey = tv.nextv.core.catalog.LiveVariants.key(parsed.variantKey), quality = parsed.quality,
+            )
+        }
+        runBlocking { container.playlistStore.replaceChannels(sourceId, tv.nextv.core.catalog.LiveVariants.unify(channels)) }
+        val ids = (0..2).map { n -> runBlocking { container.channelDao.variants(sourceId, channels[n * 2].variantKey) }.first { it.quality == "FHD" }.id }
+        val (viewModel, store) = openMatch(MenuMatch(Category.Match("ufc-1", "Jake Paul – Cédric Doumbè"), ids), ids[0])
+        val seen = ArrayList<Pair<String?, String?>>()
+        watch(viewModel, 40, {
+            val now = viewModel.state.value.channelName to viewModel.state.value.quality
+            if (seen.lastOrNull() != now) seen += now
+            seen.size == 5
+        }) { _, second -> waitingScreen(second) }
+        assertEquals(
+            listOf("FR| DAZN 1" to "FHD", "FR| DAZN 1" to "HD", "FR| DAZN 2" to "FHD", "FR| DAZN 3" to "FHD", "FR| DAZN 1" to "FHD"), seen,
+        )
+        store.clear()
+        idle()
+    }
+
+    /** Hors d'un match : les autres versions sont essayées, puis la chaîne reste dans sa qualité, prête à reprendre. */
+    @Test
+    fun everyVersionOnAWaitingScreenGoesBackToTheFirstOne() {
+        val sourceId = runBlocking { container.sourceRepository.add(SourceInput(name = "Atlas", location = SourceLocation.Remote("http://127.0.0.1:9/list.m3u"))) }
+        val (fhd, hd) = versions(sourceId, listOf(silentUrl(211), silentUrl(212)))
+        val (viewModel, store) = open(fhd.id)
+        viewModel.onStart()
+        idle()
+        fun quality() = viewModel.state.value.quality
+        assertEquals("FHD", quality())
+        watch(viewModel, 20, { quality() == "HD" }) { _, second -> waitingScreen(second) }
+        assertEquals("HD", quality())
+        assertTrue(viewModel.state.value.qualityNotice.orEmpty(), viewModel.state.value.qualityNotice.orEmpty().startsWith("Version indisponible"))
+        val back = watch(viewModel, 20, { quality() == "FHD" }) { _, second -> waitingScreen(second) }
+        assertEquals("FHD", quality())
+        assertTrue("$back s", back <= 4)
+        watch(viewModel, 15) { _, second -> waitingScreen(second) }
+        assertEquals("FHD", quality())
+        // Rien n'est noté en panne : c'est la chaîne qui est arrêtée, pas une version.
+        assertEquals(fhd.id, runBlocking { channelStart(container, fhd, fhd, isLive = true) }.startId)
+        // Une seule des deux est en panne : elle ne l'est que pour la soirée.
+        watch(viewModel, 3) { _, second -> television(second) }
+        runBlocking { container.settings.markBrokenVersions(sourceId, listOf(brokenVersionKey(fhd)), broken = true, forMillis = 12 * 60 * 60_000L) }
+        assertEquals(hd.id, runBlocking { channelStart(container, fhd, fhd, isLive = true) }.startId)
+        assertTrue(runBlocking { container.settings.brokenVersions(sourceId, System.currentTimeMillis() + 11 * 60 * 60_000L) }.isNotEmpty())
+        assertTrue(runBlocking { container.settings.brokenVersions(sourceId, System.currentTimeMillis() + 13 * 60 * 60_000L) }.isEmpty())
+        store.clear()
+        idle()
+    }
+
     /**
      * Version FHD morte (404) sur une playlist qui a un serveur de secours : la qualité baisse d'abord (HD), sans passer
      * par le serveur de secours (demande du 5/12/2026 ; avant, le serveur de secours était essayé en premier).

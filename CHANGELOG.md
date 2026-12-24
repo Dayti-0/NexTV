@@ -4,6 +4,12 @@ Changements de chaque version, la plus récente en haut. À la publication, la s
 (« ## 0.2.36 ») devient les notes de la version GitHub, et l'application n'affiche qu'elle avant
 d'installer la mise à jour (Réglages › Mise à jour), avec celles des versions sautées.
 
+## 3.0.72
+- Écran « Cette chaîne est momentanément indisponible » du fournisseur : il est maintenant reconnu même quand son fond bouge (en 9 secondes environ la première fois, puis en 2 secondes sur les autres chaînes). NixTV essaie une autre version de la chaîne
+- Match ou combat ouvert depuis Foot ou MMA : si la chaîne est sur cet écran, la suivante s'ouvre toute seule, jusqu'à en trouver une qui diffuse. ▲ ▼ : la recherche continue dans le même sens. Pour rester sur une chaîne quittée ainsi, y revenir aussitôt
+- Une version quittée à cause de cet écran n'est mise de côté que pour la soirée (12 heures), plus pour une semaine
+- « Infos de lecture » : une ligne « Image » dit si l'appareil laisse NixTV reconnaître cet écran
+
 ## 3.0.71
 - Combat Paul – Doumbè (section MMA) : toutes les chaînes DAZN françaises de votre playlist sont proposées, quel que soit leur nom (« DAZN EVENT 1 », « DAZN PPV 1 », « DAZN 1 »…), les chaînes d'événements d'abord. OK sur le combat ouvre sa fiche avec ces chaînes ; si le nom de l'une d'elles annonce le combat, OK la lance directement
 - Dans le lecteur, ▲ ▼ passe d'une chaîne DAZN à l'autre, et une chaîne qui ne montre rien laisse sa place à la suivante toute seule

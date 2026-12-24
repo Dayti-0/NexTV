@@ -184,6 +184,26 @@ class QualitySwitcher(
     }
 
     /**
+     * La version courante montre un écran d'attente du fournisseur : une autre, et pas de nouvel essai avant un bon moment (il
+     * couperait l'image de celle qui marche pour rien).
+     */
+    fun onWaitingScreen(): Decision {
+        val waiting = current.channelId
+        return onError().also { cooldownUntil[waiting] = clock() + config.maxFailureCooldownMillis }
+    }
+
+    /**
+     * Toutes les versions essayées montrent un écran d'attente : retour à [channelId] (celle du départ), sans rien compter
+     * contre elles. La chaîne reprendra dans sa qualité, et rien ne l'en fait bouger d'ici là.
+     */
+    fun returnTo(channelId: Long): Decision {
+        val option = ladder.firstOrNull { it.channelId == channelId }?.takeIf { it != current } ?: return Decision.Stay
+        failures.clear()
+        cooldownUntil.clear()
+        return switchTo(option, Reason.UPGRADE)
+    }
+
+    /**
      * Images perdues par le décodeur vidéo (signalées par lots par le lecteur). Au-delà du seuil,
      * l'appareil ne suit pas cette qualité : passage à une qualité strictement inférieure.
      */

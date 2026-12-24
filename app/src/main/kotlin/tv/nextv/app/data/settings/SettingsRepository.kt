@@ -637,14 +637,22 @@ class SettingsRepository(
             }
             .toSet()
 
-    /** Versions [keys] notées en panne ([broken]) ou de nouveau en état de marche. */
-    suspend fun markBrokenVersions(sourceId: Long, keys: Collection<String>, broken: Boolean, now: Long = System.currentTimeMillis()) {
+    /** Versions [keys] notées en panne ([broken]) pour [forMillis], ou de nouveau en état de marche. */
+    suspend fun markBrokenVersions(
+        sourceId: Long,
+        keys: Collection<String>,
+        broken: Boolean,
+        now: Long = System.currentTimeMillis(),
+        forMillis: Long = BROKEN_VERSION_MILLIS,
+    ) {
         val clean = keys.filter { it.isNotEmpty() && '\t' !in it && '\n' !in it }.toSet()
         if (clean.isEmpty()) return
         val key = brokenKey(sourceId)
         edit { prefs ->
             val others = prefs[key]?.lineSequence()?.filter { it.isNotEmpty() && it.substringBefore('\t') !in clean }?.toList().orEmpty()
-            val added = if (broken) clean.map { "$it\t$now" } else emptyList()
+            // Date notée plus tôt quand la panne doit être oubliée avant [BROKEN_VERSION_MILLIS].
+            val savedAt = now - (BROKEN_VERSION_MILLIS - forMillis).coerceAtLeast(0)
+            val added = if (broken) clean.map { "$it\t$savedAt" } else emptyList()
             prefs[key] = (added + others).take(MAX_BROKEN_VERSIONS).joinToString("\n")
         }
     }

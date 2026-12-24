@@ -193,10 +193,11 @@ class PlayerViewModel(
     private var liveRetryJob: Job? = null
 
     /**
-     * Image d'attente du fournisseur à la place de la chaîne (« momentanément indisponible » d'Atlas, en FHD, quand la HD
-     * jouait : 9/12/2026) : le flux joue sans erreur mais l'image ne bouge pas depuis l'ouverture → version inférieure.
+     * Écran d'attente du fournisseur à la place de la chaîne (« momentanément indisponible » d'Atlas, en FHD, quand la HD
+     * jouait : 9/12/2026) : le flux joue sans erreur mais ne montre pas la chaîne → autre version, puis chaîne suivante du
+     * match ([onWaitingScreen]).
      */
-    private val stillPicture = StillPicture(AdVolumeControl.FRAME_WIDTH, AdVolumeControl.FRAME_HEIGHT)
+    private val stillPicture = StillPicture(AdVolumeControl.FRAME_WIDTH, AdVolumeControl.FRAME_HEIGHT, container.waitingCards)
     private var liveStableJob: Job? = null
 
     /** Direct figé sans erreur (plus d'images ni de position depuis 20 s) : rouvert comme une coupure. */
@@ -208,6 +209,25 @@ class PlayerViewModel(
      */
     private val matchChannelsFailed = HashSet<Long>()
     private var matchStartJob: Job? = null
+
+    /** Écran d'attente montré par chaque chaîne du match depuis le dernier choix de l'utilisateur ([StillPicture.card]). */
+    private val matchWaitingScreens = LinkedHashMap<Long, String?>()
+
+    /** Écrans d'attente vus sur deux versions d'une même chaîne : inutile d'essayer les autres versions des chaînes suivantes. */
+    private val wholeChannelScreens = HashSet<String>()
+
+    /** Chaîne choisie en dernier par l'utilisateur, d'où part la recherche dans les chaînes du match. */
+    private var searchedFrom = channelId
+
+    /** Sens de la recherche : celui du dernier zapping (▲ ne doit pas ramener à la chaîne qu'on vient de quitter). */
+    private var matchDirection = 1
+
+    /** Chaînes quittées par le lecteur sur un écran d'attente ; la dernière, et quand. */
+    private val leftOnWaitingScreen = HashSet<Long>()
+    private var lastLeftOnWaitingScreen: Pair<Long, Long>? = null
+
+    /** On reste sur la chaîne malgré son écran d'attente : l'utilisateur y est revenu, ou aucune autre ne montre d'image. */
+    private var stayOnWaitingScreen = false
 
     /** Message montré avec la prochaine chaîne ouverte (bascule automatique vers une autre chaîne du match). */
     private var nextLoadNotice: String? = null
@@ -310,7 +330,7 @@ class PlayerViewModel(
         session = session,
         resources = resources,
         host = object : AutoQualityController.Host {
-            override suspend fun playVariant(variant: ChannelEntity, notice: String) = this@PlayerViewModel.playVariant(variant, notice)
+            override suspend fun playVariant(variant: ChannelEntity, notice: String?) = this@PlayerViewModel.playVariant(variant, notice)
         },
     )
 
@@ -413,6 +433,8 @@ class PlayerViewModel(
                 if (state.value.adMuted != adMuted || state.value.adWatch != adWatch || state.value.adDetails != adDetails) {
                     mutableState.update { it.copy(adMuted = adMuted, adWatch = adWatch, adDetails = adDetails) }
                 }
+                val picture = if (vlc == null && liveRetries.hasPlayed) stillPicture.status(SystemClock.elapsedRealtime()) else null
+                if (state.value.picture != picture) mutableState.update { it.copy(picture = picture) }
                 // Logo de la chaîne appris pendant cette lecture : gardé chaque minute, pas seulement à la sortie.
                 if (++adMarksChecks >= AD_MARKS_SAVE_CHECKS) {
                     adMarksChecks = 0
@@ -640,7 +662,7 @@ class PlayerViewModel(
     fun onVideoFrame(gray: ByteArray) {
         val now = state.value
         if (now.lowerAdVolume) engine.adVolume.frame(gray)
-        if (!stillPicture.watching) return
+        if (!stillPicture.wants(SystemClock.elapsedRealtime())) return
         if (!now.isLive || delayed.replay != null || vlc != null || now.paused || now.error != null || now.liveDelayMs > 0 ||
             now.audioOnly
         ) {
@@ -649,27 +671,49 @@ class PlayerViewModel(
             stillPicture.interrupt()
             return
         }
-        when (stillPicture.frame(gray, SystemClock.elapsedRealtime())) {
-            StillPicture.Event.STILL -> viewModelScope.launch { onStillPicture() }
-            StillPicture.Event.MOVING -> viewModelScope.launch { quality.onPictureMoves(session.playing) }
-            null -> Unit
+        val shown = session.playing
+        val event = stillPicture.frame(gray, SystemClock.elapsedRealtime()) ?: return
+        val waitingScreen = stillPicture.card
+        viewModelScope.launch {
+            // Autre chaîne ou autre version ouverte entre-temps : cette image n'est plus la sienne.
+            if (session.playing !== shown) return@launch
+            if (event == StillPicture.Event.MOVING) {
+                stayOnWaitingScreen = false
+                quality.onPictureMoves(shown)
+            } else {
+                onWaitingScreen(waitingScreen)
+            }
         }
     }
 
-    /** Images du lecteur demandées : « baisser le son des pubs », ou version qui vient de s'ouvrir ([stillPicture]). */
-    val framesWanted: Boolean get() = state.value.lowerAdVolume || stillPicture.watching
+    /** Images du lecteur demandées : « baisser le son des pubs », ou recherche d'un écran d'attente ([stillPicture]). */
+    val framesWanted: Boolean get() = state.value.lowerAdVolume || stillPicture.wants(SystemClock.elapsedRealtime())
 
     /**
-     * La version en cours montre une image fixe depuis son ouverture : image d'attente du fournisseur, pas la chaîne.
-     * Version inférieure (notée en panne si elle montre une image qui bouge) ; sans autre version, on reste dessus.
+     * La version en cours montre un écran d'attente du fournisseur, pas la chaîne : une autre version (celle-ci est notée en
+     * panne pour la soirée si l'autre montre une image qui bouge), puis la chaîne suivante du match ou du combat. Sans rien
+     * d'autre à essayer, retour à la version du départ, et on y reste jusqu'à ce que l'image bouge.
      */
-    private fun onStillPicture() {
-        if (!watchingLive || vlc != null) return
+    private fun onWaitingScreen(card: String?) {
+        if (!watchingLive || vlc != null || stayOnWaitingScreen) return
+        val listed = session.listed ?: return
         val playing = session.playing
-        container.logger.info(TAG, "Image fixe depuis l'ouverture (${playing?.quality ?: "?"}) : image d'attente, autre version")
+        container.logger.info(TAG, "Écran d'attente à la place de la chaîne (${state.value.channelName}, ${playing?.quality ?: "?"})")
         quality.noteStill(playing)
-        if (quality.onError()) return
-        quality.forgetStill()
+        val severalVersions = quality.waitingVersions >= 2
+        if (severalVersions && card != null && matchWaitingScreens[listed.id] == card) wholeChannelScreens += card
+        matchWaitingScreens[listed.id] = card
+        // Deux versions de la chaîne sur un écran d'attente, ou un écran déjà vu sur deux versions d'une autre : la chaîne
+        // suivante du match, sans essayer toutes les versions.
+        val nextFirst = if (card in wholeChannelScreens) {
+            (activeMatch(listed)?.channelIds?.size ?: 0) > 1
+        } else {
+            severalVersions && untriedMatchChannel(listed.id) != null
+        }
+        if (!nextFirst && quality.onWaitingScreen()) return
+        if (nextMatchChannel("écran d'attente", waitingScreen = true)) return
+        stayOnWaitingScreen = true
+        quality.returnToFirstVersion()
     }
 
     /** Images rapprochées demandées (un silence est en cours) au lieu d'une par seconde. */
@@ -858,6 +902,7 @@ class PlayerViewModel(
         activeMatch(current)?.takeIf { it.channelIds.size > 1 }?.let { match ->
             val index = match.channelIds.indexOf(current.id)
             val target = match.channelIds[(index + direction + match.channelIds.size) % match.channelIds.size]
+            matchDirection = direction
             if (target != current.id) load(target)
             return
         }
@@ -935,7 +980,8 @@ class PlayerViewModel(
             zapGroup = null
             handle[ARG_GROUP] = null
             closeMenu()
-            if (id != session.listed?.id) load(id)
+            matchDirection = 1
+            if (id != session.listed?.id) load(id, chosen = true)
             return
         }
         zapMatch = null
@@ -951,13 +997,25 @@ class PlayerViewModel(
         if (id != session.listed?.id) load(id)
     }
 
-    /** @param automatic chaîne ouverte par le lecteur lui-même (bascule vers une autre chaîne du match), pas par l'utilisateur. */
-    private fun load(id: Long, automatic: Boolean = false) {
+    /**
+     * @param automatic chaîne ouverte par le lecteur lui-même (bascule vers une autre chaîne du match), pas par l'utilisateur.
+     * @param chosen chaîne prise dans la liste du match, et non rencontrée en zappant.
+     */
+    private fun load(id: Long, automatic: Boolean = false, chosen: Boolean = false) {
         matchStartJob?.cancel()
         dnsJob?.cancel()
-        // Choix de l'utilisateur (zapping, menu…) : toutes les chaînes du match peuvent de nouveau être essayées.
-        if (!automatic) matchChannelsFailed.clear()
-        if (!automatic) serversTried.clear()
+        if (!automatic) {
+            // Choix de l'utilisateur (zapping, menu…) : toutes les chaînes du match peuvent de nouveau être essayées.
+            matchChannelsFailed.clear()
+            serversTried.clear()
+            matchWaitingScreens.clear()
+            wholeChannelScreens.clear()
+            searchedFrom = id
+            // Il revient à la chaîne que le lecteur vient de quitter (« le combat commence bientôt ») : il la veut, on y reste.
+            stayOnWaitingScreen = (chosen && id in leftOnWaitingScreen) || lastLeftOnWaitingScreen?.let { (left, at) ->
+                left == id && SystemClock.elapsedRealtime() - at < BACK_ON_WAITING_SCREEN_MILLIS
+            } == true
+        }
         // Autre titre (ou nouvel essai) : de nouveau le lecteur de l'appli, VLC seulement s'il le faut.
         releaseVlc()
         vlcTried = false
@@ -1220,7 +1278,7 @@ class PlayerViewModel(
         // Position de départ seulement pour une reprise : un direct démarre au plus près du direct.
         // Direct : les dernières secondes sont gardées pour revenir en arrière (←).
         val live = state.value.isLive && delayed.replay == null && !delayed.restarting
-        if (live) stillPicture.reset(SystemClock.elapsedRealtime()) else stillPicture.stop()
+        if (live) stillPicture.reset(SystemClock.elapsedRealtime(), channel = waitingScreenName()) else stillPicture.stop()
         // Avant l'ouverture : un aperçu repris joue déjà, il annonce aussitôt que le chargement est fini.
         mutableState.update { it.copy(buffering = true) }
         val fromPreview = engine.play(
@@ -1251,20 +1309,63 @@ class PlayerViewModel(
     /**
      * Chaîne d'un match qui ne marche pas (erreur, ou aucune image après [MATCH_START_TIMEOUT_MILLIS]) avant d'avoir
      * joué : la chaîne suivante du match pas encore essayée est ouverte tout de suite, plutôt que des relances ou un
-     * écran noir. @return faux sans autre chaîne (match sur une seule chaîne, toutes essayées, chaîne qui a déjà joué) :
-     * la suite habituelle (autre qualité, message d'erreur) s'applique.
+     * écran noir. Pareil pour une chaîne sur un écran d'attente ([waitingScreen]), même si elle jouait. @return faux sans
+     * autre chaîne (match sur une seule chaîne, toutes essayées, chaîne qui a déjà joué) : la suite habituelle (autre
+     * qualité, message d'erreur) s'applique.
      */
-    private fun nextMatchChannel(reason: String): Boolean {
+    private fun nextMatchChannel(reason: String, waitingScreen: Boolean = false): Boolean {
         val current = session.listed ?: return false
-        if (!watchingLive || liveRetries.hasPlayed) return false
+        if (!watchingLive || (liveRetries.hasPlayed && !waitingScreen)) return false
         val ids = activeMatch(current)?.channelIds?.takeIf { it.size > 1 } ?: return false
         matchChannelsFailed += current.id
-        val index = ids.indexOf(current.id)
-        val next = (1 until ids.size).map { ids[(index + it) % ids.size] }.firstOrNull { it !in matchChannelsFailed } ?: return false
+        if (waitingScreen) {
+            leftOnWaitingScreen += current.id
+            lastLeftOnWaitingScreen = current.id to SystemClock.elapsedRealtime()
+        }
+        val next = untriedMatchChannel(current.id)
+        if (next == null) {
+            val back = likeliestMatchChannel(ids)
+            if (back == null || back == current.id) return false
+            container.logger.info(TAG, "Aucune chaîne du match ne montre d'image : retour à la plus probable")
+            lastLeftOnWaitingScreen = null
+            stayOnWaitingScreen = true
+            nextLoadNotice = resources.getString(R.string.player_match_no_picture)
+            load(back, automatic = true)
+            return true
+        }
         container.logger.info(TAG, "Chaîne du match sans image ($reason) : ${state.value.channelName} → chaîne suivante du match")
-        nextLoadNotice = resources.getString(R.string.player_match_next_channel, state.value.channelName)
+        nextLoadNotice = resources.getString(
+            if (waitingScreen) R.string.player_match_waiting_screen else R.string.player_match_next_channel, state.value.channelName,
+        )
         load(next, automatic = true)
         return true
+    }
+
+    /**
+     * Nom de la chaîne pour ses écrans d'attente ([tv.nextv.core.stream.WaitingCards]), avec son match : les chaînes d'un même
+     * match montrent parfois toutes l'écran du diffuseur (« reprise dans un instant »), ce n'est pas celui du fournisseur.
+     */
+    private fun waitingScreenName(): String {
+        val listed = session.listed ?: return ""
+        return listOfNotNull(listed.title, activeMatch(listed)?.category?.label).joinToString(" ")
+    }
+
+    /** Chaîne du match pas encore essayée depuis le dernier choix de l'utilisateur, la suivante de [currentId] dans le sens du zapping. */
+    private fun untriedMatchChannel(currentId: Long): Long? {
+        val ids = session.listed?.let(::activeMatch)?.channelIds ?: return null
+        val index = ids.indexOf(currentId)
+        return (1 until ids.size).map { ids[(index + it * matchDirection).mod(ids.size)] }.firstOrNull { it !in matchChannelsFailed && it != currentId }
+    }
+
+    /**
+     * Aucune chaîne du match ne diffuse : celle dont l'écran d'attente n'est pas le même que les autres (« le combat commence
+     * bientôt », et non « chaîne indisponible »), sinon celle que l'utilisateur avait choisie, sinon la première qui s'ouvrait.
+     * `null` : aucune n'a montré d'écran d'attente (elles sont en panne).
+     */
+    private fun likeliestMatchChannel(ids: List<Long>): Long? {
+        val shown = matchWaitingScreens.filterKeys { it in ids }
+        val own = shown.entries.filter { (_, card) -> card == null || shown.values.count { it == card } == 1 }
+        return own.singleOrNull()?.takeIf { shown.size > 2 }?.key ?: searchedFrom.takeIf { it in shown } ?: shown.keys.firstOrNull()
     }
 
     private fun handleError(error: PlaybackException) {
@@ -1885,6 +1986,9 @@ class PlayerViewModel(
          * par le lecteur qu'après ~15 s de nouvelles tentatives.
          */
         private const val MATCH_START_TIMEOUT_MILLIS = 10_000L
+
+        /** Retour de l'utilisateur, aussi vite, à une chaîne que le lecteur a quittée sur un écran d'attente : c'est voulu. */
+        private const val BACK_ON_WAITING_SCREEN_MILLIS = 60_000L
 
         /** Erreurs d'un direct qu'une réouverture peut régler : réseau, serveur, flux abîmé. Pas le décodage. */
         private val RETRIABLE_LIVE_ERRORS = setOf(

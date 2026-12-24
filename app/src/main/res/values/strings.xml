@@ -404,6 +404,8 @@
     <string name="player_rebroadcast">Rediffusion</string>
     <string name="player_replay_unavailable">Ce programme n’est pas disponible en replay.</string>
     <string name="player_match_next_channel">%1$s ne marchait pas : chaîne suivante du match</string>
+    <string name="player_match_waiting_screen">%1$s est indisponible chez le fournisseur : chaîne suivante</string>
+    <string name="player_match_no_picture">Aucune de ces chaînes ne diffuse pour l’instant. ▲ ▼ : chercher à nouveau</string>
     <string name="player_backup_server">Serveur principal injoignable : lecture par un serveur de secours</string>
     <string name="player_other_dns">Serveur injoignable : nouvel essai avec le DNS %1$s</string>
     <string name="player_dns_device">de l’appareil</string>
@@ -454,6 +456,11 @@
     <string name="player_info_dropped">Images perdues</string>
     <string name="player_info_version">Version</string>
     <string name="player_info_radio_video">Vidéo YouTube</string>
+    <string name="player_info_picture">Image</string>
+    <string name="player_info_picture_watching">vérification en cours</string>
+    <string name="player_info_picture_moving">la chaîne</string>
+    <string name="player_info_picture_waiting">écran d’attente du fournisseur</string>
+    <string name="player_info_picture_unreadable">illisible sur cet appareil : l’écran d’attente n’y est pas reconnu</string>
     <string name="player_info_ads">Pubs</string>
     <string name="player_info_ads_no_sound">son envoyé tel quel à l’ampli : rien n’est détecté ni baissé</string>
     <string name="player_info_ads_no_picture">image illisible sur cet appareil : détection au son seul</string>
@@ -545,6 +552,7 @@
     <string name="settings_weather_place_nothing">Aucune ville trouvée.</string>
     <string name="player_quality_down">Connexion lente : passage en %1$s</string>
     <string name="player_quality_up">Connexion rétablie : retour en %1$s</string>
+    <string name="player_quality_waiting">Version indisponible chez le fournisseur : passage en %1$s</string>
     <string name="player_quality_unknown">qualité standard</string>
     <string name="player_channel_missing">Cette chaîne n’existe plus (playlist actualisée ou supprimée).</string>
     <string name="player_error_connection">Connexion au serveur du flux impossible.</string>

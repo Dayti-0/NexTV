@@ -220,6 +220,14 @@ class AppContainer(context: Context) {
     /** Section Foot : tour des chaînes « événement » (LALIGA 1 à 5…) retenu d'un jour à l'autre. */
     val eventTurns = EventTurnStore(appContext.getSharedPreferences("event_turns", Context.MODE_PRIVATE))
 
+    /** Lecteur : écrans d'attente des fournisseurs déjà vus (« chaîne momentanément indisponible »), reconnus aussitôt. */
+    val waitingCards by lazy {
+        val saved = appContext.getSharedPreferences("waiting_cards", Context.MODE_PRIVATE)
+        tv.nextv.core.stream.WaitingCards(saved.getString("cards", null).orEmpty().split('\n')) { cards ->
+            saved.edit().putString("cards", cards.joinToString("\n")).apply()
+        }
+    }
+
     val sourceRepository = SourceRepository(
         store = playlistStore,
         credentialStore = EncryptedCredentialStore(database.credentialDao(), cipher, logger),
