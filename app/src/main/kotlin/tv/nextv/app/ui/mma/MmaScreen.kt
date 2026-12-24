@@ -327,8 +327,13 @@ private fun EventRow(card: MmaCard, now: Long, compact: Boolean) {
             val mainEvent = card.event?.mainEvent?.withoutResult(resultsHidden(card, now))
             if (mainEvent != null) {
                 MatchUpLine(mainEvent, large = !compact)
-                mainEvent.weightClass?.let {
-                    Text(stringResource(R.string.mma_main_event, it), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                mainEvent.weightClass?.let { weight ->
+                    Text(
+                        card.event?.mainEventMillis?.let { stringResource(R.string.mma_main_event_at, timeOf(it), weight) }
+                            ?: stringResource(R.string.mma_main_event, weight),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
             } else {
                 // Gala du guide seul : sous-titre du programme (souvent les combattants), sinon son nom en grand.
@@ -404,12 +409,7 @@ private fun WinnerMark() {
 private fun androidx.compose.foundation.layout.RowScope.ChannelLine(card: MmaCard) {
     val channel = card.channel
     if (channel == null) {
-        Text(
-            card.guideChannel?.let { stringResource(R.string.football_guide_only_channel, it) } ?: stringResource(R.string.mma_no_channel),
-            style = MaterialTheme.typography.labelLarge,
-            color = if (card.guideChannel != null) NexTvColors.Warning else NexTvColors.TextMuted,
-            maxLines = 2,
-        )
+        NoChannelText(card)
         return
     }
     ChannelLogo(channel.logoUrl, channel.name, Modifier.size(width = 48.dp, height = 32.dp), monogramSize = 12.dp)
@@ -439,6 +439,19 @@ private fun androidx.compose.foundation.layout.RowScope.ChannelLine(card: MmaCar
             maxLines = 1,
         )
     }
+}
+
+/** Gala sans chaîne de la playlist : la chaîne du guide, sinon le diffuseur annoncé, sinon « inconnue ». */
+@Composable
+private fun NoChannelText(card: MmaCard) {
+    val guideChannel = card.guideChannel
+    val broadcaster = card.event?.broadcaster
+    val (text, color) = when {
+        guideChannel != null -> stringResource(R.string.football_guide_only_channel, guideChannel) to NexTvColors.Warning
+        broadcaster != null -> stringResource(R.string.mma_broadcaster, broadcaster) to MaterialTheme.colorScheme.onSurfaceVariant
+        else -> stringResource(R.string.mma_no_channel) to NexTvColors.TextMuted
+    }
+    Text(text, style = MaterialTheme.typography.labelLarge, color = color, maxLines = 2)
 }
 
 /**
@@ -519,6 +532,7 @@ private fun SheetHeader(card: MmaCard, now: Long, onWatch: (Long) -> Unit, onDis
     } else {
         stringResource(R.string.mma_start_time, timeOf(card.startMillis))
     }
+    val mainEventTime = card.event?.mainEventMillis?.let { stringResource(R.string.mma_main_event_time, timeOf(it)) }
     val buttons: @Composable () -> Unit = {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             card.channels.take(MAX_SHEET_CHANNELS).forEachIndexed { index, channel ->
@@ -533,11 +547,7 @@ private fun SheetHeader(card: MmaCard, now: Long, onWatch: (Long) -> Unit, onDis
             if (card.usualChannel) {
                 Text(stringResource(R.string.mma_usual_channel), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (card.channels.isEmpty()) {
-                Text(
-                    card.guideChannel?.let { stringResource(R.string.football_guide_only_channel, it) } ?: stringResource(R.string.mma_no_channel),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (card.guideChannel != null) NexTvColors.Warning else NexTvColors.TextMuted,
-                )
+                NoChannelText(card)
             }
             PillButton(
                 stringResource(R.string.action_close),
@@ -560,7 +570,7 @@ private fun SheetHeader(card: MmaCard, now: Long, onWatch: (Long) -> Unit, onDis
         Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 // Espaces insécables dans chaque partie : la ligne ne se coupe qu'entre deux parties (« carte principale à 19:00 » entier).
-                (listOfNotNull(dayLabel(dayStart(card.startMillis), now), card.event?.venue) + times.split(" · "))
+                (listOfNotNull(dayLabel(dayStart(card.startMillis), now), card.event?.venue) + times.split(" · ") + listOfNotNull(mainEventTime))
                     .joinToString("  ·  ") { it.replace(' ', '\u00A0') },
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -791,7 +801,7 @@ private fun PromotionChip(name: String, selected: Boolean, promotion: MmaPromoti
 
 /**
  * Logo officiel de l'organisation sur une pastille claire (les logos sont faits pour un fond blanc), comme les logos des
- * compétitions de la section Foot ; sans logo connu (Hexagone, autres galas), une pastille à sa couleur avec son nom.
+ * compétitions de la section Foot ; sans logo connu (Hexagone, boxe, autres galas), une pastille à sa couleur avec son nom.
  */
 @Composable
 private fun PromotionLogo(promotion: MmaPromotion, height: Dp) {
@@ -833,19 +843,21 @@ private val MmaPromotion.logo: Int?
         MmaPromotion.KSW -> R.drawable.mma_ksw
         MmaPromotion.ARES -> R.drawable.mma_ares
         MmaPromotion.ONE -> R.drawable.mma_one
-        MmaPromotion.HEXAGONE, MmaPromotion.OTHER -> null
+        MmaPromotion.HEXAGONE, MmaPromotion.BOXING, MmaPromotion.OTHER -> null
     }
 
 /** Nom court de la pastille sans logo. */
 private val MmaPromotion.short: String
     get() = when (this) {
         MmaPromotion.HEXAGONE -> "HEXAGONE"
+        MmaPromotion.BOXING -> "BOXE"
         MmaPromotion.OTHER -> "MMA"
         else -> label
     }
 
 private fun promotionColor(promotion: MmaPromotion): Color = when (promotion) {
     MmaPromotion.HEXAGONE -> Color(0xFF3949AB)
+    MmaPromotion.BOXING -> Color(0xFFB45309)
     else -> Color(0xFF546E7A)
 }
 

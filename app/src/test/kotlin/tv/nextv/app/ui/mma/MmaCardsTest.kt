@@ -7,6 +7,8 @@ import tv.nextv.app.data.db.EpgChannelRow
 import tv.nextv.app.data.db.FootballProgrammeRow
 import tv.nextv.app.ui.football.BroadcastRow
 import tv.nextv.core.mma.MmaEvent
+import tv.nextv.core.mma.MmaFight
+import tv.nextv.core.mma.MmaFighter
 import tv.nextv.core.mma.MmaPromotion
 
 class MmaCardsTest {
@@ -102,6 +104,27 @@ class MmaCardsTest {
         assertEquals(7L, first.channel?.id)
         assertEquals(false, cards.first { it.event == later }.timeKnown)
         assertEquals(2, cards.size)
+    }
+
+    @Test
+    fun aBoxingNightIsListedWithoutCalendarAndLeavesTheOtherEventsAlone() {
+        val boxing = MmaEvent(
+            "extra", MmaPromotion.BOXING, "A vs. B", now + 3 * hour, null,
+            listOf(MmaFight("Poids lourds", listOf(MmaFighter("A"), MmaFighter("B")), now + 6 * hour, mainCard = true)),
+            broadcaster = "Diffuseur",
+        )
+        // Calendrier injoignable : le gala est là, avec les galas du guide seul (KSW) ; la chaîne d'un autre gala n'est pas la sienne.
+        val ksw = row(rmc, "MMA : KSW", now + 4 * hour)
+        val cards = mmaCards(listOf(boxing), listOf(ksw), now, mapOf("rmcsport1.fr" to tv.nextv.app.ui.guide.GuideChannel(7, "RMC Sport 1", null, null, emptyList())))
+        assertEquals(listOf(MmaPromotion.BOXING, MmaPromotion.KSW), cards.map { it.promotion })
+        assertEquals(boxing, cards[0].event)
+        assertNull(cards[0].channel)
+        assertNull(cards[0].guideChannel)
+        assertEquals(7L, cards[1].channel?.id)
+        // Fini depuis plus de 12 h : retiré de la liste tout seul.
+        val end = boxing.endMillis
+        assertEquals(1, mmaCards(listOf(boxing.copy(finished = true)), emptyList(), end + 11 * hour).size)
+        assertEquals(0, mmaCards(listOf(boxing.copy(finished = true)), emptyList(), end + 13 * hour).size)
     }
 
     @Test

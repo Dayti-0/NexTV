@@ -32,7 +32,7 @@ class MmaEventsCodecTest {
                 finished = false,
                 venue = "Paris, Accor Arena",
             ),
-            MmaEvent("sherdog-1", MmaPromotion.KSW, "KSW 124", 1_795_100_000_000L, null, emptyList(), finished = true, timeKnown = false),
+            MmaEvent("sherdog-1", MmaPromotion.KSW, "KSW 124", 1_795_100_000_000L, null, emptyList(), finished = true, timeKnown = false, broadcaster = "KSW TV"),
         )
         assertEquals(events, MmaEventsCodec.decode(MmaEventsCodec.encode(events)))
     }

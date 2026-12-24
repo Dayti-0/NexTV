@@ -24,6 +24,8 @@ enum class MmaPromotion(val label: String, val espnLeague: String?, val guideWor
     ARES("ARES", null, listOf("ares fighting", "ares"), listOf("canalplussport360.fr", "canalplussport.fr")),
     HEXAGONE("Hexagone", null, listOf("hexagone"), RMC_SPORT),
     ONE("ONE", null, listOf("one championship", "one fight night")),
+    // Soirées de boxe avec un nom du MMA, ajoutées à la main (MmaExtraEvents) : jamais prises dans le guide.
+    BOXING("Boxe", null, emptyList()),
     OTHER("Autres galas", null, emptyList()),
 }
 
@@ -85,9 +87,14 @@ data class MmaEvent(
      * alors qu'une heure provisoire, remplacée par celle de la diffusion du guide.
      */
     val timeKnown: Boolean = true,
+    /** Diffuseur annoncé quand ce n'est pas une chaîne du guide (« DAZN, en paiement à la séance »). */
+    val broadcaster: String? = null,
 ) {
     /** Combat principal (le dernier de la soirée). */
     val mainEvent: MmaFight? get() = fights.firstOrNull()
+
+    /** Heure prévue du combat principal quand elle est annoncée à part, après le début de sa carte ; sinon `null`. */
+    val mainEventMillis: Long? get() = mainEvent?.startMillis?.takeIf { it > (mainCardMillis ?: startMillis) }
 
     /** Fin estimée : 4 h après le début de la carte principale (ou 6 h après le début). */
     val endMillis: Long get() = (mainCardMillis ?: startMillis) + if (mainCardMillis != null) MAIN_CARD_MILLIS else WHOLE_EVENT_MILLIS

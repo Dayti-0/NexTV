@@ -30,6 +30,7 @@ object MmaEventsCodec {
         .put("finished", event.finished)
         .putOpt("venue", event.venue)
         .put("timeKnown", event.timeKnown)
+        .putOpt("broadcaster", event.broadcaster)
 
     private fun event(json: JSONObject): MmaEvent? {
         val promotion = MmaPromotion.entries.firstOrNull { it.name == json.optString("promotion") } ?: return null
@@ -44,6 +45,7 @@ object MmaEventsCodec {
             finished = json.optBoolean("finished"),
             venue = json.optStringOrNull("venue"),
             timeKnown = json.optBoolean("timeKnown", true),
+            broadcaster = json.optStringOrNull("broadcaster"),
         )
     }
 

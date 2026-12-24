@@ -290,6 +290,11 @@ Commandes :
   connu (`MmaEvent.timeKnown` faux, 20 h UTC provisoire) : `mmaCards` prend l'heure de la diffusion du guide ce jour-là (hors
   rediffusions), sinon « Heure à venir ». ONE : sans les « Friday Fights » (boxe thaï), au moins 3 combats de MMA. ESPN
   n'est plus utilisé pour Cage Warriors (presque vide). Sites de KSW (combat principal seul), Cage Warriors (403) : écartés.
+  Galas ajoutés à la main (3.0.70, `core/mma/MmaExtraEvents.kt`) : soirées de boxe d'un nom du MMA (Paul – Doumbè, 24/12/2026),
+  absentes d'ESPN (pas de tableau de boxe), de Sherdog et du guide. `MmaPromotion.BOXING` (pastille « BOXE »),
+  `MmaEvent.broadcaster` (« Sur DAZN, en paiement à la séance » : aucune chaîne reliée, OK ouvre la fiche),
+  `MmaEvent.mainEventMillis` (« Combat principal vers 23:00 »). Affichés même quand les calendriers sont injoignables, retirés
+  de la liste 12 h après leur fin. Horaires écrits en heure de Paris explicite, jamais dans le fuseau de l'appareil.
 - Identifiant de guide (`tvg-id`) recopié par erreur par le fournisseur (0.2.207, `ChannelNames.contradicts`, appelé par
   `EpgImporter.match`) : ignoré quand le nom n'a ni numéro ni vrai mot en commun avec la chaîne du guide (noms de groupe
   « RMC », « Canal+ »… ne comptent pas ; noms collés acceptés). Mesuré sur la vraie playlist le 20/11/2026 : 7 refus sur

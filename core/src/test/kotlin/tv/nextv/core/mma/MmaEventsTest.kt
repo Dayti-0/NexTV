@@ -36,6 +36,8 @@ class MmaEventsTest {
         assertTrue(event.finished)
         val main = event.mainEvent!!
         assertEquals("Jiří Procházka – Navajo Stirling", main.label)
+        // Combat principal à l'heure de sa carte (seule heure donnée par ESPN) : pas d'heure à part.
+        assertNull(event.mainEventMillis)
         assertEquals("Poids mi-lourds", main.weightClass)
         assertEquals("32-6-1", main.fighters[0].record)
         assertEquals("https://a.espncdn.com/combiner/i?img=/i/headshots/mma/players/full/3156612.png&w=240&h=174", main.fighters[0].photoUrl())

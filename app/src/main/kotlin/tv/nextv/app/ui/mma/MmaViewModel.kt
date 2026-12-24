@@ -26,6 +26,7 @@ import tv.nextv.core.football.BroadcastLanguage
 import tv.nextv.core.model.ContentKind
 import tv.nextv.core.mma.MmaEvent
 import tv.nextv.core.mma.MmaEventsCodec
+import tv.nextv.core.mma.MmaExtraEvents
 import tv.nextv.core.mma.MmaGuide
 import tv.nextv.core.mma.MmaPromotion
 
@@ -88,7 +89,12 @@ data class MmaUiState(
  * Galas à venir et en cours : le calendrier d'ESPN (UFC, PFL, Cage Warriors) donne les galas, leurs cartes et leurs
  * résultats ; le guide donne la chaîne qui les diffuse, et les galas des autres organisations.
  */
-class MmaViewModel(private val container: AppContainer, private val sourceId: Long) : ViewModel() {
+class MmaViewModel(
+    private val container: AppContainer,
+    private val sourceId: Long,
+    /** Heure de l'appareil (fixée dans les tests). */
+    private val time: () -> Long = System::currentTimeMillis,
+) : ViewModel() {
 
     /** `null` : toutes les organisations. */
     val promotion = MutableStateFlow<MmaPromotion?>(null)
@@ -118,20 +124,20 @@ class MmaViewModel(private val container: AppContainer, private val sourceId: Lo
         var shown = runCatching { saved.takeIf { it.isFile }?.readText() }.getOrNull()?.let(MmaEventsCodec::decode)
         shown?.let { emit(it) }
         while (true) {
-            val now = System.currentTimeMillis()
+            val now = time()
             val events = container.mmaSchedule.events(now - HISTORY_MILLIS, now + WINDOW_MILLIS)
             // Calendrier injoignable : celui déjà affiché reste (gardé sur l'appareil ou relu plus tôt).
             if (events != null || shown == null) emit(events)
             if (events != null) shown = events
             if (!events.isNullOrEmpty()) runCatching { saved.writeText(MmaEventsCodec.encode(events)) }
-            val live = events.orEmpty().any { it.isLive(System.currentTimeMillis()) }
+            val live = events.orEmpty().any { it.isLive(time()) }
             delay(if (live) LIVE_REFRESH_MILLIS else SCHEDULE_REFRESH_MILLIS)
         }
     }.flowOn(Dispatchers.IO).distinctUntilChanged()
 
     private val clock = flow {
         while (true) {
-            emit(System.currentTimeMillis())
+            emit(time())
             delay(TICK_MILLIS)
         }
     }
@@ -140,7 +146,8 @@ class MmaViewModel(private val container: AppContainer, private val sourceId: Lo
         MmaUiState(
             loading = false,
             now = now,
-            cards = mmaCards(events.orEmpty(), guide.rows, now, guide.usual),
+            // Galas ajoutés à la main (boxe) : affichés même quand le calendrier est injoignable.
+            cards = mmaCards(events.orEmpty() + MmaExtraEvents.at(now), guide.rows, now, guide.usual),
             scheduleUnavailable = events == null,
         )
     }
@@ -148,7 +155,7 @@ class MmaViewModel(private val container: AppContainer, private val sourceId: Lo
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MmaUiState())
 
     private suspend fun loadGuide(): GuideData {
-        val now = System.currentTimeMillis()
+        val now = time()
         val channels = HashMap<String, EpgChannelRow>()
         for (channel in container.channelDao.epgChannels(sourceId)) {
             val id = channel.epgChannelId ?: continue
