@@ -1,5 +1,6 @@
 package tv.nextv.app.ui.multiview
 
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -38,10 +39,12 @@ data class MultiTile(
     val programme: String? = null,
     /** Aucune version de la chaîne ne s'ouvre. */
     val failed: Boolean = false,
+    /** Chaîne en cours d'ouverture, ou qui attend la suite du flux : rond de chargement. */
+    val loading: Boolean = false,
 )
 
-/** Catégorie du choix d'une chaîne : favoris, ou catégorie de chaînes ([group] `null` : sans catégorie). */
-data class PickerCategory(val favorites: Boolean, val group: String?, val count: Int)
+/** Catégorie du choix d'une chaîne : favoris, dernières regardées ([recent]), ou catégorie de chaînes ([group] `null` : sans catégorie). */
+data class PickerCategory(val favorites: Boolean, val group: String?, val count: Int, val recent: Boolean = false)
 
 /** Choix d'une chaîne pour un écran ([target] `null` : nouvel écran). */
 data class MultiPicker(
@@ -93,6 +96,9 @@ class MultiViewViewModel(private val container: AppContainer, handle: SavedState
     private val tiles = mutableListOf<TilePlayer>()
     private var sourceId: Long? = null
 
+    /** Arrêt programmé choisi dans les options du lecteur : il vaut aussi pour le multi-écran. */
+    val sleepAt: MutableStateFlow<Long?> = container.sleepAt
+
     /** Écrans en lecture (faux : appli passée en arrière-plan, connexions rendues). */
     private var running = true
     private var released = false
@@ -104,6 +110,11 @@ class MultiViewViewModel(private val container: AppContainer, handle: SavedState
         var versions: List<Long> = emptyList()
         var version = 0
         var retries = 0
+
+        /** Première image de l'ouverture en cours (`elapsedRealtime`), `null` tant qu'elle n'a rien joué. */
+        var playingSince: Long? = null
+
+        /** Ouverture ou relance en cours (une seule à la fois par écran, voir [launchFor]). */
         var job: Job? = null
 
         val listener = object : Player.Listener {
@@ -114,12 +125,28 @@ class MultiViewViewModel(private val container: AppContainer, handle: SavedState
                     player.prepare()
                     return
                 }
-                job = viewModelScope.launch { recover(this@TilePlayer) }
+                interrupted()
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                // Un direct n'a pas de fin : le serveur a fermé la connexion (l'image restait figée, sans erreur).
+                when (playbackState) {
+                    Player.STATE_ENDED -> interrupted()
+                    Player.STATE_BUFFERING -> setLoading(this@TilePlayer, true)
+                    Player.STATE_READY -> setLoading(this@TilePlayer, false)
+                    else -> Unit
+                }
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) retries = 0
+                if (isPlaying && playingSince == null) playingSince = SystemClock.elapsedRealtime()
             }
+        }
+
+        private fun interrupted() {
+            // Une autre chaîne s'ouvre déjà sur cet écran : la coupure de l'ancienne ne compte pas.
+            if (job?.isActive == true) return
+            launchFor(this) { recover(this) }
         }
     }
 
@@ -155,30 +182,22 @@ class MultiViewViewModel(private val container: AppContainer, handle: SavedState
         val index = tiles.lastIndex
         mutableState.update { it.copy(tiles = it.tiles + MultiTile(rowId), focused = index, audible = index) }
         publishPlayers()
-        viewModelScope.launch {
-            describe(index)
-            open(tile)
-        }
+        launchFor(tile) { open(tile) }
     }
 
     /** Change la chaîne de l'écran [index]. */
     fun replace(index: Int, rowId: Long) {
         val tile = tiles.getOrNull(index) ?: return
-        tile.job?.cancel()
         tile.rowId = rowId
         mutableState.update { ui -> ui.copy(tiles = ui.tiles.mapIndexed { i, t -> if (i == index) MultiTile(rowId) else t }, focused = index, audible = index) }
-        viewModelScope.launch {
-            describe(index)
-            open(tile)
-        }
+        launchFor(tile) { open(tile) }
     }
 
     /** Retire l'écran [index] (il en reste toujours un). */
     fun remove(index: Int) {
         if (tiles.size <= 1) return
         val tile = tiles.getOrNull(index) ?: return
-        tile.job?.cancel()
-        tile.player?.let(::releasePlayer)
+        close(tile)
         tiles.removeAt(index)
         mutableState.update { ui ->
             val left = ui.tiles.filterIndexed { i, _ -> i != index }
@@ -225,33 +244,45 @@ class MultiViewViewModel(private val container: AppContainer, handle: SavedState
         mutablePlayers.value = tiles.map { it.player }
     }
 
-    /** Nom, logo et programme de l'écran [index]. */
-    private suspend fun describe(index: Int) {
-        val tile = tiles.getOrNull(index) ?: return
-        val row = runCatching { dao.channelRowsById(listOf(tile.rowId), System.currentTimeMillis()).firstOrNull() }.getOrNull()
-        val name = row?.title ?: dao.get(tile.rowId)?.name.orEmpty()
+    /** Nom, logo et programme de l'écran [tile] (à sa place du moment : un écran d'avant a pu être retiré entre-temps). */
+    private suspend fun describe(tile: TilePlayer) {
+        val rowId = tile.rowId
+        val row = runCatching { dao.channelRowsById(listOf(rowId), System.currentTimeMillis()).firstOrNull() }.getOrNull()
+        val name = row?.title ?: dao.get(rowId)?.name.orEmpty()
+        val index = tiles.indexOf(tile)
         mutableState.update { ui ->
             ui.copy(
                 tiles = ui.tiles.mapIndexed { i, t ->
-                    if (i == index && t.rowId == tile.rowId) t.copy(title = name, logoUrl = row?.logoUrl, programme = row?.nowTitle) else t
+                    if (i == index && t.rowId == rowId) t.copy(title = name, logoUrl = row?.logoUrl, programme = row?.nowTitle) else t
                 },
             )
         }
     }
 
     private suspend fun refreshTitles() {
-        tiles.indices.forEach { describe(it) }
+        tiles.toList().forEach { describe(it) }
     }
 
     // --- Lecture --------------------------------------------------------------------------------------------------
 
+    /**
+     * Lance [work] pour [tile], à la place de ce qu'il faisait : deux ouvertures en même temps pouvaient finir dans le
+     * désordre (mauvaise chaîne à l'image), ou ouvrir un lecteur pour un écran déjà retiré.
+     */
+    private fun launchFor(tile: TilePlayer, work: suspend () -> Unit) {
+        tile.job?.cancel()
+        tile.job = viewModelScope.launch { work() }
+    }
+
     /** Ouvre la chaîne de [tile] depuis sa première version (lecteur créé au premier passage). */
     private suspend fun open(tile: TilePlayer) {
         if (released) return
+        setFailed(tile, false)
+        setLoading(tile, true)
+        describe(tile)
         tile.versions = versionsOf(tile.rowId)
         tile.version = 0
         tile.retries = 0
-        setFailed(tile, false)
         if (running) play(tile)
     }
 
@@ -287,12 +318,13 @@ class MultiViewViewModel(private val container: AppContainer, handle: SavedState
             credentials = sources.credentialsFor(channel.sourceId),
             credentialsOrigin = (source?.location as? SourceLocation.Remote)?.url,
         )
+        if (released || !running) return
         val player = tile.player ?: createPlayer().also {
             it.addListener(tile.listener)
             tile.player = it
             publishPlayers()
         }
-        if (released || !running) return
+        tile.playingSince = null
         player.setMediaSource(factory.mediaSource(request))
         player.playWhenReady = true
         player.prepare()
@@ -309,8 +341,15 @@ class MultiViewViewModel(private val container: AppContainer, handle: SavedState
         liveBuffer = factory.liveLoadControl(preview = small),
     )
 
-    /** Flux en erreur : relancé une fois, puis version plus faible, puis écran « indisponible ». */
+    /**
+     * Flux coupé ou en erreur : relancé une fois, puis version plus faible, puis écran « indisponible ». Les essais ne
+     * repartent de zéro que si le flux a tenu [STABLE_MILLIS] : sur un abonnement à une seule lecture, deux écrans se
+     * coupaient sinon l'un l'autre sans fin.
+     */
     private suspend fun recover(tile: TilePlayer) {
+        setLoading(tile, true)
+        val playedSince = tile.playingSince
+        if (playedSince != null && SystemClock.elapsedRealtime() - playedSince >= STABLE_MILLIS) tile.retries = 0
         if (tile.retries < RETRIES) {
             tile.retries++
             delay(RETRY_DELAY_MILLIS)
@@ -330,13 +369,22 @@ class MultiViewViewModel(private val container: AppContainer, handle: SavedState
         val index = tiles.indexOf(tile)
         if (index < 0) return
         if (failed) tile.player?.stop()
-        mutableState.update { ui -> ui.copy(tiles = ui.tiles.mapIndexed { i, t -> if (i == index) t.copy(failed = failed) else t }) }
+        mutableState.update { ui ->
+            ui.copy(tiles = ui.tiles.mapIndexed { i, t -> if (i == index) t.copy(failed = failed, loading = t.loading && !failed) else t })
+        }
+    }
+
+    private fun setLoading(tile: TilePlayer, loading: Boolean) {
+        val index = tiles.indexOf(tile)
+        val shown = mutableState.value.tiles.getOrNull(index) ?: return
+        if (shown.loading == loading) return
+        mutableState.update { ui -> ui.copy(tiles = ui.tiles.mapIndexed { i, t -> if (i == index) t.copy(loading = loading) else t }) }
     }
 
     /** OK sur un écran « indisponible » : nouvel essai. */
     fun retry(index: Int) {
         val tile = tiles.getOrNull(index) ?: return
-        viewModelScope.launch { open(tile) }
+        launchFor(tile) { open(tile) }
     }
 
     /** Appli passée en arrière-plan (touche Accueil, veille) : connexions rendues au fournisseur. */
@@ -355,7 +403,7 @@ class MultiViewViewModel(private val container: AppContainer, handle: SavedState
         if (running || released) return
         running = true
         container.playerActive(true)
-        tiles.forEach { tile -> viewModelScope.launch { open(tile) } }
+        tiles.forEach { tile -> launchFor(tile) { open(tile) } }
     }
 
     // --- Choix d'une chaîne ---------------------------------------------------------------------------------------
@@ -368,18 +416,26 @@ class MultiViewViewModel(private val container: AppContainer, handle: SavedState
             val id = sourceId ?: container.settings.activePlaylistId.first() ?: return@launch
             val now = System.currentTimeMillis()
             val favorites = runCatching { dao.observeFavoriteChannels(id, now).first() }.getOrDefault(emptyList())
+            val recents = recentChannels(id, now)
             val groups = runCatching { dao.observeLiveGroups(id).first() }.getOrDefault(emptyList())
             val categories = buildList {
                 if (favorites.isNotEmpty()) add(PickerCategory(favorites = true, group = null, count = favorites.size))
+                if (recents.isNotEmpty()) add(PickerCategory(favorites = false, group = null, count = recents.size, recent = true))
                 groups.forEach { add(PickerCategory(favorites = false, group = it.title, count = it.count)) }
             }
             val first = categories.firstOrNull()
+            // Favoris et dernières regardées : déjà lus.
+            val known = when {
+                first?.favorites == true -> favorites
+                first?.recent == true -> recents
+                else -> null
+            }
             mutableState.update { ui ->
                 ui.picker?.takeIf { it.target == target }?.let { picker ->
-                    ui.copy(picker = picker.copy(categories = categories, category = first, channels = if (first?.favorites == true) favorites else emptyList(), loading = first != null && !first.favorites))
+                    ui.copy(picker = picker.copy(categories = categories, category = first, channels = known.orEmpty(), loading = first != null && known == null))
                 } ?: ui
             }
-            if (first != null && !first.favorites) loadCategory(first)
+            if (first != null && known == null) loadCategory(first)
         }
     }
 
@@ -390,11 +446,21 @@ class MultiViewViewModel(private val container: AppContainer, handle: SavedState
         viewModelScope.launch { loadCategory(category) }
     }
 
+    /** Dernières chaînes regardées, la plus récente d'abord. */
+    private suspend fun recentChannels(sourceId: Long, now: Long): List<ChannelListRow> = runCatching {
+        val keys = container.settings.recentChannels(sourceId).first()
+        if (keys.isEmpty()) emptyList() else dao.observeChannelsByKey(sourceId, keys, now).first().sortedBy { keys.indexOf(it.itemKey) }
+    }.getOrDefault(emptyList())
+
     private suspend fun loadCategory(category: PickerCategory) {
         val id = sourceId ?: container.settings.activePlaylistId.first() ?: return
         val now = System.currentTimeMillis()
         val channels = runCatching {
-            if (category.favorites) dao.observeFavoriteChannels(id, now).first() else dao.channelRow(id, category.group.orEmpty(), now, PICKER_LIMIT)
+            when {
+                category.favorites -> dao.observeFavoriteChannels(id, now).first()
+                category.recent -> recentChannels(id, now)
+                else -> dao.channelRow(id, category.group.orEmpty(), now, PICKER_LIMIT)
+            }
         }.getOrDefault(emptyList())
         mutableState.update { ui ->
             val picker = ui.picker?.takeIf { it.category == category } ?: return@update ui
@@ -415,20 +481,20 @@ class MultiViewViewModel(private val container: AppContainer, handle: SavedState
 
     // --- Fin ------------------------------------------------------------------------------------------------------
 
-    private fun releasePlayer(player: ExoPlayer) {
-        player.stop()
-        player.release()
+    /** Écran retiré ou multi-écran quitté : plus rien ne s'ouvre pour lui, son lecteur et sa connexion sont rendus. */
+    private fun close(tile: TilePlayer) {
+        tile.job?.cancel()
+        tile.player?.let {
+            it.removeListener(tile.listener)
+            it.stop()
+            it.release()
+        }
+        tile.player = null
     }
 
     override fun onCleared() {
         released = true
-        tiles.forEach { tile ->
-            tile.job?.cancel()
-            tile.player?.let {
-                it.removeListener(tile.listener)
-                releasePlayer(it)
-            }
-        }
+        tiles.forEach(::close)
         tiles.clear()
         if (running) container.playerActive(false)
         container.playerClosed()
@@ -441,6 +507,9 @@ class MultiViewViewModel(private val container: AppContainer, handle: SavedState
         private val MAX_RANK = StreamQuality.HD.rank
         private const val RETRIES = 1
         private const val RETRY_DELAY_MILLIS = 2_000L
+
+        /** Un flux qui a tenu ce temps marchait : sa coupure est relancée comme la première. */
+        private const val STABLE_MILLIS = 15_000L
         private const val PROGRAMME_REFRESH_MILLIS = 60_000L
         private const val PICKER_LIMIT = 500
     }

@@ -389,6 +389,7 @@
     <string name="multiview_enlarge">Plein écran</string>
     <string name="multiview_remove">Retirer cet écran</string>
     <string name="multiview_failed">Chaîne indisponible · OK pour réessayer</string>
+    <string name="multiview_failed_several">Votre abonnement n’accepte peut-être pas autant de chaînes à la fois.</string>
     <string name="multiview_sound_here">Son de cet écran</string>
     <string name="multiview_favorites">Favoris</string>
     <string name="multiview_no_channel">Aucune chaîne dans cette playlist.</string>

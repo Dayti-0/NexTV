@@ -2,6 +2,7 @@ package tv.nextv.app.ui.multiview
 
 import android.view.LayoutInflater
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,6 +54,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -71,6 +73,8 @@ import tv.nextv.app.data.db.ChannelListRow
 import tv.nextv.app.ui.common.appViewModel
 import tv.nextv.app.ui.components.FocusSurface
 import tv.nextv.app.ui.components.requestFocusWhenReady
+import tv.nextv.app.ui.player.SleepWarning
+import tv.nextv.app.ui.player.rememberSleepTimer
 import tv.nextv.app.ui.theme.NexTvIcons
 
 /**
@@ -96,6 +100,12 @@ fun MultiViewScreen(onExit: (Long?) -> Unit) {
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
+    // Arrêt programmé dans le lecteur : comme lui, on ferme et l'appli passe derrière l'écran d'accueil de la télé.
+    val activity = LocalActivity.current
+    val sleepLeft = rememberSleepTimer(viewModel.sleepAt) {
+        activity?.moveTaskToBack(true)
+        onExit(null)
+    }
     MultiViewContent(
         state = state,
         players = players,
@@ -109,6 +119,8 @@ fun MultiViewScreen(onExit: (Long?) -> Unit) {
         onPick = viewModel::pick,
         onClosePicker = viewModel::closePicker,
         onExit = { onExit(viewModel.selectedRow()) },
+        sleepLeft = sleepLeft,
+        onStayAwake = { viewModel.sleepAt.value = null },
     )
 }
 
@@ -127,6 +139,9 @@ fun MultiViewContent(
     onPick: (Long) -> Unit = {},
     onClosePicker: () -> Unit = {},
     onExit: () -> Unit = {},
+    /** Temps restant avant l'arrêt programmé (dernière minute) : message, et une touche le retire ([onStayAwake]). */
+    sleepLeft: Long? = null,
+    onStayAwake: () -> Unit = {},
     // Faux dans les captures : rond de chargement figé et aide toujours affichée (sinon le test ne finit pas).
     animate: Boolean = true,
 ) {
@@ -161,6 +176,10 @@ fun MultiViewContent(
             .background(Brush.verticalGradient(listOf(Color(0xFF0E1424), Color(0xFF05070D))))
             .focusRequester(rootFocus)
             .onPreviewKeyEvent { event ->
+                if (sleepLeft != null && event.type == KeyEventType.KeyDown) {
+                    onStayAwake()
+                    return@onPreviewKeyEvent true
+                }
                 if (overlay) return@onPreviewKeyEvent false
                 if (event.type != KeyEventType.KeyDown) {
                     return@onPreviewKeyEvent event.key in HANDLED_KEYS
@@ -171,8 +190,10 @@ fun MultiViewContent(
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                         val tile = state.tiles.getOrNull(focused)
                         when {
-                            fullscreen != null || tile == null -> Unit
+                            tile == null -> Unit
+                            // Aussi en plein écran : le message y propose le même « OK pour réessayer ».
                             tile.failed -> onRetry(focused)
+                            fullscreen != null -> Unit
                             else -> onEnlarge(focused)
                         }
                         true
@@ -202,6 +223,7 @@ fun MultiViewContent(
                     focused = state.fullscreen == null && state.focused == index,
                     audible = (state.fullscreen ?: state.audible) == index,
                     fullscreen = full,
+                    several = state.tiles.size > 1,
                     animate = animate,
                     modifier = Modifier
                         .offset(rect.x, rect.y)
@@ -226,6 +248,7 @@ fun MultiViewContent(
                     .padding(horizontal = 18.dp, vertical = 8.dp),
             )
         }
+        sleepLeft?.let { SleepWarning(it, Modifier.align(Alignment.TopCenter).zIndex(7f)) }
         menuFor?.let { index ->
             TileMenu(
                 canAdd = state.canAdd,
@@ -366,7 +389,17 @@ private val NOMINAL_HEIGHT = 540.dp
 /** Un écran : l'image de son direct, le nom de la chaîne, et le haut-parleur sur celui qu'on entend. */
 @OptIn(UnstableApi::class)
 @Composable
-private fun TileView(tile: MultiTile, player: Player?, focused: Boolean, audible: Boolean, fullscreen: Boolean, animate: Boolean = true, modifier: Modifier = Modifier) {
+private fun TileView(
+    tile: MultiTile,
+    player: Player?,
+    focused: Boolean,
+    audible: Boolean,
+    fullscreen: Boolean,
+    /** D'autres écrans sont ouverts : la limite de l'abonnement peut expliquer une chaîne qui ne s'ouvre pas. */
+    several: Boolean,
+    animate: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
     val primary = MaterialTheme.colorScheme.primary
     val shape = if (fullscreen) RoundedCornerShape(0.dp) else TILE_SHAPE
     Box(
@@ -390,9 +423,17 @@ private fun TileView(tile: MultiTile, player: Player?, focused: Boolean, audible
         if (tile.failed) {
             Column(Modifier.align(Alignment.Center).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Filled.Refresh, contentDescription = null, tint = Color.White.copy(alpha = 0.8f))
-                Text(stringResource(R.string.multiview_failed), color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.multiview_failed), color = Color.White, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                if (several) {
+                    Text(
+                        stringResource(R.string.multiview_failed_several),
+                        color = Color.White.copy(alpha = 0.75f),
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
-        } else if (player == null) {
+        } else if (player == null || tile.loading) {
             if (animate) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
             } else {
@@ -481,7 +522,7 @@ private fun MenuRow(text: String, onClick: () -> Unit, modifier: Modifier = Modi
     }
 }
 
-/** Choix d'une chaîne : catégories à gauche (favoris d'abord), chaînes de la catégorie à droite. */
+/** Choix d'une chaîne : catégories à gauche (favoris et dernières regardées d'abord), chaînes de la catégorie à droite. */
 @Composable
 private fun ChannelPicker(
     picker: MultiPicker,
@@ -519,7 +560,11 @@ private fun ChannelPicker(
                 LazyColumn(Modifier.weight(0.42f).fillMaxHeight(), contentPadding = PaddingValues(vertical = 8.dp)) {
                     itemsIndexed(picker.categories) { index, category ->
                         PickerRow(
-                            text = if (category.favorites) stringResource(R.string.multiview_favorites) else category.group ?: stringResource(R.string.channels_no_group),
+                            text = when {
+                                category.favorites -> stringResource(R.string.multiview_favorites)
+                                category.recent -> stringResource(R.string.home_recent)
+                                else -> category.group ?: stringResource(R.string.channels_no_group)
+                            },
                             selected = category == picker.category,
                             onClick = { onCategory(category) },
                             onFocused = { onCategory(category) },

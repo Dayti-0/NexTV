@@ -17,6 +17,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import kotlinx.coroutines.runBlocking
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -191,6 +195,118 @@ class MultiViewTest {
         compose.waitForIdle()
         compose.onNodeWithText("Changer de chaîne").assertExists()
         compose.onNodeWithText("Ajouter une chaîne").assertDoesNotExist()
+    }
+
+    /** Chaînes « TF1 » (`/live/1.ts`) et « M6 » (`/live/2.ts`) servies par [server], qui note chaque ouverture. */
+    private class Streams : AutoCloseable {
+        val opened: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val server = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    opened += request.url.encodedPath
+                    // Flux très lent : l'écran reste en chargement, sans erreur.
+                    return MockResponse.Builder().addHeader("Content-Type", "video/mp2t")
+                        .body(okio.Buffer().write(ByteArray(200_000))).throttleBody(188, 1, java.util.concurrent.TimeUnit.SECONDS).build()
+                }
+            }
+            start()
+        }
+
+        fun channels(container: AppContainer): Pair<Long, Long> = runBlocking {
+            val sourceId = container.sourceRepository.add(SourceInput(name = "Test", location = SourceLocation.Remote(server.url("/list.m3u").toString())))
+            container.playlistStore.replaceChannels(
+                sourceId,
+                listOf("TF1", "M6").mapIndexed { index, name ->
+                    Channel(position = index, name = name, stream = StreamDescriptor(server.url("/live/${index + 1}.ts").toString()), kind = ContentKind.LIVE, title = name)
+                },
+            )
+            container.settings.setActivePlaylist(sourceId)
+            checkNotNull(container.channelDao.primaryIdByKey(sourceId, "live:tf1")) to checkNotNull(container.channelDao.primaryIdByKey(sourceId, "live:m6"))
+        }
+
+        override fun close() = server.close()
+    }
+
+    private fun awaitTrue(message: String, condition: () -> Boolean) {
+        val deadline = System.nanoTime() + 10_000_000_000L
+        while (!condition() && System.nanoTime() < deadline) idle()
+        assertTrue(message, condition())
+    }
+
+    @Test
+    fun `a screen removed while it opens never takes a connection`() = Streams().use { streams ->
+        val container = AppContainer(RuntimeEnvironment.getApplication())
+        val (tf1, m6) = streams.channels(container)
+        val viewModel = MultiViewViewModel(container, SavedStateHandle(mapOf(MultiViewViewModel.ARG_CHANNEL_ID to tf1)))
+        val store = ViewModelStore().apply { put("multiview", viewModel) }
+        awaitTrue("première chaîne ouverte") { "/live/1.ts" in streams.opened }
+        viewModel.add(m6)
+        viewModel.remove(1)
+        repeat(5) { idle() }
+        assertEquals(listOf("TF1"), viewModel.state.value.tiles.map { it.title })
+        assertEquals(1, viewModel.players.value.size)
+        assertFalse(streams.opened.toString(), "/live/2.ts" in streams.opened)
+        store.clear()
+    }
+
+    @Test
+    fun `a live stream the server ends is opened again`() = Streams().use { streams ->
+        val container = AppContainer(RuntimeEnvironment.getApplication())
+        val (tf1, _) = streams.channels(container)
+        val viewModel = MultiViewViewModel(container, SavedStateHandle(mapOf(MultiViewViewModel.ARG_CHANNEL_ID to tf1)))
+        val store = ViewModelStore().apply { put("multiview", viewModel) }
+        awaitTrue("chaîne ouverte") { "/live/1.ts" in streams.opened }
+        assertTrue(viewModel.state.value.tiles.single().loading)
+        val before = streams.opened.size
+        // Plus rien à lire : l'état « terminé » du lecteur, comme quand le serveur ferme la connexion.
+        viewModel.players.value.single()!!.clearMediaItems()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        awaitTrue("chaîne rouverte") { streams.opened.size > before }
+        assertFalse(viewModel.state.value.tiles.single().failed)
+        store.clear()
+    }
+
+    @Test
+    fun `the last watched channels come after the favourites in the picker`() {
+        val container = AppContainer(RuntimeEnvironment.getApplication())
+        Streams().use { streams ->
+            val (tf1, m6) = streams.channels(container)
+            val sourceId = runBlocking { checkNotNull(container.channelDao.get(tf1)).sourceId }
+            runBlocking {
+                container.settings.addRecentChannel(sourceId, "live:tf1")
+                container.settings.addRecentChannel(sourceId, "live:m6")
+            }
+            val viewModel = MultiViewViewModel(container, SavedStateHandle(mapOf(MultiViewViewModel.ARG_CHANNEL_ID to tf1)))
+            val store = ViewModelStore().apply { put("multiview", viewModel) }
+            awaitTrue("choix prêt") { viewModel.state.value.picker?.loading == false }
+            val picker = viewModel.state.value.picker!!
+            assertTrue(picker.category!!.recent)
+            // La dernière regardée d'abord.
+            assertEquals(listOf(m6, tf1), picker.channels.map { it.id })
+            store.clear()
+        }
+    }
+
+    @Test
+    fun `ok tries a failed screen again, even in full screen`() {
+        var retried = -1
+        compose.setContent {
+            NexTvTheme(ThemeStyle.NIGHT) {
+                MultiViewContent(
+                    state = MultiViewUi(tiles = listOf(MultiTile(1, "TF1"), MultiTile(2, "M6", failed = true)), focused = 1, audible = 1, fullscreen = 1),
+                    players = listOf(null, null),
+                    onRetry = { retried = it },
+                    animate = false,
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Chaîne indisponible · OK pour réessayer").assertExists()
+        // Plusieurs écrans : la limite de l'abonnement est la cause la plus courante, elle est dite.
+        compose.onNodeWithText("Votre abonnement n’accepte peut-être pas autant de chaînes à la fois.").assertExists()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+        assertEquals(1, retried)
     }
 
     @Test
